@@ -1,0 +1,7 @@
+node_modules/
+.health-partner/
+*.tmp
+*.tmp.*
+.DS_Store
+__pycache__/
+*.pyc

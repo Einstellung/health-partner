@@ -1,0 +1,1689 @@
+import { createHash } from "node:crypto";
+import { addDays, daysBetween, isoWeekday } from "../shared/day";
+import { isObject } from "../shared/json";
+import {
+  appendWeightEntry,
+  saveHealthProfile,
+  weightTrendText,
+  type Goal as HealthGoal,
+  type HealthProfile,
+  type Sex,
+  type TrainingTime,
+  type WorkActivity,
+} from "../shared/profile";
+import { dataDir } from "../shared/store";
+import { oilRefused } from "./dishes/house-oil";
+import { DEFAULT_KITCHEN, type Dish, type Equipment } from "./dishes/types";
+import { deleteUserDish, saveUserDish } from "./dishes/user-dishes";
+import { finishingFor } from "./finish/finishing";
+import { tonightNotes } from "./finish/tonight";
+import {
+  FOODS,
+  FOOD_TAGS,
+  dislikeKnown,
+  findFood,
+  foodAllowed,
+  foodById,
+} from "./nutrition/foods";
+import {
+  COOKING_OILS,
+  COOK_PARTS,
+  isCookingOil,
+  type CookPart,
+  type CookingOil,
+  type Effort,
+  type Profile,
+  type Targets,
+} from "./nutrition/targets";
+import { targetsOf } from "./plan/solve-week";
+import {
+  addReaderItem,
+  currentList,
+  freshShoppingList,
+  isOnHand,
+  markShoppingDone as markShoppingDonePure,
+  reconcileShoppingList,
+  removeShoppingItem as removeShoppingItemPure,
+  replaceShoppingItem as replaceShoppingItemPure,
+} from "./plan/shopping";
+import {
+  CATEGORY_ORDER,
+  KEEPS_ORDER,
+  MEAL_KEYS,
+  MEAL_MODES,
+  type Deviation,
+  type IngredientCategory,
+  type KeepsClass,
+  type MealKey,
+  type MealMode,
+  type PrepRun,
+  type ShoppingItem,
+  type ShoppingState,
+  type WeekPlan,
+} from "./plan/types";
+import { applyDeviation } from "./plan/week";
+import { checkDraft, type DraftResult } from "./planner/checks";
+import {
+  MAX_DRAFT_ROUNDS,
+  MAX_PLAN_DAYS,
+  PREP_DAY,
+  isBatchMain,
+  parseDraft,
+  type DraftBatch,
+  type PlanDraft,
+} from "./planner/draft";
+import { fillDraft } from "./planner/fill";
+import { equipmentNamed, kitchenOf, planLibrary, type PlanLibrary } from "./planner/library";
+import { libraryListing } from "./planner/listing";
+import { packList } from "./planner/packs";
+import { prepMinutes } from "./planner/prep";
+import {
+  draftContext,
+  editedPicks,
+  redraft,
+  revisionPicks,
+} from "./planner/redraft";
+import { planDayTargets, potRawRange, prepDayTargets, type SolvedPlan } from "./planner/solve";
+import { planStorage, storageText, type StorageText } from "./planner/storage";
+import { checkPlannerRecord, plannerSolveOf, resolvePlannerWeek, weekFromDraft } from "./planner/to-week";
+import { plannerShoppingList } from "./planner/trip";
+import {
+  loadContext,
+  saveCookingPrefs,
+  saveDraftFile,
+  saveHistory,
+  savePlanFile,
+  saveProfilePair,
+  toCharter,
+  toLegacyProfile,
+  undoLastPlanSnapshot,
+  type CookingHistory,
+  type CookingPrefs,
+  type DraftFile,
+  type LoadedCookingContext,
+} from "./state";
+import {
+  MORE_DEFAULT_MIN,
+  reschedule,
+  runMinute,
+  startRun,
+  type StepEventKind,
+} from "./timeline/run";
+import { kitchenFor, schedule } from "./timeline/schedule";
+import {
+  PACK_STEP_ID,
+  RICE_POT,
+  readPrepSteps,
+  renumber,
+  withPackStep,
+} from "./timeline/steps";
+import {
+  runFor,
+  sayLeft,
+  sayNext,
+  sayNow,
+  timelineMinutes,
+  timelineView,
+  type TimelineView,
+} from "./timeline/view";
+import { categoryLabel, mealsView, shoppingNote, targetsSummary, weekdayName } from "./view";
+
+export interface OpResult<T = Record<string, unknown>> {
+  ok: boolean;
+  data: T;
+  text: string;
+}
+
+const ok = <T>(data: T, text: string): OpResult<T> => ({ ok: true, data, text });
+const fail = <T>(data: T, text: string): OpResult<T> => ({ ok: false, data, text });
+
+function libraryContextProfile(ctx: LoadedCookingContext): Pick<Profile, "kitchen" | "dislikes" | "unavailable" | "cookingOil"> {
+  if (ctx.health) return toLegacyProfile(ctx.health, ctx.prefs);
+  return {
+    kitchen: ctx.prefs.kitchen.length ? ctx.prefs.kitchen : [...DEFAULT_KITCHEN],
+    dislikes: ctx.prefs.dislikes,
+    unavailable: ctx.prefs.unavailable,
+    ...(ctx.prefs.cookingOil ? { cookingOil: ctx.prefs.cookingOil } : {}),
+  };
+}
+
+function targetsArithmetic(targets: Targets): string {
+  const bmr = Math.round(targets.bmr);
+  const tdee = Math.round(targets.tdeeAverage);
+  const week = Math.round(targets.weekAverageKcal);
+  const method = targets.bmrFormula === "cunningham" ? "Cunningham" : "Mifflin-St Jeor";
+  return (
+    `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg ` +
+    `(training ${targets.training.kcal} kcal / ${targets.training.protein}g P, ` +
+    `rest ${targets.rest.kcal} kcal / ${targets.rest.protein}g P; ` +
+    `min fat ${targets.training.fat}g / min carbs ${targets.training.carbs}g)`
+  );
+}
+
+// --- Profile & Targets -----------------------------------------------------
+
+export async function showProfile(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  if (!ctx.health) {
+    return ok(
+      { profile: null, prefs: ctx.prefs, targets: null },
+      "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.",
+    );
+  }
+  const legacy = toLegacyProfile(ctx.health, ctx.prefs);
+  const summary = ctx.targets ? targetsSummary(ctx.targets, legacy) : null;
+  const trend = weightTrendText(ctx.health.weightLog);
+  const lines = [
+    `Profile: ${ctx.health.sex === "m" ? "Male" : "Female"}, ${ctx.health.age}y, ${ctx.health.heightCm}cm, ${ctx.health.weightKg}kg` +
+      (ctx.health.bodyFatPct !== undefined ? `, ${ctx.health.bodyFatPct}% BF` : "") +
+      (ctx.health.waistCm !== undefined ? `, waist ${ctx.health.waistCm}cm` : ""),
+    `Goal: ${ctx.health.goal} | Work: ${ctx.health.work} | Training days: ${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "none"} (${ctx.health.trainingTime})`,
+    ...(trend ? [`Weight log: ${trend}`] : []),
+    `Cooking: ${ctx.prefs.people} ${ctx.prefs.people === 1 ? "person" : "people"}, effort=${ctx.prefs.effort}, boxes=${ctx.prefs.boxes}, burners=${ctx.prefs.burners}, region=${ctx.prefs.region}`,
+    `Kitchen: ${ctx.prefs.kitchen.join(", ")}`,
+    ...(ctx.prefs.cookingOil ? [`Cooking oil: ${ctx.prefs.cookingOil}`] : []),
+    ...(ctx.prefs.dislikes.length ? [`Dislikes: ${ctx.prefs.dislikes.join(", ")}`] : []),
+    ...(ctx.prefs.unavailable.length ? [`Unavailable: ${ctx.prefs.unavailable.join(", ")}`] : []),
+    ...(ctx.prefs.cookSlots.length
+      ? [`Cook slots: ${ctx.prefs.cookSlots.map((s) => `day${s.weekday} ${s.part}`).join(", ")}`]
+      : []),
+    ...(ctx.targets ? [`Targets: ${targetsArithmetic(ctx.targets)}`] : []),
+    ...(summary?.warning ? [`Note: ${summary.warning}`] : []),
+  ];
+  return ok({ health: ctx.health, prefs: ctx.prefs, targets: ctx.targets, summary }, lines.join("\n"));
+}
+
+export interface ProfilePatchInput {
+  sex?: Sex;
+  age?: number;
+  heightCm?: number;
+  weightKg?: number;
+  bodyFatPct?: number;
+  waistCm?: number;
+  work?: WorkActivity | "sit" | "stand" | "labor";
+  trainingDays?: number[];
+  trainingTime?: TrainingTime;
+  goal?: HealthGoal | "steady";
+  people?: number;
+  kitchen?: string[];
+  burners?: number;
+  boxes?: boolean;
+  cookSlots?: { weekday: number; part: CookPart }[];
+  dislikes?: string[];
+  unavailable?: string[];
+  cookingOil?: string;
+  effort?: Effort;
+  shops?: string[];
+  region?: "CN" | "other";
+  notes?: string;
+}
+
+function normalizeWork(raw: unknown): WorkActivity | undefined {
+  if (raw === "sedentary" || raw === "sit") return "sedentary";
+  if (raw === "standing" || raw === "stand") return "standing";
+  if (raw === "physical" || raw === "labor") return "physical";
+  return undefined;
+}
+
+function normalizeGoal(raw: unknown): HealthGoal | undefined {
+  if (raw === "cut" || raw === "gain") return raw;
+  if (raw === "maintain" || raw === "steady") return "maintain";
+  return undefined;
+}
+
+function readCookingOilInput(raw: unknown): CookingOil | "none" | null {
+  const w = String(raw ?? "").trim();
+  if (!w) return null;
+  if (/^(none|default)$/i.test(w)) return "none";
+  const f = foodById(w) ?? findFood(w);
+  return f && isCookingOil(f.id) ? f.id : null;
+}
+
+function resolveKitchenList(items: readonly string[]): { kitchen: string[]; unknown: string[] } {
+  const out: string[] = [];
+  const unknown: string[] = [];
+  const validEquip = new Set<string>([
+    "stove",
+    "microwave",
+    "rice_cooker",
+    "pressure_cooker",
+    "steamer",
+    "soy_milk_maker",
+    "oven",
+    "air_fryer",
+    "slow_cooker",
+    "kettle",
+    "toaster",
+    "thermometer",
+  ]);
+  for (const raw of items) {
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    if (validEquip.has(trimmed)) {
+      if (!out.includes(trimmed)) out.push(trimmed);
+      continue;
+    }
+    const mapped = equipmentNamed(trimmed);
+    if (mapped.length > 0) {
+      for (const m of mapped) if (!out.includes(m)) out.push(m);
+    } else if (/thermometer/i.test(trimmed)) {
+      if (!out.includes("thermometer")) out.push("thermometer");
+    } else {
+      unknown.push(trimmed);
+    }
+  }
+  return { kitchen: out, unknown };
+}
+
+export async function updateProfile(
+  patch: ProfilePatchInput,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const warnings: string[] = [];
+
+  const prevHealth: HealthProfile = ctx.health ?? {
+    sex: "m",
+    age: 30,
+    heightCm: 175,
+    weightKg: 70,
+    work: "sedentary",
+    trainingDays: [1, 3, 5],
+    trainingTime: "evening",
+    goal: "maintain",
+    weightLog: [],
+    updatedAt: new Date(now).toISOString(),
+  };
+
+  let healthTouched = !ctx.health;
+  const nextHealth: HealthProfile = { ...prevHealth, updatedAt: new Date(now).toISOString() };
+  if (patch.sex === "m" || patch.sex === "f") {
+    nextHealth.sex = patch.sex;
+    healthTouched = true;
+  }
+  if (typeof patch.age === "number" && patch.age >= 18 && patch.age <= 100) {
+    nextHealth.age = Math.round(patch.age);
+    healthTouched = true;
+  } else if (typeof patch.age === "number" && patch.age < 18) {
+    return fail(
+      { error: "under_18" },
+      "Users under 18 should consult a physician or registered dietitian rather than using automated calorie targets.",
+    );
+  }
+  if (typeof patch.heightCm === "number" && patch.heightCm > 80 && patch.heightCm < 260) {
+    nextHealth.heightCm = patch.heightCm;
+    healthTouched = true;
+  }
+  if (typeof patch.weightKg === "number" && patch.weightKg > 25 && patch.weightKg < 400) {
+    nextHealth.weightKg = patch.weightKg;
+    nextHealth.weightLog = appendWeightEntry(prevHealth.weightLog, patch.weightKg, ctx.today);
+    healthTouched = true;
+  }
+  if (typeof patch.bodyFatPct === "number" && patch.bodyFatPct > 2 && patch.bodyFatPct < 70) {
+    nextHealth.bodyFatPct = patch.bodyFatPct;
+    healthTouched = true;
+  }
+  if (typeof patch.waistCm === "number" && patch.waistCm > 40 && patch.waistCm < 250) {
+    nextHealth.waistCm = patch.waistCm;
+    healthTouched = true;
+  }
+  const w = normalizeWork(patch.work);
+  if (w) {
+    nextHealth.work = w;
+    healthTouched = true;
+  }
+  const g = normalizeGoal(patch.goal);
+  if (g) {
+    nextHealth.goal = g;
+    healthTouched = true;
+  }
+  if (Array.isArray(patch.trainingDays)) {
+    nextHealth.trainingDays = [...new Set(patch.trainingDays.map((d) => Math.round(Number(d))))]
+      .filter((d) => d >= 1 && d <= 7)
+      .sort((a, b) => a - b);
+    healthTouched = true;
+  }
+  if (
+    patch.trainingTime === "morning" ||
+    patch.trainingTime === "midday" ||
+    patch.trainingTime === "evening" ||
+    patch.trainingTime === "none"
+  ) {
+    nextHealth.trainingTime = patch.trainingTime;
+    healthTouched = true;
+  }
+
+  const nextPrefs: CookingPrefs = { ...ctx.prefs, updatedAt: new Date(now).toISOString() };
+  if (typeof patch.people === "number" && patch.people >= 1 && patch.people <= 20) {
+    nextPrefs.people = Math.round(patch.people);
+  }
+  if (typeof patch.burners === "number" && patch.burners >= 1 && patch.burners <= 10) {
+    nextPrefs.burners = Math.round(patch.burners);
+  }
+  if (typeof patch.boxes === "boolean") {
+    nextPrefs.boxes = patch.boxes;
+  }
+  if (patch.effort === "simple" || patch.effort === "homestyle") {
+    nextPrefs.effort = patch.effort;
+  }
+  if (patch.region === "CN" || patch.region === "other") {
+    nextPrefs.region = patch.region;
+  }
+  if (typeof patch.notes === "string") {
+    nextPrefs.notes = patch.notes;
+  }
+  if (Array.isArray(patch.shops)) {
+    nextPrefs.shops = patch.shops.map((s) => s.trim()).filter(Boolean);
+  }
+  if (Array.isArray(patch.kitchen)) {
+    const resolved = resolveKitchenList(patch.kitchen);
+    nextPrefs.kitchen = resolved.kitchen.length ? resolved.kitchen : ["stove", "microwave"];
+    if (resolved.unknown.length) warnings.push(`Unrecognized equipment ignored: ${resolved.unknown.join(", ")}`);
+  }
+  if (Array.isArray(patch.cookSlots)) {
+    nextPrefs.cookSlots = patch.cookSlots.filter(
+      (s) => Number.isInteger(s.weekday) && s.weekday >= 1 && s.weekday <= 7 && COOK_PARTS.includes(s.part),
+    );
+  }
+  if (Array.isArray(patch.dislikes)) {
+    const kept: string[] = [];
+    const unknown: string[] = [];
+    for (const raw of patch.dislikes) {
+      const word = raw.trim();
+      if (!word || kept.includes(word)) continue;
+      if (dislikeKnown(word) || ctx.prefs.dislikes.includes(word)) kept.push(word);
+      else unknown.push(word);
+    }
+    nextPrefs.dislikes = kept;
+    if (unknown.length) warnings.push(`Unknown dislikes not matched to any food/tag: ${unknown.join(", ")}`);
+  }
+  if (Array.isArray(patch.unavailable)) {
+    const ids: string[] = [];
+    const unknown: string[] = [];
+    for (const raw of patch.unavailable) {
+      const word = raw.trim();
+      if (!word) continue;
+      const f = foodById(word) ?? findFood(word);
+      if (!f) unknown.push(word);
+      else if (!ids.includes(f.id)) ids.push(f.id);
+    }
+    nextPrefs.unavailable = ids;
+    if (unknown.length) warnings.push(`Unknown unavailable foods ignored: ${unknown.join(", ")}`);
+  }
+  if (patch.cookingOil !== undefined) {
+    const oil = readCookingOilInput(patch.cookingOil);
+    if (oil === null) {
+      warnings.push(`Unknown cooking oil "${patch.cookingOil}". Known: ${COOKING_OILS.join(", ")}, or "none".`);
+    } else if (oil === "none") {
+      delete nextPrefs.cookingOil;
+    } else if (oilRefused(oil, nextPrefs.dislikes)) {
+      warnings.push(`${oil} refused because dislikes exclude it or its source.`);
+    } else {
+      nextPrefs.cookingOil = oil;
+    }
+  }
+  if (nextPrefs.cookingOil && oilRefused(nextPrefs.cookingOil, nextPrefs.dislikes)) {
+    warnings.push(`Cleared cooking oil ${nextPrefs.cookingOil} due to updated dislikes.`);
+    delete nextPrefs.cookingOil;
+  }
+  if (!nextPrefs.consentedAt) nextPrefs.consentedAt = new Date(now).toISOString();
+
+  if (healthTouched) {
+    await saveProfilePair(nextHealth, nextPrefs, root);
+  } else {
+    await saveCookingPrefs(nextPrefs, root);
+  }
+
+  const charter = toCharter(nextHealth, nextPrefs);
+  const targets = targetsOf(charter, nextPrefs.region);
+  const legacy = charter.profile;
+  const notes: string[] = [...warnings];
+
+  // Auto-redraft pending draft if needed
+  if (ctx.draft && ctx.draft.phase === "proposed" && targets) {
+    const beforeLib = planLibrary(ctx.charter?.profile ?? legacy);
+    const nextLib = planLibrary(legacy);
+    const r = redraft(
+      ctx.draft.draft,
+      ctx.draft.picks,
+      draftContext(legacy, targets, ctx.draft.startDate, ctx.draft.draft.days.length, nextLib),
+      beforeLib,
+    );
+    if (r.kind === "redrafted") {
+      await saveDraftFile(
+        {
+          ...ctx.draft,
+          version: ctx.draft.version + 1,
+          previous: ctx.draft.draft,
+          draft: r.result.draft,
+          updatedAt: now,
+        },
+        root,
+      );
+      notes.push(`Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
+    } else if (r.kind === "stuck") {
+      notes.push(
+        `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`,
+      );
+    }
+  }
+
+  // Auto-redraft or re-solve active plan if present
+  if (ctx.planFile.plan && targets) {
+    const plan = ctx.planFile.plan;
+    const beforeLib = planLibrary(ctx.charter?.profile ?? legacy);
+    const nextLib = planLibrary(legacy);
+    let updatedPlan: WeekPlan | null = null;
+    let updatedShopping: ShoppingState | null = null;
+
+    if (plan.planner) {
+      const rec = plan.planner;
+      const draft = parseDraft(rec.draft);
+      const r = redraft(
+        draft,
+        rec.picks ? parseDraft(rec.picks) : undefined,
+        draftContext(legacy, targets, rec.start, draft.days.length, nextLib),
+        beforeLib,
+      );
+      if (r.kind === "redrafted" && r.result.plan) {
+        const solved = r.result.plan as SolvedPlan;
+        const days = resolvePlannerWeek(plan, legacy, targets, { draft: r.result.draft, lib: nextLib, solved });
+        updatedPlan = {
+          ...days,
+          planner: { start: rec.start, draft: r.result.draft, picks: rec.picks },
+          revision: plan.revision + 1,
+        };
+        updatedShopping = reconcileShoppingList(
+          ctx.planFile.shopping,
+          plannerShoppingList(solved, r.result.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
+        );
+        notes.push(`Active plan re-drafted for updated constraints (${r.changes.length} change(s)).`);
+      } else if (r.kind === "stuck") {
+        notes.push(
+          `Active plan could not auto-replace: ${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot} (${h.food})`).join(", ")}.`,
+        );
+      } else {
+        const checked = checkPlannerRecord(plan, legacy, targets);
+        const again = plannerSolveOf(checked);
+        if (again) {
+          updatedPlan = { ...resolvePlannerWeek(plan, legacy, targets, again), revision: plan.revision + 1 };
+          updatedShopping = reconcileShoppingList(
+            ctx.planFile.shopping,
+            plannerShoppingList(again.solved, again.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
+          );
+          notes.push("Active plan portions and shopping list re-solved against new targets.");
+        }
+      }
+    }
+    if (updatedPlan && updatedShopping) {
+      await savePlanFile(
+        { ...ctx.planFile, plan: updatedPlan, shopping: updatedShopping },
+        root,
+        "profile-update",
+      );
+    }
+  }
+
+  const lines = [
+    `Saved profile (${nextHealth.sex === "m" ? "Male" : "Female"}, ${nextHealth.age}y, ${nextHealth.heightCm}cm, ${nextHealth.weightKg}kg, goal=${nextHealth.goal}).`,
+    ...(targets ? [`Targets: ${targetsArithmetic(targets)}`] : []),
+    ...notes,
+  ];
+  return ok({ health: nextHealth, prefs: nextPrefs, targets, notes }, lines.join("\n"));
+}
+
+export async function logWeight(
+  kg: number,
+  note?: string,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  if (!Number.isFinite(kg) || kg <= 25 || kg >= 400) {
+    return fail({ error: "invalid_weight" }, "Weight must be between 25 and 400 kg.");
+  }
+  const ctx = await loadContext(root, now);
+  if (!ctx.health) {
+    return fail({ error: "no_profile" }, "Set your baseline profile first with `health-partner profile set`.");
+  }
+  const nextHealth: HealthProfile = {
+    ...ctx.health,
+    weightKg: kg,
+    weightLog: appendWeightEntry(ctx.health.weightLog, kg, ctx.today, note),
+    updatedAt: new Date(now).toISOString(),
+  };
+  await saveHealthProfile(nextHealth, root);
+  const res = await updateProfile({ weightKg: kg }, root, now);
+  const trend = weightTrendText(nextHealth.weightLog);
+  return ok(
+    { ...(res.data as Record<string, unknown>), trend },
+    `Logged weight: ${trend ?? `${kg} kg`}.\n${res.text}`,
+  );
+}
+
+// --- Foods & Dishes --------------------------------------------------------
+
+export async function searchFoods(query: string, root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const q = query.trim().toLowerCase();
+  const dislikes = ctx.prefs.dislikes;
+  const matches = FOODS.filter((f) => {
+    if (!q) return true;
+    return (
+      f.id.toLowerCase().includes(q) ||
+      f.en.toLowerCase().includes(q) ||
+      f.zh.toLowerCase().includes(q) ||
+      f.aliases.some((a) => a.toLowerCase().includes(q)) ||
+      f.tags.some((tag) => tag.toLowerCase().includes(q))
+    );
+  }).slice(0, 40);
+
+  const lines = matches.map((f) => {
+    const allowed = foodAllowed(f, dislikes) ? "" : " [DISLIKED]";
+    const pack = f.pack ? ` pack=${f.pack.grams}g (${f.pack.kind}, open ${f.pack.openDays}d)` : "";
+    const swap = f.swapGroup ? ` swap=${f.swapGroup}` : "";
+    return `${f.id} | ${f.en} (${f.zh}) | ${f.kcal} kcal, P ${f.protein}g, Na ${f.sodium ?? 0}mg /100g${pack}${swap}${allowed}`;
+  });
+  return ok(
+    { count: matches.length, foods: matches },
+    matches.length
+      ? lines.join("\n")
+      : `No built-in foods matched "${query}". Try \`cooking usda search "${query}"\` for the full USDA corpus.`,
+  );
+}
+
+function historyBadge(dishId: string, history: CookingHistory, today: string): string {
+  const badges: string[] = [];
+  const rating = history.ratings[dishId];
+  if (rating) badges.push(rating.vote === "up" ? "liked" : "avoid");
+  const last = [...history.recent].reverse().find((e) => e.dishId === dishId);
+  if (last) {
+    const ago = daysBetween(last.date, today);
+    if (ago !== null && ago >= 0 && ago <= 14) {
+      badges.push(ago === 0 ? "eaten today" : `eaten ${ago}d ago`);
+    }
+  }
+  return badges.length ? ` {${badges.join(", ")}}` : "";
+}
+
+export async function listDishes(
+  opts: { role?: string; cuisine?: string; query?: string } = {},
+  root = dataDir(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const lib = planLibrary(libraryContextProfile(ctx));
+  const q = opts.query?.trim().toLowerCase() ?? "";
+
+  const dishes = lib.all().filter((d) => {
+    if (opts.role && d.role !== opts.role) return false;
+    if (opts.cuisine && d.cuisine.toLowerCase() !== opts.cuisine.toLowerCase()) return false;
+    if (q) {
+      const hay = `${d.id} ${d.nameEn} ${d.name} ${d.cuisine} ${d.summaryEn}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const lines = libraryListing(lib, dishes);
+  const byLine = lines.map((line) => {
+    const id = line.startsWith("- ") ? line.slice(2).split(" ")[0] ?? "" : "";
+    const badge = id ? historyBadge(id, ctx.history, ctx.today) : "";
+    return badge ? `${line}${badge}` : line;
+  });
+
+  return ok(
+    {
+      count: dishes.length,
+      dishes: dishes.map((d) => ({
+        id: d.id,
+        nameEn: d.nameEn,
+        name: d.name,
+        role: d.role,
+        prep: d.prep,
+        cuisine: d.cuisine,
+        equipment: d.equipment,
+        activeMin: d.activeMin,
+        ways: d.ways?.map((w, i) => ({ way: i + 1, nameEn: w.nameEn, staple: w.staple })),
+        rating: ctx.history.ratings[d.id] ?? null,
+      })),
+    },
+    byLine.length ? byLine.join("\n") : "No dishes matched those filters for your current kitchen and dislikes.",
+  );
+}
+
+export async function showDish(id: string, root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const lib = planLibrary(libraryContextProfile(ctx));
+  const dish = lib.dish(id);
+  if (!dish) {
+    return fail({ error: "not_found" }, `No dish "${id}" in the library (or it is blocked by your current kitchen/dislikes).`);
+  }
+  const lines = [
+    `${dish.id}: ${dish.nameEn} (${dish.name}) [${dish.role}, ${dish.prep}, ${dish.cuisine}]`,
+    `Method: ${dish.method} | Equipment: ${dish.equipment.join(", ")} | Active: ${dish.activeMin}m | Total: ${dish.totalMin}m`,
+    `Summary: ${dish.summaryEn}`,
+    "Ingredients (reference portion):",
+    ...dish.ingredients.map((i) => `  - ${i.food}: ${i.grams}g (${i.role}${i.ground ? ", ground fresh" : ""})`),
+    ...(dish.ways?.length
+      ? [
+          "Ways:",
+          ...dish.ways.map(
+            (w, idx) =>
+              `  ${idx + 1}. ${w.nameEn} (staple: ${w.staple ?? "none"}, +${w.activeMin}m, addOns: ${
+                w.addOns.map((a) => `${a.food} ${a.grams}g`).join(", ") || "none"
+              })`,
+          ),
+        ]
+      : []),
+    ...(dish.staples.length ? [`Suggested staples: ${dish.staples.join(", ")}`] : []),
+  ];
+  return ok({ dish }, lines.join("\n"));
+}
+
+export async function addUserDish(raw: unknown, root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  if (!isObject(raw)) return fail({ error: "invalid_json" }, "Expected a JSON Dish object.");
+  await loadContext(root, now);
+  const res = await saveUserDish(raw as unknown as Dish, root, now);
+  if (!res.ok) {
+    return fail({ problems: res.problems }, `Dish rejected by intake check:\n${res.problems.map((p) => `- ${p}`).join("\n")}`);
+  }
+  return ok({ dish: res.dish }, `Saved custom dish "${res.dish.id}" (${res.dish.nameEn}).`);
+}
+
+export async function removeUserDishById(id: string, root = dataDir()): Promise<OpResult> {
+  await loadContext(root);
+  const res = await deleteUserDish(id, root);
+  if (!res.ok) return fail({ problems: res.problems }, res.problems.join("\n"));
+  return ok({ id }, `Removed custom dish "${id}".`);
+}
+
+export async function rateDish(
+  dishId: string,
+  vote: "up" | "down",
+  note?: string,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const lib = planLibrary(libraryContextProfile(ctx));
+  const dish = lib.stored(dishId);
+  if (!dish) return fail({ error: "not_found" }, `Unknown dish id "${dishId}".`);
+  const next: CookingHistory = {
+    ...ctx.history,
+    ratings: {
+      ...ctx.history.ratings,
+      [dishId]: {
+        vote,
+        updatedAt: new Date(now).toISOString(),
+        ...(note ? { note } : {}),
+      },
+    },
+  };
+  await saveHistory(next, root);
+  return ok(
+    { dishId, rating: next.ratings[dishId] },
+    `Recorded ${vote === "up" ? "thumbs up" : "thumbs down"} for ${dish.nameEn} (${dishId}).`,
+  );
+}
+
+// --- Draft & Plan ----------------------------------------------------------
+
+function formatDraftText(draftFile: DraftFile, result: DraftResult, lib: PlanLibrary, changed: readonly string[]): string {
+  const lines: string[] = [
+    `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`,
+  ];
+  const d = draftFile.draft;
+  if (d.sessions.length) {
+    for (const s of d.sessions) {
+      const date = addDays(draftFile.startDate, s.day - 1);
+      const pots = d.batches.filter((b) => b.session === s.id);
+      const dishes = pots.flatMap((b) => lib.dish(b.dish) ?? []);
+      const est = dishes.length ? prepMinutes(dishes) : { activeMin: 0, totalMin: 0 };
+      lines.push(
+        `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots
+          .map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`)
+          .join("; ")}`,
+      );
+    }
+  }
+  if (d.prepDinner) {
+    const m = d.prepDinner.main;
+    const label = isBatchMain(m)
+      ? lib.dish(d.batches.find((b) => b.id === m.batch)?.dish ?? "")?.ways?.[m.way - 1]?.nameEn ?? m.batch
+      : lib.dish(m.dish)?.nameEn ?? m.dish;
+    lines.push(`Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
+  }
+  d.days.forEach((day, idx) => {
+    const date = addDays(draftFile.startDate, idx);
+    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const mealStr = (m: typeof day.lunch) => {
+      const main = m.main;
+      const mainName = isBatchMain(main)
+        ? lib.dish(d.batches.find((b) => b.id === main.batch)?.dish ?? "")?.ways?.[main.way - 1]?.nameEn ?? main.batch
+        : `${lib.dish(main.dish)?.nameEn ?? main.dish}${main.staple ? ` + ${foodById(main.staple)?.en ?? lib.dish(main.staple)?.nameEn ?? main.staple}` : ""}`;
+      const sides = m.sides.map((sid) => lib.dish(sid)?.nameEn ?? sid);
+      return sides.length ? `${mainName} + ${sides.join(", ")}` : mainName;
+    };
+    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const solvedDay = result.plan?.days[idx];
+    const totals = solvedDay
+      ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.sodium)}mg Na)`
+      : "";
+    lines.push(`Day ${idx + 1} (${date})${totals}:`);
+    lines.push(`  Breakfast: ${bf}`);
+    lines.push(`  Lunch: ${mealStr(day.lunch)}`);
+    lines.push(`  Dinner: ${mealStr(day.dinner)}`);
+    if (fruit) lines.push(`  Fruit: ${fruit}`);
+  });
+  if (changed.length) lines.push(`Auto-adjusted: ${changed.join("; ")}`);
+  if (result.notes.length) lines.push(`Notes: ${result.notes.join("; ")}`);
+  return lines.join("\n");
+}
+
+export async function proposeDraft(raw: unknown, root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  if (!ctx.health || !ctx.targets || !ctx.charter) {
+    return fail({ error: "no_profile" }, "Set your health profile first before proposing a meal plan.");
+  }
+  if (!isObject(raw)) return fail({ error: "invalid_json" }, "Draft payload must be a JSON object.");
+
+  const offset = Math.min(6, Math.max(0, Math.round(Number(raw.start ?? 0)) || 0));
+  const startDate = addDays(ctx.today, offset);
+  const picks = parseDraft(raw);
+
+  if (offset === 0 && picks.sessions.some((s) => s.day === PREP_DAY)) {
+    return fail(
+      { error: "prep_day_in_past" },
+      "Session is on day 0 (the day before Day 1), but start=0 means Day 1 is today. Pass start=1 to prep today and start eating tomorrow, or schedule the session on Day 1+.",
+    );
+  }
+
+  const profile = ctx.charter.profile;
+  const lib = planLibrary(profile);
+  const filled = fillDraft(picks, {
+    profile,
+    targets: planDayTargets(ctx.targets, profile, startDate, Math.min(MAX_PLAN_DAYS, Math.max(1, picks.days.length))),
+    prepTarget: prepDayTargets(ctx.targets, profile, startDate),
+    startWeekday: isoWeekday(startDate),
+    people: profile.people,
+    library: lib,
+  });
+
+  if (filled.result.problems.length || !filled.result.plan) {
+    return fail(
+      { problems: filled.unfilled, maxDraftRounds: MAX_DRAFT_ROUNDS },
+      `Draft failed rules:\n${filled.unfilled.map((u) => `- ${u}`).join("\n")}`,
+    );
+  }
+
+  const waiting = ctx.draft && ctx.draft.phase === "proposed" ? ctx.draft : null;
+  const file: DraftFile = {
+    draftId: waiting?.draftId ?? String(now),
+    version: waiting ? waiting.version + 1 : 1,
+    startDate,
+    draft: filled.result.draft,
+    picks,
+    ...(waiting ? { previous: waiting.draft } : {}),
+    updatedAt: now,
+    phase: "proposed",
+  };
+  await saveDraftFile(file, root);
+  return ok(
+    {
+      draft: file,
+      revisionPicks: revisionPicks(file.draft, file.picks),
+      changed: filled.changed,
+      notes: filled.result.notes,
+      totals: filled.result.plan.days.map((d) => d.totals),
+    },
+    formatDraftText(file, filled.result, lib, filled.changed),
+  );
+}
+
+export async function showDraft(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  if (!ctx.draft) return ok({ draft: null }, "No draft on file.");
+  if (!ctx.charter || !ctx.targets) {
+    return ok({ draft: ctx.draft }, `Draft v${ctx.draft.version} (${ctx.draft.phase}), start=${ctx.draft.startDate}.`);
+  }
+  const lib = planLibrary(ctx.charter.profile);
+  const result = checkDraft(ctx.draft.draft, {
+    profile: ctx.charter.profile,
+    targets: planDayTargets(ctx.targets, ctx.charter.profile, ctx.draft.startDate, ctx.draft.draft.days.length),
+    prepTarget: prepDayTargets(ctx.targets, ctx.charter.profile, ctx.draft.startDate),
+    startWeekday: isoWeekday(ctx.draft.startDate),
+    people: ctx.charter.profile.people,
+    library: lib,
+  });
+  return ok(
+    { draft: ctx.draft, revisionPicks: revisionPicks(ctx.draft.draft, ctx.draft.picks), problems: result.problems },
+    formatDraftText(ctx.draft, result, lib, []),
+  );
+}
+
+export async function applyDraft(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  if (!ctx.draft || ctx.draft.phase !== "proposed") {
+    return fail({ error: "no_pending_draft" }, "No pending draft to apply. Propose a draft first.");
+  }
+  if (!ctx.charter || !ctx.targets) {
+    return fail({ error: "no_profile" }, "Profile with targets is required before applying a draft.");
+  }
+  const profile = ctx.charter.profile;
+  const lib = planLibrary(profile);
+  const result = checkDraft(ctx.draft.draft, {
+    profile,
+    targets: planDayTargets(ctx.targets, profile, ctx.draft.startDate, ctx.draft.draft.days.length),
+    prepTarget: prepDayTargets(ctx.targets, profile, ctx.draft.startDate),
+    startWeekday: isoWeekday(ctx.draft.startDate),
+    people: profile.people,
+    library: lib,
+  });
+  if (!result.plan) {
+    return fail(
+      { problems: result.problems.map((p) => p.message) },
+      `Draft can no longer solve under your current profile:\n${result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+    );
+  }
+  const plan = weekFromDraft({
+    result,
+    lib,
+    start: ctx.draft.startDate,
+    now,
+    today: ctx.today,
+    previous: ctx.planFile.plan,
+    picks: ctx.draft.picks,
+  });
+  const shopping = freshShoppingList(
+    ctx.planFile.shopping,
+    plannerShoppingList(result.plan, result.draft, plan, profile.people),
+  );
+  await savePlanFile({ ...ctx.planFile, plan, shopping }, root, "apply-draft");
+  await saveDraftFile({ ...ctx.draft, phase: "applied", updatedAt: now }, root);
+
+  const recentEntries: { date: string; dishId: string; meal: string }[] = [];
+  result.draft.days.forEach((d, idx) => {
+    const date = addDays(ctx.draft!.startDate, idx);
+    recentEntries.push({ date, dishId: d.breakfast, meal: "breakfast" });
+    for (const slot of ["lunch", "dinner"] as const) {
+      const m = d[slot].main;
+      const dishId = isBatchMain(m) ? result.draft.batches.find((b) => b.id === m.batch)?.dish : m.dish;
+      if (dishId) recentEntries.push({ date, dishId, meal: slot });
+    }
+  });
+  await saveHistory({ ...ctx.history, recent: [...ctx.history.recent, ...recentEntries] }, root);
+
+  const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
+  const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
+  const warnings = result.problems.map((p) => p.message);
+  const lines = [
+    `Applied ${ctx.draft.draft.days.length}-day plan starting ${ctx.draft.startDate}.`,
+    `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
+    ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
+    ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
+  ];
+  return ok({ plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
+}
+
+export async function showPlan(opts: { day?: string } = {}, root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  if (!ctx.planFile.plan) {
+    return ok({ plan: null }, "No active meal plan. Propose and apply a draft first.");
+  }
+  const view = mealsView(ctx.state, ctx.today, ctx.prefs.region);
+  const profile = ctx.charter?.profile ?? null;
+  const days = opts.day ? view.week.filter((d) => d.date === opts.day) : view.week;
+  if (opts.day && days.length === 0) {
+    return fail({ error: "date_not_in_plan" }, `Date ${opts.day} is not in the current plan.`);
+  }
+
+  const lines: string[] = [];
+  for (const day of days) {
+    const headerTarget = day.targets
+      ? ` / ${day.targets.kcal} kcal · P ${Math.round(day.totals.protein)}/${day.targets.protein}g`
+      : "";
+    lines.push(`${day.date} (${day.weekday}, ${day.kindLabel}): ${Math.round(day.totals.kcal)} kcal${headerTarget}`);
+    for (const meal of day.meals) {
+      if (meal.mode !== "make") {
+        lines.push(
+          `  - ${meal.label}: ${meal.word}${meal.name ? ` (${meal.name})` : ""}${meal.note ? ` [${meal.note}]` : ""}`,
+        );
+        continue;
+      }
+      const fin = profile ? finishingFor(meal, profile, "en") : null;
+      const kcal = meal.totals ? `${Math.round(meal.totals.kcal)} kcal, ${Math.round(meal.totals.protein)}g P` : "";
+      const min = meal.minutes ? `${meal.minutes}m` : "";
+      const meta = [kcal, min].filter(Boolean).join(", ");
+      lines.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? " [post-workout]" : ""}`);
+      if (fin) {
+        lines.push(`    Finish: ${fin.line}`);
+      } else if (meal.method) {
+        lines.push(`    How: ${meal.method}`);
+      }
+      if (meal.rows.length) {
+        const ing = meal.rows
+          .map((r) => `${r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`)
+          .join(", ");
+        lines.push(`    Ingredients: ${ing}`);
+      }
+    }
+  }
+  const tonight = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
+  if (tonight.length) {
+    lines.push("Tonight reminders:");
+    for (const note of tonight) lines.push(`  - ${note}`);
+  }
+  return ok({ days, tonight }, lines.join("\n"));
+}
+
+export async function tonightReminders(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  if (!ctx.planFile.plan) return ok({ notes: [] }, "No active meal plan.");
+  const notes = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
+  return ok(
+    { date: ctx.today, notes },
+    notes.length ? `Tonight (${ctx.today}):\n${notes.map((n) => `- ${n}`).join("\n")}` : "Nothing to prep tonight for tomorrow.",
+  );
+}
+
+export async function setBatchRaw(
+  batchId: string,
+  rawG: number,
+  opts: { setHave?: boolean } = {},
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const plan = ctx.planFile.plan;
+  if (!plan?.planner || !ctx.charter || !ctx.targets) {
+    return fail({ error: "no_planner_plan" }, "No active planner-backed meal plan to update.");
+  }
+  if (!Number.isFinite(rawG) || rawG <= 0) {
+    return fail({ error: "invalid_raw_g" }, "rawG must be a positive number in grams.");
+  }
+
+  const profile = ctx.charter.profile;
+  const lib = planLibrary(profile);
+  const beforeDraft = parseDraft(plan.planner.draft);
+  const targetBatch = beforeDraft.batches.find((b) => b.id === batchId);
+  if (!targetBatch) {
+    return fail(
+      { error: "unknown_batch", batches: beforeDraft.batches.map((b) => b.id) },
+      `Unknown batch "${batchId}". Active batches: ${beforeDraft.batches.map((b) => `${b.id} (${b.dish})`).join(", ") || "none"}.`,
+    );
+  }
+
+  const dish = lib.dish(targetBatch.dish);
+  const people = profile.people ?? 1;
+  const perPerson = rawG / people;
+  if (dish) {
+    const range = potRawRange(dish, targetBatch.meals.length);
+    if (range && (perPerson < range.min || perPerson > range.max)) {
+      return fail(
+        { error: "pot_raw_out_of_range", range, perPerson, people },
+        `Total rawG=${rawG}g (${Math.round(perPerson)}g per person) for ${dish.nameEn} (${targetBatch.meals.length} meals) is outside allowed range ${Math.round(range.min * people)}–${Math.round(range.max * people)}g total.`,
+      );
+    }
+  }
+
+  const nextBatches: DraftBatch[] = beforeDraft.batches.map((b) =>
+    b.id === batchId ? { ...b, rawG } : b,
+  );
+  const nextDraft: PlanDraft = { ...beforeDraft, batches: nextBatches };
+  const picks = editedPicks(
+    beforeDraft,
+    nextDraft,
+    plan.planner.picks ? parseDraft(plan.planner.picks) : undefined,
+  );
+  const candidate: WeekPlan = {
+    ...plan,
+    planner: { ...plan.planner, draft: nextDraft, picks },
+  };
+  const checked = checkPlannerRecord(candidate, profile, ctx.targets);
+  const again = plannerSolveOf(checked);
+  if (!checked || !again) {
+    const problems = checked ? checked.result.problems.map((p) => p.message) : ["could not solve"];
+    return fail({ problems }, `Could not update raw weight:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+  }
+
+  const nextPlan: WeekPlan = {
+    ...resolvePlannerWeek(candidate, profile, ctx.targets, again),
+    revision: plan.revision + 1,
+  };
+  const nextHave = { ...ctx.planFile.shopping.have };
+  if (opts.setHave && dish) {
+    const proteinLine = dish.ingredients.find((l) => l.role === "protein");
+    if (proteinLine) nextHave[proteinLine.food] = rawG;
+  }
+  const nextShopping = reconcileShoppingList(
+    { ...ctx.planFile.shopping, have: nextHave },
+    plannerShoppingList(again.solved, again.draft, nextPlan, people, nextHave),
+  );
+
+  await savePlanFile(
+    { ...ctx.planFile, plan: nextPlan, shopping: nextShopping },
+    root,
+    `set-raw-${batchId}`,
+  );
+  return ok(
+    { batchId, rawG, plan: nextPlan, shopping: nextShopping },
+    `Updated batch ${batchId} (${dish?.nameEn ?? targetBatch.dish}) to ${rawG}g total raw weight${opts.setHave ? " and deducted from shopping list" : ""}. Re-solved portions and shopping list.`,
+  );
+}
+
+function resolveDeviationDate(raw: string, startDate: string, today: string): string | null {
+  const word = raw.trim().toLowerCase();
+  if (word === "today") return today;
+  if (word === "yesterday") return addDays(today, -1);
+  if (word === "tomorrow") return addDays(today, 1);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(word)) return word;
+  const n = Number(word);
+  if (Number.isFinite(n) && n >= 1 && n <= 7) return addDays(startDate, Math.round(n) - 1);
+  return null;
+}
+
+export async function recordDeviation(
+  input: { day: string; meal: string; became: string; place?: string; said: string },
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const plan = ctx.planFile.plan;
+  if (!plan) return fail({ error: "no_plan" }, "No active meal plan to record a deviation against.");
+
+  const date = resolveDeviationDate(input.day, plan.startDate, ctx.today);
+  if (!date || !plan.days.some((d) => d.date === date)) {
+    return fail({ error: "invalid_day" }, `Day "${input.day}" is not in the active plan.`);
+  }
+  const meal = input.meal.trim().toLowerCase() as MealKey;
+  if (!MEAL_KEYS.includes(meal)) {
+    return fail({ error: "invalid_meal" }, `Meal must be one of: ${MEAL_KEYS.join(", ")}.`);
+  }
+  const mode = input.became.trim().toLowerCase() as MealMode;
+  if (!MEAL_MODES.includes(mode) || mode === "make") {
+    return fail(
+      { error: "invalid_mode" },
+      `became must be one of: ${MEAL_MODES.filter((m) => m !== "make").join(", ")}.`,
+    );
+  }
+  const said = input.said.trim() || `${mode}${input.place ? ` at ${input.place}` : ""}`;
+  const deviation: Deviation = {
+    date,
+    meal,
+    became: mode,
+    ...(input.place?.trim() ? { place: input.place.trim() } : {}),
+    said,
+    changed: "",
+    at: now,
+  };
+
+  const moved = applyDeviation(plan, deviation, ctx.charter?.profile ?? null, ctx.today);
+  let nextPlan = moved.plan;
+  let nextShopping = ctx.planFile.shopping;
+
+  if (nextPlan.planner && ctx.charter && ctx.targets) {
+    const checked = checkPlannerRecord(nextPlan, ctx.charter.profile, ctx.targets);
+    const again = plannerSolveOf(checked);
+    if (again) {
+      nextPlan = resolvePlannerWeek(nextPlan, ctx.charter.profile, ctx.targets, again);
+      nextShopping = reconcileShoppingList(
+        nextShopping,
+        plannerShoppingList(again.solved, again.draft, nextPlan, ctx.charter.profile.people, nextShopping.have),
+      );
+    }
+  }
+  nextPlan = { ...nextPlan, revision: nextPlan.revision + 1 };
+  const storedDev: Deviation = {
+    ...deviation,
+    changed: moved.attention.length
+      ? `${moved.attention.map((r) => `${r.date} ${r.meal}`).join(", ")} needs another look.`
+      : "Nothing else moved.",
+  };
+  await savePlanFile(
+    {
+      ...ctx.planFile,
+      plan: nextPlan,
+      shopping: nextShopping,
+      deviations: [...ctx.planFile.deviations, storedDev],
+    },
+    root,
+    "deviation",
+  );
+  return ok(
+    { deviation: storedDev, attention: moved.attention },
+    `Recorded deviation on ${date} ${meal} (${mode}). ${storedDev.changed}`,
+  );
+}
+
+export async function undoPlan(root = dataDir()): Promise<OpResult> {
+  const res = await undoLastPlanSnapshot(root);
+  if (!res) return fail({ error: "no_snapshot" }, "Nothing to undo.");
+  return ok(
+    { restoredFrom: res.file, revision: res.restored.plan?.revision ?? null },
+    `Restored previous state from ${res.file}.`,
+  );
+}
+
+// --- Shopping (conversational, zero UI) ------------------------------------
+
+export async function showShopping(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const list = currentList(ctx.planFile.shopping);
+  if (list.length === 0) {
+    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, "Shopping list is empty.");
+  }
+  const toBuy = list.filter((i) => !isOnHand(i));
+  const onHand = list.filter((i) => isOnHand(i));
+
+  const byCat = new Map<IngredientCategory, ShoppingItem[]>();
+  for (const item of toBuy) {
+    const arr = byCat.get(item.category) ?? [];
+    arr.push(item);
+    byCat.set(item.category, arr);
+  }
+  const lines: string[] = [];
+  if (ctx.planFile.shopping.doneOn) {
+    lines.push(`Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
+  }
+  lines.push(`To buy (${toBuy.length} items):`);
+  for (const cat of CATEGORY_ORDER) {
+    const rows = byCat.get(cat);
+    if (!rows?.length) continue;
+    lines.push(`  [${categoryLabel(cat)}]`);
+    for (const r of rows) {
+      const note = shoppingNote(r);
+      const after = r.afterDone ? " (extra trip)" : "";
+      lines.push(`    - ${r.en || r.name}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`);
+    }
+  }
+  if (onHand.length) {
+    lines.push(`Already at home / pantry (${onHand.length}):`);
+    for (const r of onHand) {
+      lines.push(`  - ${r.en || r.name}: ${shoppingNote(r)}`);
+    }
+  }
+  return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines.join("\n"));
+}
+
+export async function setHave(foodQuery: string, grams: number, root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  if (!ctx.planFile.plan) return fail({ error: "no_plan" }, "No active meal plan.");
+  if (!Number.isFinite(grams) || grams < 0) return fail({ error: "invalid_grams" }, "Grams must be >= 0.");
+
+  const f = foodById(foodQuery.trim()) ?? findFood(foodQuery.trim());
+  if (!f) return fail({ error: "unknown_food" }, `Could not match "${foodQuery}" to a built-in food.`);
+
+  const nextHave = { ...ctx.planFile.shopping.have };
+  if (grams === 0) delete nextHave[f.id];
+  else nextHave[f.id] = grams;
+
+  let nextShopping: ShoppingState = { ...ctx.planFile.shopping, have: nextHave };
+  if (ctx.planFile.plan.planner && ctx.charter && ctx.targets) {
+    const checked = checkPlannerRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
+    const again = plannerSolveOf(checked);
+    if (again) {
+      nextShopping = reconcileShoppingList(
+        nextShopping,
+        plannerShoppingList(again.solved, again.draft, ctx.planFile.plan, ctx.charter.profile.people, nextHave),
+      );
+    }
+  }
+  await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-have");
+  const item = currentList(nextShopping).find((i) => i.foodId === f.id);
+  return ok(
+    { foodId: f.id, grams, item: item ?? null },
+    grams === 0
+      ? `Cleared on-hand quantity for ${f.en} (${f.id}).`
+      : `Recorded ${grams}g of ${f.en} (${f.id}) on hand${item ? ` -> ${item.qty} (${shoppingNote(item)})` : ""}.`,
+  );
+}
+
+export async function addShoppingItem(
+  input: { name: string; qty?: string; category?: string; keeps?: string; today?: boolean },
+  root = dataDir(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const doneOn = ctx.planFile.shopping.doneOn;
+  if (doneOn && !input.today) {
+    return fail(
+      { error: "trip_done", doneOn },
+      `This trip was marked done on ${doneOn}. Pass --today if you are stopping by a store today.`,
+    );
+  }
+  const cat = CATEGORY_ORDER.includes(input.category as IngredientCategory)
+    ? (input.category as IngredientCategory)
+    : "other";
+  const keeps = KEEPS_ORDER.includes(input.keeps as KeepsClass) ? (input.keeps as KeepsClass) : "w1";
+  const item: ShoppingItem = {
+    name: input.name.trim(),
+    en: input.name.trim().toLowerCase(),
+    qty: input.qty?.trim() ?? "",
+    category: cat,
+    keeps,
+    neededBy: ctx.today,
+    freezeOnArrival: false,
+    ...(doneOn && input.today ? { afterDone: true as const } : {}),
+  };
+  const nextShopping = addReaderItem(ctx.planFile.shopping, item);
+  if (nextShopping === ctx.planFile.shopping) {
+    return ok({ added: false }, `"${item.name}" is already on the shopping list.`);
+  }
+  await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-add");
+  return ok({ added: true, item }, `Added "${item.name}"${item.qty ? ` (${item.qty})` : ""} to shopping list.`);
+}
+
+export async function removeShoppingItem(name: string, root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const hit = removeShoppingItemPure(ctx.planFile.shopping, name.trim());
+  if (!hit) return fail({ error: "not_found" }, `No item matching "${name}" on the shopping list.`);
+  await savePlanFile({ ...ctx.planFile, shopping: hit.state }, root, "shopping-remove");
+  return ok({ removed: hit.removed }, `Removed "${hit.removed.en || hit.removed.name}" from the shopping list.`);
+}
+
+export async function replaceShoppingItem(
+  from: string,
+  to: string,
+  qty = "",
+  root = dataDir(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const hit = replaceShoppingItemPure(ctx.planFile.shopping, from.trim(), {
+    name: to.trim(),
+    en: to.trim().toLowerCase(),
+    qty: qty.trim(),
+  });
+  if (!hit) return fail({ error: "not_found" }, `No item matching "${from}" on the shopping list.`);
+  await savePlanFile({ ...ctx.planFile, shopping: hit.state }, root, "shopping-replace");
+  return ok({ replaced: hit.line }, `Replaced "${from}" with "${hit.line.name}".`);
+}
+
+export async function markShoppingDone(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const nextShopping = markShoppingDonePure(ctx.planFile.shopping, ctx.today);
+  await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-done");
+  return ok({ doneOn: ctx.today }, `Marked shopping trip done on ${ctx.today}.`);
+}
+
+// --- Batch Prep (headless scheduler for hands-free voice cooking) ----------
+
+interface ResolvedPrepContext {
+  plan: WeekPlan;
+  profile: Profile;
+  lib: PlanLibrary;
+  draft: PlanDraft;
+  solved: SolvedPlan;
+  sessionId: string;
+  sessionDate: string;
+  sessionPart: CookPart;
+  devices: Equipment[];
+  burners: number;
+  key: string;
+  storage: StorageText;
+}
+
+function computePrepKey(
+  solved: SolvedPlan,
+  draft: PlanDraft,
+  sessionId: string,
+  devices: readonly Equipment[],
+  burners: number,
+  people: number,
+): string {
+  const pots = solved.batches
+    .filter((b) => b.session === sessionId)
+    .map((b) => ({
+      id: b.id,
+      dish: b.dish,
+      portions: b.meals.length * people,
+      rows: b.lines.map((l) => `${l.food}:${Math.round(l.grams * people)}`).sort(),
+    }));
+  const raw = JSON.stringify({
+    v: 1,
+    pots,
+    devices: [...devices].sort(),
+    burners,
+    batches: draft.batches.map((b) => [b.id, b.rawG ?? null]),
+  });
+  return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+}
+
+function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | null {
+  const plan = ctx.planFile.plan;
+  if (!plan?.planner || !ctx.charter || !ctx.targets) return null;
+  const profile = ctx.charter.profile;
+  const checked = checkPlannerRecord(plan, profile, ctx.targets);
+  const solved = checked?.result.plan;
+  const draft = checked?.draft;
+  const session = draft?.sessions[0];
+  if (!checked || !solved || !draft || !session) return null;
+  const devices = [...kitchenOf(profile)].sort();
+  const burners = kitchenFor(profile).burners;
+  const people = profile.people ?? 1;
+  const sp =
+    checked.result.storage ??
+    planStorage({
+      draft,
+      plan: solved,
+      shopping: packList(solved, draft, people),
+      profile,
+      library: checked.lib,
+      people,
+    });
+  return {
+    plan,
+    profile,
+    lib: checked.lib,
+    draft,
+    solved,
+    sessionId: session.id,
+    sessionDate: addDays(plan.planner.start, session.day - 1),
+    sessionPart: session.part,
+    devices,
+    burners,
+    key: computePrepKey(solved, draft, session.id, devices, burners, people),
+    storage: storageText(sp, checked.lib),
+  };
+}
+
+function stepByNumOrId(view: TimelineView, raw: string | number): string | null {
+  const s = String(raw).trim();
+  const n = Number(s);
+  if (Number.isInteger(n) && n >= 1) {
+    const numbered = view.steps.find((st) => st.n === n);
+    if (!numbered) return null;
+    const waits = view.steps.filter((w) => w.under === numbered.id);
+    if (numbered.status === "done") {
+      const openWait = waits.find((w) => w.status !== "done");
+      if (openWait) return openWait.id;
+    }
+    return numbered.id;
+  }
+  return view.steps.find((st) => st.id === s)?.id ?? null;
+}
+
+function nextWaitDue(view: TimelineView, nowMin: number): { stepId: string; text: string; inMin: number } | null {
+  const waiting = view.steps
+    .filter((s) => s.status === "waiting" && s.end > nowMin)
+    .sort((a, b) => a.end - b.end);
+  const first = waiting[0];
+  if (!first) return null;
+  return { stepId: first.id, text: first.text, inMin: Math.max(0, first.end - nowMin) };
+}
+
+function formatTimelineLines(view: TimelineView): string[] {
+  const lines: string[] = [];
+  for (const s of view.steps) {
+    const tag = s.n !== null ? `${s.n}.` : "   after:";
+    const dur = `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
+    const timing = view.started ? `t+${s.start}..${s.end}m` : `min ${s.start}..${s.end}`;
+    lines.push(`${tag} [${s.status}] ${s.text} (${s.deviceLabel}, ${dur || "0m"}, ${timing})`);
+  }
+  return lines;
+}
+
+export async function showPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const prep = resolvePrepContext(ctx);
+  if (!prep) {
+    return ok({ prep: null }, "No batch-prep session in the active meal plan.");
+  }
+
+  const pots = prep.draft.batches
+    .filter((b) => b.session === prep.sessionId)
+    .map((b) => {
+      const dish = prep.lib.dish(b.dish);
+      const solvedBatch = prep.solved.batches.find((sb) => sb.id === b.id);
+      const people = prep.profile.people ?? 1;
+      return {
+        id: b.id,
+        dish: b.dish,
+        name: dish?.nameEn ?? b.dish,
+        method: dish?.summaryEn ?? "",
+        equipment: dish?.equipment ?? [],
+        portions: b.meals.length * people,
+        rows: (solvedBatch?.lines ?? []).map((l) => ({
+          food: l.food,
+          name: foodById(l.food)?.en ?? l.food,
+          grams: Math.round(l.grams * people),
+        })),
+      };
+    });
+
+  const steps = ctx.planFile.prepSteps[prep.key] ?? null;
+  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  const view = steps
+    ? timelineView({
+        steps: withPackStep(steps),
+        kitchen: { burners: prep.burners },
+        boxes: prep.profile.boxes !== false,
+        run,
+        now,
+      })
+    : null;
+
+  const lines: string[] = [
+    `Prep session: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`,
+    `Kitchen: ${prep.devices.join(", ")} (${prep.burners} burners) | Boxes: ${prep.profile.boxes !== false}`,
+    "Pots:",
+    ...pots.map(
+      (p) =>
+        `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}\n    Ingredients: ${p.rows
+          .map((r) => `${r.name} ${r.grams}g`)
+          .join(", ")}`,
+    ),
+    ...(prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : []),
+    "Containers:",
+    ...prep.storage.containers.map((c) => `  - ${c.name}: ${c.count}`),
+    "Storage:",
+    ...prep.storage.places.flatMap((pl) => [
+      `  [${pl.label}]`,
+      ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`),
+    ]),
+    ...(view
+      ? ["Timeline:", ...formatTimelineLines(view)]
+      : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]),
+  ];
+
+  return ok(
+    {
+      key: prep.key,
+      date: prep.sessionDate,
+      part: prep.sessionPart,
+      pots,
+      storage: prep.storage,
+      devices: prep.devices,
+      burners: prep.burners,
+      steps: steps ?? null,
+      view,
+    },
+    lines.join("\n"),
+  );
+}
+
+export async function setPrepSteps(raw: unknown, root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const prep = resolvePrepContext(ctx);
+  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+
+  const potIds = new Set(prep.draft.batches.filter((b) => b.session === prep.sessionId).map((b) => b.id));
+  if (prep.storage.rice) potIds.add(RICE_POT);
+  const payload = Array.isArray(raw) ? { steps: raw } : raw;
+  const parsed = readPrepSteps(payload, {
+    pots: potIds,
+    devices: new Set(prep.devices),
+  });
+  if (!parsed.ok) {
+    return fail({ error: parsed.error }, `Prep steps rejected: ${parsed.error}`);
+  }
+
+  const kitchen = { burners: prep.burners };
+  const initial = schedule(parsed.value, kitchen);
+  const ordered = renumber(parsed.value, initial.order);
+  const nextSteps = { ...ctx.planFile.prepSteps, [prep.key]: ordered };
+  await savePlanFile({ ...ctx.planFile, prepSteps: nextSteps }, root, "prep-steps");
+
+  const withPack = withPackStep(ordered);
+  const view = timelineView({
+    steps: withPack,
+    kitchen,
+    boxes: prep.profile.boxes !== false,
+    run: null,
+    now,
+  });
+  const mins = timelineMinutes(ordered, kitchen);
+  return ok(
+    { key: prep.key, ...mins, view },
+    `Saved ${ordered.length} prep steps (~${mins.activeMin}m active, ~${mins.totalMin}m total):\n${formatTimelineLines(view).join("\n")}`,
+  );
+}
+
+export async function startPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const prep = resolvePrepContext(ctx);
+  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const steps = ctx.planFile.prepSteps[prep.key];
+  if (!steps) return fail({ error: "no_steps" }, "Upload prep steps with `cooking prep set-steps` before starting.");
+
+  const existing = runFor(prep.plan.planner?.prepRun, prep.key);
+  const run: PrepRun = existing ?? startRun(prep.key, now);
+  if (!existing && prep.plan.planner) {
+    const nextPlan: WeekPlan = {
+      ...prep.plan,
+      planner: { ...prep.plan.planner, prepRun: run },
+    };
+    await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
+  }
+  const view = timelineView({
+    steps: withPackStep(steps),
+    kitchen: { burners: prep.burners },
+    boxes: prep.profile.boxes !== false,
+    run,
+    now,
+  });
+  const nowLine = sayNow(view);
+  const nextLine = sayNext(view);
+  const leftLine = sayLeft(view);
+  const due = nextWaitDue(view, runMinute(run, now));
+  return ok(
+    { key: prep.key, startedAt: run.startedAt, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view },
+    `${nowLine}\n${nextLine}\n${leftLine}`,
+  );
+}
+
+export async function prepEvent(
+  stepRef: string | number,
+  eventKind: StepEventKind,
+  minutes?: number,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const prep = resolvePrepContext(ctx);
+  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const steps = ctx.planFile.prepSteps[prep.key];
+  if (!steps) return fail({ error: "no_steps" }, "No prep steps stored for this session.");
+  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  if (!run) return fail({ error: "not_started" }, "Prep session has not started yet. Call `cooking prep start` first.");
+
+  const allSteps = withPackStep(steps);
+  const kitchen = { burners: prep.burners };
+  const beforeView = timelineView({
+    steps: allSteps,
+    kitchen,
+    boxes: prep.profile.boxes !== false,
+    run,
+    now,
+  });
+  const stepId = stepByNumOrId(beforeView, stepRef);
+  if (!stepId) {
+    return fail({ error: "unknown_step" }, `No step matching "${stepRef}".`);
+  }
+
+  const nowMin = runMinute(run, now);
+  const res = reschedule(
+    allSteps,
+    kitchen,
+    run,
+    {
+      step: stepId,
+      event: eventKind,
+      ...(eventKind === "more" ? { minutes: minutes ?? MORE_DEFAULT_MIN } : {}),
+    },
+    nowMin,
+  );
+  if (!res.applied) {
+    return fail({ error: "not_applied", stepId }, `Step "${stepRef}" could not be updated (already done or unknown).`);
+  }
+  if (prep.plan.planner) {
+    const nextPlan: WeekPlan = {
+      ...prep.plan,
+      planner: { ...prep.plan.planner, prepRun: res.run },
+    };
+    await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
+  }
+
+  const afterView = timelineView({
+    steps: allSteps,
+    kitchen,
+    boxes: prep.profile.boxes !== false,
+    run: res.run,
+    now,
+  });
+  const nowLine = sayNow(afterView);
+  const nextLine = sayNext(afterView);
+  const leftLine = sayLeft(afterView);
+  const due = nextWaitDue(afterView, nowMin);
+  const finished = afterView.steps.every((s) => s.status === "done");
+  return ok(
+    { applied: true, stepId, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view: afterView },
+    `${nowLine}\n${nextLine}\n${leftLine}`,
+  );
+}
+
+export async function prepStatus(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const prep = resolvePrepContext(ctx);
+  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const steps = ctx.planFile.prepSteps[prep.key];
+  if (!steps) return fail({ error: "no_steps" }, "No prep steps stored for this session.");
+  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  const view = timelineView({
+    steps: withPackStep(steps),
+    kitchen: { burners: prep.burners },
+    boxes: prep.profile.boxes !== false,
+    run,
+    now,
+  });
+  const nowLine = sayNow(view);
+  const nextLine = sayNext(view);
+  const leftLine = sayLeft(view);
+  const nowMin = run ? runMinute(run, now) : 0;
+  const due = run ? nextWaitDue(view, nowMin) : null;
+  const finished = view.steps.every((s) => s.status === "done");
+  const lines = [
+    nowLine,
+    nextLine,
+    leftLine,
+    ...(due ? [`Next timer due: ${due.text} in ${due.inMin} min`] : []),
+    ...formatTimelineLines(view),
+  ];
+  return ok(
+    { started: view.started, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view },
+    lines.join("\n"),
+  );
+}
+
+export async function finishPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const plan = ctx.planFile.plan;
+  if (!plan?.planner) return fail({ error: "no_prep" }, "No planner meal plan to mark prepped.");
+  const nextPlan: WeekPlan = {
+    ...plan,
+    planner: { ...plan.planner, preppedAt: now },
+    revision: plan.revision + 1,
+  };
+  await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
+  return ok({ preppedAt: now }, "Batch prep marked complete.");
+}
+
+export { FOOD_TAGS, PACK_STEP_ID };
