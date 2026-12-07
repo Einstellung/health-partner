@@ -234,7 +234,7 @@ var ADDED_FOODS = [
   { id: "light_coconut_milk", zh: "低脂椰浆", aliases: ["淡椰浆", "低脂椰奶", "椰浆"], en: "coconut milk", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 61, protein: 0.4, fat: 6, carbs: 1.3, minG: 30, maxG: 200, tags: [], sodium: 40, addedSugar: 0.8, source: { kind: "label", note: "Tesco Light Coconut Milk, UK label per 100 g (Open Food Facts 5054269746730)" } },
   { id: "crushed_tomatoes", zh: "番茄碎罐头", aliases: ["罐头番茄碎", "碎番茄罐头", "番茄罐头"], en: "tinned tomatoes", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 32, protein: 1.6, fat: 0.3, carbs: 7.3, minG: 50, maxG: 300, tags: [], sodium: 186, addedSugar: 0, source: usda(170501, "Tomatoes, crushed, canned") },
   { id: "low_sodium_stock", zh: "低钠鸡汤（高汤）", aliases: ["低钠高汤", "低盐高汤", "低钠鸡高汤"], en: "chicken stock", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 16, protein: 2, fat: 0.6, carbs: 1.2, minG: 50, maxG: 500, tags: ["poultry"], sodium: 30, addedSugar: 0.1, source: usda(171609, "Soup, chicken broth, low sodium, canned") },
-  { id: "stock_paste", zh: "浓缩高汤膏", aliases: ["浓汤膏", "高汤膏", "浓汤宝", "高汤浓缩膏", "bouillon paste", "stock paste"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 250, protein: 8.3, fat: 6, carbs: 33.3, minG: 1, maxG: 15, defaultG: 3, tags: ["poultry"], sodium: 8667, addedSugar: 16.7, source: { kind: "label", note: "Better Than Bouillon Organic Reduced Sodium Roasted Chicken Base, jarred paste, label per 100 g (Open Food Facts 0098308242673); the label rounds fat to 0 per 6 g teaspoon, 6 g per 100 g (0.4 g a teaspoon) is the amount that makes its 15 kcal a teaspoon add up" } },
+  { id: "stock_paste", zh: "浓缩高汤膏", aliases: ["浓汤膏", "高汤膏", "浓汤宝", "高汤浓缩膏", "bouillon paste", "stock paste"], en: "chicken stock paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 250, protein: 8.3, fat: 6, carbs: 33.3, minG: 1, maxG: 15, defaultG: 3, tags: ["poultry"], sodium: 8667, addedSugar: 16.7, source: { kind: "label", note: "Better Than Bouillon Organic Reduced Sodium Roasted Chicken Base, jarred paste, label per 100 g (Open Food Facts 0098308242673); the label rounds fat to 0 per 6 g teaspoon, 6 g per 100 g (0.4 g a teaspoon) is the amount that makes its 15 kcal a teaspoon add up" } },
   { id: "red_lentils_dry", zh: "红扁豆（干）", aliases: ["红小扁豆", "红兵豆"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 358, protein: 23.9, fat: 2.2, carbs: 63.1, minG: 30, maxG: 120, tags: [], sodium: 7, addedSugar: 0, proteinCategory: "legume", source: usda(174284, "Lentils, pink or red, raw") },
   { id: "lentils_dry", zh: "绿扁豆（干）", aliases: ["棕扁豆", "褐扁豆", "兵豆", "小扁豆"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 352, protein: 24.6, fat: 1.1, carbs: 63.4, minG: 30, maxG: 120, tags: [], sodium: 6, addedSugar: 0, proteinCategory: "legume", source: usda(172420, "Lentils, raw") },
   { id: "chickpeas_dry", zh: "干鹰嘴豆", aliases: ["鹰嘴豆干", "干鸡心豆", "干埃及豆"], en: "chickpeas", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 378, protein: 20.5, fat: 6, carbs: 63, minG: 30, maxG: 120, tags: [], sodium: 24, addedSugar: 0, proteinCategory: "legume", source: usda(173756, "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw") },
@@ -243,10 +243,10 @@ var ADDED_FOODS = [
   { id: "corn_tortilla", zh: "玉米饼皮", aliases: ["玉米薄饼", "墨西哥玉米饼"], en: "corn tortillas", roles: ["staple"], category: "grains", keeps: "w1", kcal: 218, protein: 5.7, fat: 2.9, carbs: 44.6, minG: 24, maxG: 150, tags: [], sodium: 45, addedSugar: 0, piece: { grams: 24, label: "张" }, source: usda(175036, "Tortillas, ready-to-bake or -fry, corn") },
   { id: "breadcrumbs", zh: "面包糠", aliases: ["面包屑", "日式面包糠"], en: "breadcrumbs", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 395, protein: 13.4, fat: 5.3, carbs: 72, minG: 5, maxG: 30, tags: ["gluten"], sodium: 732, addedSugar: 6.2, source: usda(174928, "Bread, crumbs, dry, grated, plain") },
   { id: "sesame_seeds", zh: "芝麻", aliases: ["白芝麻", "黑芝麻", "熟芝麻"], en: "sesame seed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 17.7, fat: 49.7, carbs: 23.5, minG: 2, maxG: 15, defaultG: 5, tags: [], sodium: 11, addedSugar: 0, source: usda(170150, "Seeds, sesame seeds, whole, dried") },
-  { id: "cornstarch", zh: "玉米淀粉", aliases: ["淀粉", "太白粉", "生粉", "芡粉"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 381, protein: 0.3, fat: 0.1, carbs: 91.3, minG: 1, maxG: 10, tags: [], sodium: 9, addedSugar: 0, source: usda(169698, "Cornstarch") },
-  { id: "black_soybean_dry", zh: "黑豆（干）", aliases: ["黑大豆", "青仁黑豆"], en: "", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 340, protein: 37, fat: 14.2, carbs: 33.7, minG: 5, maxG: 60, tags: ["soy"], sodium: 4, addedSugar: 0, proteinCategory: "soy", source: tw("H0605101", "青仁黑豆") },
-  { id: "adzuki_beans_dry", zh: "红豆（干）", aliases: ["赤小豆", "红小豆", "赤豆"], en: "", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 290, protein: 20.9, fat: 0.6, carbs: 61.5, minG: 5, maxG: 100, tags: [], sodium: 1, addedSugar: 0, proteinCategory: "legume", source: tw("H0405101", "紅豆") },
-  { id: "red_dates_dried", zh: "红枣（干）", aliases: ["干红枣", "大枣", "枣干"], en: "", roles: ["fruit"], category: "pantry", keeps: "pantry", kcal: 281, protein: 4.7, fat: 0.5, carbs: 72.5, minG: 5, maxG: 40, tags: [], sodium: 5, addedSugar: 0, source: usda(168152, "Jujube, Chinese, fresh, dried") },
+  { id: "cornstarch", zh: "玉米淀粉", aliases: ["淀粉", "太白粉", "生粉", "芡粉"], en: "cornstarch", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 381, protein: 0.3, fat: 0.1, carbs: 91.3, minG: 1, maxG: 10, tags: [], sodium: 9, addedSugar: 0, source: usda(169698, "Cornstarch") },
+  { id: "black_soybean_dry", zh: "黑豆（干）", aliases: ["黑大豆", "青仁黑豆"], en: "dried black soybeans", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 340, protein: 37, fat: 14.2, carbs: 33.7, minG: 5, maxG: 60, tags: ["soy"], sodium: 4, addedSugar: 0, proteinCategory: "soy", source: tw("H0605101", "青仁黑豆") },
+  { id: "adzuki_beans_dry", zh: "红豆（干）", aliases: ["赤小豆", "红小豆", "赤豆"], en: "dried adzuki beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 290, protein: 20.9, fat: 0.6, carbs: 61.5, minG: 5, maxG: 100, tags: [], sodium: 1, addedSugar: 0, proteinCategory: "legume", source: tw("H0405101", "紅豆") },
+  { id: "red_dates_dried", zh: "红枣（干）", aliases: ["干红枣", "大枣", "枣干"], en: "dried red dates", roles: ["fruit"], category: "pantry", keeps: "pantry", kcal: 281, protein: 4.7, fat: 0.5, carbs: 72.5, minG: 5, maxG: 40, tags: [], sodium: 5, addedSugar: 0, source: usda(168152, "Jujube, Chinese, fresh, dried") },
   { id: "basa_fillet", zh: "龙利鱼", aliases: ["巴沙鱼", "巴沙鱼片", "冷冻龙利鱼", "龙利鱼片", "鲶鱼片"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 18.6, fat: 1.8, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], sodium: 27, addedSugar: 0, proteinCategory: "seafood", source: { kind: "label", note: "USDA FDC Branded 2099832, swai (Pangasius hypophthalmus) fillets, per 100 g; ingredient list is the fish only" } },
   { id: "coriander", zh: "香菜", aliases: ["芫荽", "鲜香菜"], en: "coriander", ...herb(), kcal: 23, protein: 2.1, fat: 0.5, carbs: 3.7, sodium: 46, source: usda(169997, "Coriander (cilantro) leaves, raw") },
   { id: "parsley", zh: "欧芹", aliases: ["洋香菜", "巴西里", "鲜欧芹"], en: "parsley", ...herb(), kcal: 36, protein: 3, fat: 0.8, carbs: 6.3, sodium: 56, source: usda(170416, "Parsley, fresh") },
@@ -973,14 +973,14 @@ var FOOD_TABLE = [
   { id: "egg", zh: "鸡蛋", aliases: ["蛋", "水煮蛋", "煮鸡蛋"], en: "egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 132, protein: 12.5, fat: 8.6, carbs: 2, minG: 50, maxG: 150, unit: { grams: 50, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0100102", name: "雞蛋(黃殼)" } },
   { id: "egg_white", zh: "鸡蛋白", aliases: ["蛋清", "蛋白"], en: "egg white", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 50, protein: 11.2, fat: 0.1, carbs: 0.5, minG: 30, maxG: 200, tags: ["egg"], source: { kind: "tw", code: "K01061", name: "雞蛋白平均值" } },
   { id: "tea_egg", zh: "茶叶蛋", aliases: ["卤蛋"], en: "egg", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 143, protein: 13.8, fat: 9.4, carbs: 0.9, minG: 50, maxG: 150, unit: { grams: 50, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0112102", name: "茶葉蛋(浸泡隔夜)" } },
-  { id: "century_egg", zh: "皮蛋", aliases: ["松花蛋"], en: "", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 164, protein: 12.8, fat: 11.4, carbs: 2.7, minG: 50, maxG: 120, unit: { grams: 60, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0213101", name: "鴨皮蛋" } },
-  { id: "quail_egg", zh: "鹌鹑蛋", aliases: [], en: "", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 163, protein: 12.3, fat: 12.1, carbs: 0, minG: 30, maxG: 100, unit: { grams: 10, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0311101", name: "鵪鶉水煮蛋" } },
+  { id: "century_egg", zh: "皮蛋", aliases: ["松花蛋"], en: "century egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 164, protein: 12.8, fat: 11.4, carbs: 2.7, minG: 50, maxG: 120, unit: { grams: 60, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0213101", name: "鴨皮蛋" } },
+  { id: "quail_egg", zh: "鹌鹑蛋", aliases: [], en: "quail egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 163, protein: 12.3, fat: 12.1, carbs: 0, minG: 30, maxG: 100, unit: { grams: 10, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0311101", name: "鵪鶉水煮蛋" } },
   { id: "firm_tofu", zh: "北豆腐", aliases: ["老豆腐", "卤水豆腐", "板豆腐", "传统豆腐"], en: "firm tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 87, protein: 8.5, fat: 3.4, carbs: 6, minG: 80, maxG: 300, tags: ["soy"], source: { kind: "tw", code: "R4700901", name: "傳統豆腐" } },
   { id: "soft_tofu", zh: "嫩豆腐", aliases: ["南豆腐", "内酯豆腐"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 51, protein: 4.9, fat: 3, carbs: 1.6, minG: 100, maxG: 350, tags: ["soy"], source: { kind: "tw", code: "R4701201", name: "嫩豆腐" } },
   { id: "frozen_tofu", zh: "冻豆腐", aliases: [], en: "tofu", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 127, protein: 12.9, fat: 7.1, carbs: 3.9, minG: 80, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "R4701001", name: "冷凍豆腐" } },
   { id: "dried_tofu", zh: "豆干", aliases: ["豆腐干", "白干"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 155, protein: 17.4, fat: 8.6, carbs: 3.5, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700203", name: "小方豆干" } },
   { id: "spiced_dried_tofu", zh: "五香豆干", aliases: ["香干"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 192, protein: 19.3, fat: 10.6, carbs: 6.2, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700202", name: "五香豆干" } },
-  { id: "tofu_skin", zh: "豆腐皮", aliases: ["油皮", "腐皮"], en: "", roles: ["protein"], category: "protein", keeps: "w1", kcal: 208, protein: 25.3, fat: 11, carbs: 2.4, minG: 30, maxG: 120, tags: ["soy"], source: { kind: "tw", code: "R4700401", name: "豆腐皮" } },
+  { id: "tofu_skin", zh: "豆腐皮", aliases: ["油皮", "腐皮"], en: "tofu skin", roles: ["protein"], category: "protein", keeps: "w1", kcal: 208, protein: 25.3, fat: 11, carbs: 2.4, minG: 30, maxG: 120, tags: ["soy"], source: { kind: "tw", code: "R4700401", name: "豆腐皮" } },
   { id: "soy_milk_unsweetened", zh: "无糖豆浆", aliases: ["豆浆", "豆奶"], en: "soya milk", roles: ["protein", "dairy"], category: "dairy", keeps: "d3-5", kcal: 32, protein: 3.6, fat: 1.9, carbs: 0.7, minG: 200, maxG: 500, tags: ["soy"], source: { kind: "tw", code: "H1150201", name: "豆漿(無糖)" } },
   { id: "frozen_edamame", zh: "冷冻毛豆仁", aliases: ["毛豆", "毛豆仁", "青豆"], en: "edamame", roles: ["protein", "veg"], category: "frozen", keeps: "w2plus", kcal: 121, protein: 12.5, fat: 6.1, carbs: 9.8, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "H1100301", name: "冷凍毛豆仁" } },
   { id: "greek_yogurt", zh: "无糖希腊酸奶", aliases: ["希腊酸奶", "希腊式酸奶"], en: "greek yogurt", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 59, protein: 10.2, fat: 0.4, carbs: 3.6, minG: 100, maxG: 350, tags: ["dairy"], source: { kind: "usda", fdcId: 170894, dataset: "SR Legacy", name: "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)" } },
@@ -998,8 +998,8 @@ var FOOD_TABLE = [
   { id: "salmon", zh: "三文鱼", aliases: ["鲑鱼", "三文鱼块"], en: "salmon", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 174, protein: 20.7, fat: 9.5, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0402402", name: "大西洋鮭魚切片(中段)" } },
   { id: "frozen_tilapia_fillet", zh: "冷冻鲷鱼片", aliases: ["鲷鱼片", "罗非鱼片", "冷冻鱼片"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 110, protein: 18.2, fat: 3.6, carbs: 2.5, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0412002", name: "台灣鯛魚片(生)" } },
   { id: "cod", zh: "鳕鱼", aliases: ["冷冻鳕鱼", "银鳕鱼"], en: "cod", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 82, protein: 17.8, fat: 0.7, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 171955, dataset: "SR Legacy", name: "Fish, cod, Atlantic, raw" } },
-  { id: "hairtail", zh: "带鱼", aliases: ["白带鱼"], en: "", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 102, protein: 19.6, fat: 2, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0413801", name: "白帶魚" } },
-  { id: "scallop", zh: "扇贝肉", aliases: ["扇贝", "带子"], en: "", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 70, protein: 13.7, fat: 1.2, carbs: 2.3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100401", name: "蝦夷海扇蛤" } },
+  { id: "hairtail", zh: "带鱼", aliases: ["白带鱼"], en: "beltfish", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 102, protein: 19.6, fat: 2, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0413801", name: "白帶魚" } },
+  { id: "scallop", zh: "扇贝肉", aliases: ["扇贝", "带子"], en: "scallops", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 70, protein: 13.7, fat: 1.2, carbs: 2.3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100401", name: "蝦夷海扇蛤" } },
   { id: "clam", zh: "花蛤（去壳）", aliases: ["蛤蜊", "花甲"], en: "clams", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 37, protein: 7.5, fat: 0.5, carbs: 4.1, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J3101201", name: "菲律賓簾蛤" } },
   { id: "mussel", zh: "青口（去壳）", aliases: ["淡菜", "贻贝"], en: "mussels", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 96, protein: 17.8, fat: 2.2, carbs: 2.6, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100501", name: "綠殼菜蛤" } },
   { id: "squid", zh: "鱿鱼", aliases: ["鱿鱼圈", "鱿鱼须"], en: "squid", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 50, protein: 11.3, fat: 0.2, carbs: 3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3500401", name: "泡魷魚" } },
@@ -1025,7 +1025,7 @@ var FOOD_TABLE = [
   { id: "brown_rice_cooked", zh: "糙米饭", aliases: [], en: "brown rice", roles: ["staple"], category: "grains", keeps: "d1-2", kcal: 123, protein: 2.7, fat: 1, carbs: 25.6, minG: 80, maxG: 400, tags: [], source: { kind: "usda", fdcId: 169704, dataset: "SR Legacy", name: "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)" } },
   { id: "multigrain_rice_raw", zh: "五谷杂粮米（生）", aliases: ["杂粮米", "五谷米"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 348, protein: 8.7, fat: 2.9, carbs: 72.9, minG: 30, maxG: 130, tags: [], source: { kind: "tw", code: "A0510301", name: "五穀米" } },
   { id: "black_rice_raw", zh: "紫米（生）", aliases: ["黑米", "黑糯米"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 350, protein: 10.1, fat: 3.5, carbs: 70.1, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0500801", name: "黑秈糯糙米" } },
-  { id: "millet_raw", zh: "小米（生）", aliases: ["黄小米"], en: "", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 365, protein: 11.3, fat: 3.7, carbs: 71.7, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0200101", name: "小米" } },
+  { id: "millet_raw", zh: "小米（生）", aliases: ["黄小米"], en: "millet", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 365, protein: 11.3, fat: 3.7, carbs: 71.7, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0200101", name: "小米" } },
   { id: "quinoa_cooked", zh: "藜麦（熟）", aliases: ["藜麦饭"], en: "quinoa", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 120, protein: 4.4, fat: 1.9, carbs: 21.3, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 168917, dataset: "SR Legacy", name: "Quinoa, cooked" } },
   { id: "oats", zh: "即食燕麦片", aliases: ["燕麦片", "燕麦", "快熟燕麦"], en: "oats", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 383, protein: 12.3, fat: 9.7, carbs: 64.1, minG: 20, maxG: 120, tags: ["gluten"], source: { kind: "tw", code: "A0810101", name: "燕麥片" } },
   { id: "whole_wheat_toast", zh: "全麦吐司", aliases: ["全麦面包", "全麦切片面包"], en: "bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 252, protein: 12.4, fat: 3.5, carbs: 42.7, minG: 35, maxG: 180, tags: ["gluten"], source: { kind: "usda", fdcId: 172688, dataset: "SR Legacy", name: "Bread, whole-wheat, commercially prepared" } },
@@ -1033,12 +1033,12 @@ var FOOD_TABLE = [
   { id: "white_toast", zh: "白吐司", aliases: ["吐司", "切片面包"], en: "white bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 283, protein: 9.5, fat: 6.3, carbs: 48.6, minG: 35, maxG: 180, tags: ["gluten", "dairy"], source: { kind: "tw", code: "Q1000101", name: "土司" } },
   { id: "whole_wheat_tortilla", zh: "全麦卷饼皮", aliases: ["全麦饼皮", "墨西哥卷饼皮"], en: "flour tortilla", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 310, protein: 9.8, fat: 9.8, carbs: 45.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174081, dataset: "SR Legacy", name: "Tortillas, ready-to-bake or -fry, whole wheat" } },
   { id: "whole_wheat_pita", zh: "全麦口袋饼", aliases: ["皮塔饼"], en: "pita bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 262, protein: 9.8, fat: 1.7, carbs: 55.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174916, dataset: "SR Legacy", name: "Bread, pita, whole-wheat" } },
-  { id: "steamed_bun", zh: "馒头", aliases: ["白馒头"], en: "", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 246, protein: 8.1, fat: 1.2, carbs: 51.3, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "tw", code: "R2400201", name: "白饅頭" } },
-  { id: "whole_wheat_bun", zh: "全麦馒头", aliases: ["杂粮馒头"], en: "", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 225, protein: 8, fat: 1.5, carbs: 46, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "label", note: "Typical whole-wheat steamed bun (label)" } },
+  { id: "steamed_bun", zh: "馒头", aliases: ["白馒头"], en: "steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 246, protein: 8.1, fat: 1.2, carbs: 51.3, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "tw", code: "R2400201", name: "白饅頭" } },
+  { id: "whole_wheat_bun", zh: "全麦馒头", aliases: ["杂粮馒头"], en: "whole-wheat steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 225, protein: 8, fat: 1.5, carbs: 46, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "label", note: "Typical whole-wheat steamed bun (label)" } },
   { id: "whole_wheat_pasta_dry", zh: "全麦意面（干）", aliases: ["全麦意大利面", "全麦通心粉"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 352, protein: 13.9, fat: 2.9, carbs: 73.4, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169738, dataset: "SR Legacy", name: "Pasta, whole-wheat, dry (Includes foods for USDA's Food Distribution Program)" } },
   { id: "pasta_dry", zh: "意面（干）", aliases: ["意大利面", "通心粉"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 371, protein: 13, fat: 1.5, carbs: 74.7, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169736, dataset: "SR Legacy", name: "Pasta, dry, enriched" } },
-  { id: "soba_dry", zh: "荞麦面（干）", aliases: ["荞麦挂面", "日式荞麦面"], en: "", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 341, protein: 12.7, fat: 1.7, carbs: 70.6, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2001501", name: "蕎麥麵(乾)" } },
-  { id: "soba_fresh", zh: "荞麦面（鲜）", aliases: ["鲜荞麦面", "湿荞麦面"], en: "", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 148, protein: 6.3, fat: 1.5, carbs: 28.6, minG: 80, maxG: 350, tags: ["gluten"], source: { kind: "tw", code: "R2001502", name: "蕎麥麵(濕)" } },
+  { id: "soba_dry", zh: "荞麦面（干）", aliases: ["荞麦挂面", "日式荞麦面"], en: "dry soba noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 341, protein: 12.7, fat: 1.7, carbs: 70.6, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2001501", name: "蕎麥麵(乾)" } },
+  { id: "soba_fresh", zh: "荞麦面（鲜）", aliases: ["鲜荞麦面", "湿荞麦面"], en: "fresh soba noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 148, protein: 6.3, fat: 1.5, carbs: 28.6, minG: 80, maxG: 350, tags: ["gluten"], source: { kind: "tw", code: "R2001502", name: "蕎麥麵(濕)" } },
   { id: "dried_noodles", zh: "挂面（干）", aliases: ["面条", "干面条"], en: "noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 347, protein: 11.6, fat: 1.5, carbs: 72.5, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2000101", name: "乾麵條" } },
   { id: "fresh_noodles", zh: "鲜面条", aliases: ["拉面", "湿面条"], en: "noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 290, protein: 9.1, fat: 0.8, carbs: 62.1, minG: 80, maxG: 300, tags: ["gluten"], source: { kind: "tw", code: "R2000901", name: "拉麵" } },
   { id: "rice_noodles_dry", zh: "米粉（干）", aliases: ["米线", "干米粉"], en: "rice vermicelli", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 353, protein: 0.4, fat: 0.6, carbs: 87.2, minG: 40, maxG: 150, tags: [], source: { kind: "tw", code: "R1100301", name: "細米粉" } },
@@ -1049,12 +1049,12 @@ var FOOD_TABLE = [
   { id: "sweet_corn_cob", zh: "甜玉米", aliases: ["玉米", "玉米棒"], en: "sweetcorn", roles: ["staple", "veg"], category: "produce", keeps: "d3-5", kcal: 97, protein: 3.3, fat: 2.5, carbs: 17.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400301", name: "甜玉米" } },
   { id: "waxy_corn_cob", zh: "糯玉米", aliases: ["黏玉米"], en: "sweetcorn", roles: ["staple"], category: "produce", keeps: "d3-5", kcal: 165, protein: 4.7, fat: 1.9, carbs: 33.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400501", name: "糯玉米" } },
   { id: "frozen_corn", zh: "冷冻玉米粒", aliases: ["玉米粒"], en: "sweetcorn", roles: ["staple", "veg"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 3, fat: 0.8, carbs: 20.7, minG: 40, maxG: 200, tags: [], source: { kind: "usda", fdcId: 168398, dataset: "SR Legacy", name: "Corn, sweet, yellow, frozen, kernels cut off cob, unprepared (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "chinese_yam", zh: "山药", aliases: ["铁棍山药", "淮山"], en: "", roles: ["staple", "veg"], category: "produce", keeps: "w1", kcal: 72, protein: 2.5, fat: 0.1, carbs: 15.7, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0100208", name: "山藥(白皮削)" } },
+  { id: "chinese_yam", zh: "山药", aliases: ["铁棍山药", "淮山"], en: "Chinese yam", roles: ["staple", "veg"], category: "produce", keeps: "w1", kcal: 72, protein: 2.5, fat: 0.1, carbs: 15.7, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0100208", name: "山藥(白皮削)" } },
   { id: "taro", zh: "芋头", aliases: ["芋艿"], en: "taro", roles: ["staple"], category: "produce", keeps: "w1", kcal: 123, protein: 2.5, fat: 1.1, carbs: 26.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0500101", name: "芋頭" } },
   { id: "broccoli", zh: "西兰花", aliases: ["西蓝花", "青花菜"], en: "broccoli", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 3.4, fat: 0.4, carbs: 6.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800402", name: "青花菜(2021年取樣)" } },
   { id: "frozen_broccoli", zh: "冷冻西兰花", aliases: ["冻西兰花"], en: "broccoli", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 19, protein: 2.5, fat: 0.2, carbs: 4.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800501", name: "冷凍青花菜" } },
-  { id: "cauliflower", zh: "菜花", aliases: ["花椰菜", "花菜"], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 19, protein: 1.8, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800101", name: "花椰菜" } },
-  { id: "frozen_cauliflower", zh: "冷冻菜花", aliases: ["冷冻花椰菜"], en: "", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 15, protein: 1.3, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800201", name: "冷凍花椰菜" } },
+  { id: "cauliflower", zh: "菜花", aliases: ["花椰菜", "花菜"], en: "cauliflower", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 19, protein: 1.8, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800101", name: "花椰菜" } },
+  { id: "frozen_cauliflower", zh: "冷冻菜花", aliases: ["冷冻花椰菜"], en: "frozen cauliflower", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 15, protein: 1.3, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800201", name: "冷凍花椰菜" } },
   { id: "spinach", zh: "菠菜", aliases: [], en: "spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 14, protein: 2.2, fat: 0.3, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000101", name: "菠菜" } },
   { id: "frozen_spinach", zh: "冷冻菠菜", aliases: ["冻菠菜"], en: "spinach", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 13, protein: 2.1, fat: 0, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000301", name: "冷凍菠菜" } },
   { id: "carrot", zh: "胡萝卜", aliases: ["红萝卜"], en: "carrots", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 32, protein: 1, fat: 0.2, carbs: 8.5, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E0200101", name: "胡蘿蔔" } },
@@ -1065,7 +1065,7 @@ var FOOD_TABLE = [
   { id: "napa_cabbage", zh: "大白菜", aliases: ["白菜", "结球白菜"], en: "napa cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 15, protein: 1.2, fat: 0.3, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E33001", name: "結球白菜平均值" } },
   { id: "bok_choy", zh: "上海青", aliases: ["青江菜", "小油菜", "油菜"], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 1.4, fat: 0.2, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201302", name: "青江菜(水耕)(4月取樣)" } },
   { id: "pak_choi_white", zh: "小白菜", aliases: [], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 10, protein: 1.1, fat: 0.3, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3200704", name: "小白菜(水耕)(10月取樣)" } },
-  { id: "water_spinach", zh: "空心菜", aliases: ["蕹菜", "通菜"], en: "", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 17, protein: 2.2, fat: 0.3, carbs: 3.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5600204", name: "蕹菜(水耕)(10月取樣)" } },
+  { id: "water_spinach", zh: "空心菜", aliases: ["蕹菜", "通菜"], en: "water spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 17, protein: 2.2, fat: 0.3, carbs: 3.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5600204", name: "蕹菜(水耕)(10月取樣)" } },
   { id: "choy_sum", zh: "菜心", aliases: ["油菜心", "菜苔"], en: "choy sum", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.2, fat: 0.9, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201001", name: "油菜心" } },
   { id: "gai_lan", zh: "芥蓝", aliases: ["芥兰"], en: "gai lan", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 16, protein: 1.7, fat: 0.3, carbs: 3.2, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3900101", name: "芥藍菜" } },
   { id: "eggplant", zh: "茄子", aliases: ["长茄子", "紫茄子"], en: "eggplant", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 25, protein: 1, fat: 0.2, carbs: 5.9, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 169228, dataset: "SR Legacy", name: "Eggplant, raw" } },
@@ -1073,23 +1073,23 @@ var FOOD_TABLE = [
   { id: "red_bell_pepper", zh: "红彩椒", aliases: ["彩椒", "红甜椒", "甜椒"], en: "bell pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 30, protein: 0.8, fat: 0.5, carbs: 7.1, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500201", name: "甜椒(紅皮)" } },
   { id: "yellow_bell_pepper", zh: "黄彩椒", aliases: ["黄甜椒"], en: "yellow pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 25, protein: 0.8, fat: 0.3, carbs: 6, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500301", name: "甜椒(黃皮)" } },
   { id: "cucumber", zh: "黄瓜", aliases: ["小黄瓜", "青瓜", "胡瓜"], en: "cucumber", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.7, fat: 0.1, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6400101", name: "胡瓜" } },
-  { id: "loofah", zh: "丝瓜", aliases: [], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 1.1, fat: 0.1, carbs: 3.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6800101", name: "絲瓜" } },
-  { id: "winter_melon", zh: "冬瓜", aliases: [], en: "", roles: ["veg"], category: "produce", keeps: "w1", kcal: 9, protein: 0.4, fat: 0.1, carbs: 2.4, minG: 100, maxG: 350, tags: [], source: { kind: "tw", code: "E62001", name: "冬瓜平均值" } },
-  { id: "bitter_melon", zh: "苦瓜", aliases: ["凉瓜"], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 13, protein: 0.9, fat: 0.1, carbs: 4.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "E6500201", name: "苦瓜(青皮)" } },
+  { id: "loofah", zh: "丝瓜", aliases: [], en: "loofah", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 1.1, fat: 0.1, carbs: 3.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6800101", name: "絲瓜" } },
+  { id: "winter_melon", zh: "冬瓜", aliases: [], en: "winter melon", roles: ["veg"], category: "produce", keeps: "w1", kcal: 9, protein: 0.4, fat: 0.1, carbs: 2.4, minG: 100, maxG: 350, tags: [], source: { kind: "tw", code: "E62001", name: "冬瓜平均值" } },
+  { id: "bitter_melon", zh: "苦瓜", aliases: ["凉瓜"], en: "bitter melon", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 13, protein: 0.9, fat: 0.1, carbs: 4.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "E6500201", name: "苦瓜(青皮)" } },
   { id: "zucchini", zh: "西葫芦", aliases: ["绿西葫芦", "角瓜"], en: "zucchini", roles: ["veg"], category: "produce", keeps: "w1", kcal: 11, protein: 2.2, fat: 0, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7100201", name: "綠櫛瓜" } },
   { id: "green_beans", zh: "四季豆", aliases: ["豆角", "芸豆角", "扁豆"], en: "green beans", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.7, fat: 0.2, carbs: 5.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "H1000201", name: "敏豆莢" } },
   { id: "frozen_green_beans", zh: "冷冻四季豆", aliases: ["冻豆角"], en: "green beans", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 33, protein: 1.8, fat: 0.2, carbs: 7.5, minG: 80, maxG: 250, tags: [], source: { kind: "usda", fdcId: 169962, dataset: "SR Legacy", name: "Beans, snap, green, frozen, all styles, unprepared (Includes foods for USDA's Food Distribution Program)" } },
   { id: "snow_peas", zh: "荷兰豆", aliases: ["甜豆", "豌豆荚"], en: "snow peas", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 44, protein: 2.4, fat: 0, carbs: 9.9, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "H1200301", name: "高山大豌豆莢" } },
   { id: "asparagus", zh: "芦笋", aliases: ["绿芦笋"], en: "asparagus", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 20, protein: 1.3, fat: 0.2, carbs: 4.5, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "E1700201", name: "綠蘆筍" } },
-  { id: "okra", zh: "秋葵", aliases: ["黄秋葵"], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 28, protein: 2.1, fat: 0.1, carbs: 7.5, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E7600101", name: "黃秋葵" } },
+  { id: "okra", zh: "秋葵", aliases: ["黄秋葵"], en: "okra", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 28, protein: 2.1, fat: 0.1, carbs: 7.5, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E7600101", name: "黃秋葵" } },
   { id: "shiitake", zh: "香菇", aliases: ["鲜香菇", "冬菇"], en: "shiitake", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 31, protein: 3, fat: 0.2, carbs: 7.1, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0800101", name: "香菇(大)" } },
-  { id: "king_oyster_mushroom", zh: "杏鲍菇", aliases: [], en: "", roles: ["veg"], category: "produce", keeps: "w1", kcal: 35, protein: 2.7, fat: 0.2, carbs: 8.3, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G13002", name: "杏鮑菇平均值" } },
+  { id: "king_oyster_mushroom", zh: "杏鲍菇", aliases: [], en: "king oyster mushrooms", roles: ["veg"], category: "produce", keeps: "w1", kcal: 35, protein: 2.7, fat: 0.2, carbs: 8.3, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G13002", name: "杏鮑菇平均值" } },
   { id: "enoki", zh: "金针菇", aliases: [], en: "enoki", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 2.6, fat: 0.3, carbs: 7.2, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G1600101", name: "金針菇" } },
   { id: "button_mushroom", zh: "白蘑菇", aliases: ["口蘑", "蘑菇", "洋菇"], en: "mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 23, protein: 3, fat: 0.2, carbs: 3.8, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G2000101", name: "洋菇" } },
   { id: "wood_ear", zh: "木耳（泡发）", aliases: ["黑木耳", "木耳"], en: "wood ear mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 24, protein: 0.9, fat: 0.1, carbs: 8.8, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0100101", name: "木耳" } },
-  { id: "kelp_knot", zh: "海带结", aliases: ["海带", "海带丝"], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.8, fat: 0.1, carbs: 3.6, minG: 50, maxG: 200, tags: ["seafood"], source: { kind: "tw", code: "F0700104", name: "海帶結" } },
-  { id: "wakame", zh: "裙带菜", aliases: ["海带芽"], en: "", roles: ["veg"], category: "pantry", keeps: "w1", kcal: 39, protein: 5, fat: 0, carbs: 11.6, minG: 20, maxG: 100, tags: ["seafood"], source: { kind: "tw", code: "F0800101", name: "裙帶菜" } },
-  { id: "nori", zh: "紫菜（干）", aliases: ["海苔", "紫菜"], en: "", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 212, protein: 28.1, fat: 0.9, carbs: 47.9, minG: 2, maxG: 10, tags: ["seafood"], source: { kind: "tw", code: "F0210101", name: "紫菜" } },
+  { id: "kelp_knot", zh: "海带结", aliases: ["海带", "海带丝"], en: "kelp knot", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.8, fat: 0.1, carbs: 3.6, minG: 50, maxG: 200, tags: ["seafood"], source: { kind: "tw", code: "F0700104", name: "海帶結" } },
+  { id: "wakame", zh: "裙带菜", aliases: ["海带芽"], en: "wakame", roles: ["veg"], category: "pantry", keeps: "w1", kcal: 39, protein: 5, fat: 0, carbs: 11.6, minG: 20, maxG: 100, tags: ["seafood"], source: { kind: "tw", code: "F0800101", name: "裙帶菜" } },
+  { id: "nori", zh: "紫菜（干）", aliases: ["海苔", "紫菜"], en: "dried nori", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 212, protein: 28.1, fat: 0.9, carbs: 47.9, minG: 2, maxG: 10, tags: ["seafood"], source: { kind: "tw", code: "F0210101", name: "紫菜" } },
   { id: "tomato", zh: "番茄", aliases: ["西红柿", "大番茄"], en: "tomato", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 0.7, fat: 0.1, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7400101", name: "牛番茄" } },
   { id: "cherry_tomato", zh: "小番茄", aliases: ["圣女果", "樱桃番茄", "小西红柿"], en: "cherry tomatoes", roles: ["veg", "fruit"], category: "produce", keeps: "d3-5", kcal: 31, protein: 1.1, fat: 0.5, carbs: 6.9, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E7400401", name: "聖女小番茄" } },
   { id: "romaine", zh: "罗马生菜", aliases: ["生菜", "长叶生菜"], en: "lettuce", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 11, protein: 1, fat: 0.2, carbs: 2.3, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E5300104", name: "蘿美萵苣" } },
@@ -1098,7 +1098,7 @@ var FOOD_TABLE = [
   { id: "soybean_sprouts", zh: "黄豆芽", aliases: [], en: "bean sprouts", roles: ["veg", "protein"], category: "produce", keeps: "d1-2", kcal: 41, protein: 5.3, fat: 1.6, carbs: 5, minG: 50, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "E7700401", name: "黃豆芽" } },
   { id: "celery", zh: "芹菜", aliases: ["西芹", "旱芹"], en: "celery", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.8, fat: 0.1, carbs: 3.1, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E37002", name: "芹菜平均值" } },
   { id: "chinese_chives", zh: "韭菜", aliases: [], en: "chives", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 18, protein: 1.9, fat: 0.4, carbs: 3.9, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E2600201", name: "韮菜" } },
-  { id: "garlic_sprouts", zh: "蒜苗", aliases: ["蒜薹", "青蒜"], en: "", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 47, protein: 2.2, fat: 0.1, carbs: 12, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "E2100301", name: "蒜苗" } },
+  { id: "garlic_sprouts", zh: "蒜苗", aliases: ["蒜薹", "青蒜"], en: "garlic shoots", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 47, protein: 2.2, fat: 0.1, carbs: 12, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "E2100301", name: "蒜苗" } },
   { id: "scallion", zh: "小葱", aliases: ["香葱", "葱"], en: "spring onion", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.1, fat: 0.2, carbs: 6.8, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "E2300101", name: "青蔥(有機)" } },
   { id: "leek", zh: "大葱", aliases: ["京葱"], en: "leek", roles: ["veg"], category: "produce", keeps: "w1", kcal: 28, protein: 1.3, fat: 0.1, carbs: 6.7, minG: 10, maxG: 80, tags: [], source: { kind: "tw", code: "E2300102", name: "山東大蔥" } },
   { id: "ginger", zh: "姜", aliases: ["生姜", "老姜"], en: "ginger", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 47, protein: 1.1, fat: 0.5, carbs: 11.7, minG: 2, maxG: 20, tags: [], source: { kind: "tw", code: "E1900103", name: "老薑" } },
@@ -1106,28 +1106,28 @@ var FOOD_TABLE = [
   { id: "white_radish", zh: "白萝卜", aliases: ["萝卜"], en: "daikon radish", roles: ["veg"], category: "produce", keeps: "w1", kcal: 14, protein: 0.7, fat: 0.1, carbs: 3.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E0400101", name: "白蘿蔔" } },
   { id: "lotus_root", zh: "莲藕", aliases: ["藕"], en: "lotus root", roles: ["veg", "staple"], category: "produce", keeps: "w1", kcal: 58, protein: 2, fat: 0.2, carbs: 13.5, minG: 60, maxG: 250, tags: [], source: { kind: "tw", code: "B0900101", name: "蓮藕" } },
   { id: "pumpkin", zh: "南瓜", aliases: ["贝贝南瓜"], en: "pumpkin", roles: ["veg", "staple"], category: "produce", keeps: "w2plus", kcal: 69, protein: 1.9, fat: 0.2, carbs: 17.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E63001", name: "南瓜平均值" } },
-  { id: "pea_shoots", zh: "豌豆苗", aliases: ["豆苗"], en: "", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.7, fat: 0.5, carbs: 4.4, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E5400101", name: "豌豆苗" } },
-  { id: "frozen_mixed_veg", zh: "冷冻什锦蔬菜", aliases: ["什锦蔬菜", "冷冻杂菜", "三色蔬菜"], en: "", roles: ["veg", "staple"], category: "frozen", keeps: "w2plus", kcal: 72, protein: 3.3, fat: 0.5, carbs: 13.5, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 170471, dataset: "SR Legacy", name: "Vegetables, mixed, frozen, unprepared" } },
+  { id: "pea_shoots", zh: "豌豆苗", aliases: ["豆苗"], en: "pea shoots", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.7, fat: 0.5, carbs: 4.4, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E5400101", name: "豌豆苗" } },
+  { id: "frozen_mixed_veg", zh: "冷冻什锦蔬菜", aliases: ["什锦蔬菜", "冷冻杂菜", "三色蔬菜"], en: "frozen mixed vegetables", roles: ["veg", "staple"], category: "frozen", keeps: "w2plus", kcal: 72, protein: 3.3, fat: 0.5, carbs: 13.5, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 170471, dataset: "SR Legacy", name: "Vegetables, mixed, frozen, unprepared" } },
   { id: "banana", zh: "香蕉", aliases: [], en: "banana", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 89, protein: 1.6, fat: 0.2, carbs: 23.7, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D0800102", name: "北蕉(5月取樣)" } },
   { id: "apple", zh: "苹果", aliases: ["富士苹果"], en: "apples", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 47, protein: 0.2, fat: 0.1, carbs: 13.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3200404", name: "富士蘋果" } },
   { id: "blueberries", zh: "蓝莓", aliases: [], en: "blueberries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 51, protein: 0.5, fat: 0.3, carbs: 13.6, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D5000101", name: "藍莓(台灣)" } },
   { id: "frozen_blueberries", zh: "冷冻蓝莓", aliases: ["冻蓝莓"], en: "blueberries", roles: ["fruit"], category: "frozen", keeps: "w2plus", kcal: 51, protein: 0.4, fat: 0.6, carbs: 12.2, minG: 50, maxG: 200, tags: [], source: { kind: "usda", fdcId: 173950, dataset: "SR Legacy", name: "Blueberries, frozen, unsweetened (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "kiwi", zh: "猕猴桃", aliases: ["奇异果"], en: "", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 52, protein: 1.1, fat: 0.3, carbs: 14, minG: 70, maxG: 250, tags: [], source: { kind: "tw", code: "D0500201", name: "奇異果" } },
+  { id: "kiwi", zh: "猕猴桃", aliases: ["奇异果"], en: "kiwi", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 52, protein: 1.1, fat: 0.3, carbs: 14, minG: 70, maxG: 250, tags: [], source: { kind: "tw", code: "D0500201", name: "奇異果" } },
   { id: "orange", zh: "橙子", aliases: ["橙", "甜橙"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.8, fat: 0.1, carbs: 11, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3600101", name: "柳橙" } },
   { id: "mandarin", zh: "橘子", aliases: ["砂糖橘", "柑橘", "桔子"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 38, protein: 0.8, fat: 0.2, carbs: 10, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3400101", name: "椪柑" } },
-  { id: "grapes", zh: "葡萄", aliases: ["巨峰葡萄"], en: "", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 63, protein: 0.5, fat: 0.3, carbs: 16.6, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1700201", name: "巨峰葡萄" } },
+  { id: "grapes", zh: "葡萄", aliases: ["巨峰葡萄"], en: "grapes", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 63, protein: 0.5, fat: 0.3, carbs: 16.6, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1700201", name: "巨峰葡萄" } },
   { id: "strawberries", zh: "草莓", aliases: [], en: "strawberries", roles: ["fruit"], category: "produce", keeps: "d1-2", kcal: 36, protein: 1, fat: 0.2, carbs: 9.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1400101", name: "草莓" } },
   { id: "pear", zh: "梨", aliases: ["雪梨", "鸭梨"], en: "pears", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.3, fat: 0.1, carbs: 11.1, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3000202", name: "大雪梨" } },
   { id: "peach", zh: "水蜜桃", aliases: ["桃子", "桃"], en: "peach", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 37, protein: 0.9, fat: 0.2, carbs: 9.7, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D28001", name: "水蜜桃平均值" } },
   { id: "mango", zh: "芒果", aliases: [], en: "mango", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 41, protein: 0.4, fat: 0.2, carbs: 11, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D2100204", name: "愛文芒果" } },
-  { id: "dragon_fruit", zh: "火龙果", aliases: ["白心火龙果"], en: "", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 49, protein: 0.9, fat: 0.4, carbs: 12.4, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D0700101", name: "紅龍果(白肉)" } },
-  { id: "watermelon", zh: "西瓜", aliases: [], en: "", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 0.8, fat: 0.1, carbs: 8, minG: 150, maxG: 400, tags: [], source: { kind: "tw", code: "D19002", name: "西瓜平均值(紅肉小瓜)" } },
-  { id: "cantaloupe", zh: "哈密瓜", aliases: ["甜瓜", "香瓜"], en: "", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 1.1, fat: 0, carbs: 8.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D2000406", name: "藍寶石洋香瓜" } },
-  { id: "papaya", zh: "木瓜", aliases: [], en: "", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.9, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D02001", name: "木瓜平均值" } },
+  { id: "dragon_fruit", zh: "火龙果", aliases: ["白心火龙果"], en: "dragon fruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 49, protein: 0.9, fat: 0.4, carbs: 12.4, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D0700101", name: "紅龍果(白肉)" } },
+  { id: "watermelon", zh: "西瓜", aliases: [], en: "watermelon", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 0.8, fat: 0.1, carbs: 8, minG: 150, maxG: 400, tags: [], source: { kind: "tw", code: "D19002", name: "西瓜平均值(紅肉小瓜)" } },
+  { id: "cantaloupe", zh: "哈密瓜", aliases: ["甜瓜", "香瓜"], en: "cantaloupe", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 1.1, fat: 0, carbs: 8.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D2000406", name: "藍寶石洋香瓜" } },
+  { id: "papaya", zh: "木瓜", aliases: [], en: "papaya", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.9, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D02001", name: "木瓜平均值" } },
   { id: "pineapple", zh: "菠萝", aliases: ["凤梨"], en: "pineapple chunks", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 49, protein: 0.5, fat: 0.1, carbs: 13.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1100203", name: "金鑽鳳梨" } },
-  { id: "pomelo", zh: "柚子", aliases: ["白柚", "蜜柚"], en: "", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3500201", name: "白柚" } },
+  { id: "pomelo", zh: "柚子", aliases: ["白柚", "蜜柚"], en: "pomelo", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3500201", name: "白柚" } },
   { id: "grapefruit", zh: "西柚", aliases: ["葡萄柚"], en: "grapefruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 35, protein: 0.7, fat: 0.2, carbs: 9.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3700401", name: "黃皮葡萄柚" } },
-  { id: "guava", zh: "番石榴", aliases: ["芭乐"], en: "", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.7, fat: 0.2, carbs: 10.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D1500203", name: "珍珠芭樂" } },
+  { id: "guava", zh: "番石榴", aliases: ["芭乐"], en: "guava", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.7, fat: 0.2, carbs: 10.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D1500203", name: "珍珠芭樂" } },
   { id: "cherries", zh: "樱桃", aliases: ["车厘子"], en: "cherries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 73, protein: 1.2, fat: 0.3, carbs: 19.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3300101", name: "櫻桃" } },
   { id: "avocado", zh: "牛油果", aliases: ["鳄梨", "酪梨"], en: "avocado", roles: ["fat", "fruit"], category: "produce", keeps: "d3-5", kcal: 80, protein: 1.4, fat: 6.8, carbs: 6.3, minG: 30, maxG: 150, defaultG: 50, tags: [], source: { kind: "tw", code: "D0900301", name: "酪梨(室溫存放3天)" } },
   { id: "olive_oil", zh: "橄榄油", aliases: [], en: "olive oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 884, protein: 0, fat: 100, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "M2700101", name: "橄欖油" } },
@@ -1142,10 +1142,10 @@ var FOOD_TABLE = [
   { id: "cashews", zh: "腰果", aliases: [], en: "cashew nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 556, protein: 16.4, fat: 43.7, carbs: 35.2, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0810101", name: "原味腰果" } },
   { id: "peanuts", zh: "花生米（烤）", aliases: ["花生", "花生仁"], en: "peanuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 587, protein: 24.4, fat: 49.7, carbs: 21.3, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "usda", fdcId: 173806, dataset: "SR Legacy", name: "Peanuts, all types, dry-roasted, without salt" } },
   { id: "pistachios", zh: "开心果（去壳）", aliases: ["开心果"], en: "pistachios", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 22.4, fat: 52.7, carbs: 20.1, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0710101", name: "開心果" } },
-  { id: "mixed_nuts", zh: "每日坚果", aliases: ["混合坚果", "坚果"], en: "", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 607, protein: 19.5, fat: 53.5, carbs: 22.4, minG: 10, maxG: 30, defaultG: 25, tags: ["nuts"], source: { kind: "usda", fdcId: 170585, dataset: "SR Legacy", name: "Nuts, mixed nuts, dry roasted, with peanuts, without salt added" } },
-  { id: "chia_seeds", zh: "奇亚籽", aliases: [], en: "", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 486, protein: 16.5, fat: 30.7, carbs: 42.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "usda", fdcId: 170554, dataset: "SR Legacy", name: "Seeds, chia seeds, dried" } },
-  { id: "flaxseed", zh: "亚麻籽", aliases: ["亚麻籽粉", "胡麻籽"], en: "", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 476, protein: 20.8, fat: 40.3, carbs: 28.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "C1305101", name: "亞麻仁籽" } },
-  { id: "pumpkin_seeds", zh: "南瓜子（去壳）", aliases: ["南瓜子仁"], en: "", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 594, protein: 25.9, fat: 47.2, carbs: 19.5, minG: 5, maxG: 30, defaultG: 10, tags: [], source: { kind: "tw", code: "R7101602", name: "調味南瓜子(帶殼)" } },
+  { id: "mixed_nuts", zh: "每日坚果", aliases: ["混合坚果", "坚果"], en: "mixed nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 607, protein: 19.5, fat: 53.5, carbs: 22.4, minG: 10, maxG: 30, defaultG: 25, tags: ["nuts"], source: { kind: "usda", fdcId: 170585, dataset: "SR Legacy", name: "Nuts, mixed nuts, dry roasted, with peanuts, without salt added" } },
+  { id: "chia_seeds", zh: "奇亚籽", aliases: [], en: "chia seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 486, protein: 16.5, fat: 30.7, carbs: 42.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "usda", fdcId: 170554, dataset: "SR Legacy", name: "Seeds, chia seeds, dried" } },
+  { id: "flaxseed", zh: "亚麻籽", aliases: ["亚麻籽粉", "胡麻籽"], en: "flaxseed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 476, protein: 20.8, fat: 40.3, carbs: 28.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "C1305101", name: "亞麻仁籽" } },
+  { id: "pumpkin_seeds", zh: "南瓜子（去壳）", aliases: ["南瓜子仁"], en: "pumpkin seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 594, protein: 25.9, fat: 47.2, carbs: 19.5, minG: 5, maxG: 30, defaultG: 10, tags: [], source: { kind: "tw", code: "R7101602", name: "調味南瓜子(帶殼)" } },
   { id: "light_soy_sauce", zh: "生抽", aliases: ["酱油", "味极鲜"], en: "soy sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 90, protein: 7.8, fat: 0, carbs: 14.7, minG: 5, maxG: 20, tags: ["soy", "gluten"], source: { kind: "tw", code: "P0700101", name: "醬油" } },
   { id: "rice_vinegar", zh: "白醋", aliases: ["米醋"], en: "rice vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 10, protein: 0, fat: 0, carbs: 2.4, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600101", name: "米醋" } },
   { id: "black_vinegar", zh: "香醋", aliases: ["陈醋", "黑醋"], en: "balsamic vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 37, protein: 0.5, fat: 0, carbs: 8.7, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600701", name: "烏醋" } },
@@ -1155,16 +1155,16 @@ var FOOD_TABLE = [
   { id: "sweet_chili_sauce", zh: "甜辣酱", aliases: ["泰式甜辣酱"], en: "sweet chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 115, protein: 1, fat: 0, carbs: 28.1, minG: 5, maxG: 30, tags: ["spicy"], source: { kind: "tw", code: "P1002501", name: "甜辣醬" } },
   { id: "garlic_chili_sauce", zh: "蒜蓉辣酱", aliases: [], en: "chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 69, protein: 2.3, fat: 4.2, carbs: 7.8, minG: 5, maxG: 20, tags: ["spicy"], source: { kind: "tw", code: "P1003101", name: "辣蒜蓉醬" } },
   { id: "ketchup", zh: "番茄酱", aliases: ["番茄沙司"], en: "tomato ketchup", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 111, protein: 1.6, fat: 0.1, carbs: 26.7, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "P1003501", name: "蕃茄醬" } },
-  { id: "teriyaki_sauce", zh: "照烧汁", aliases: ["照烧酱"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 227, protein: 3, fat: 0.5, carbs: 52.6, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002901", name: "日式照燒醬" } },
-  { id: "curry_roux", zh: "咖喱块", aliases: ["日式咖喱块", "咖喱"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 505, protein: 5.6, fat: 34.5, carbs: 45.4, minG: 10, maxG: 40, tags: ["gluten", "dairy"], source: { kind: "tw", code: "P0200501", name: "咖哩塊" } },
-  { id: "miso", zh: "味噌", aliases: ["味噌酱"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 206, protein: 10.6, fat: 4.5, carbs: 33.1, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1200101", name: "味噌" } },
-  { id: "satay_sauce", zh: "沙茶酱", aliases: [], en: "", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 721, protein: 10.2, fat: 71.8, carbs: 10.4, minG: 5, maxG: 20, tags: ["seafood", "spicy"], source: { kind: "tw", code: "P1001701", name: "沙茶醬" } },
+  { id: "teriyaki_sauce", zh: "照烧汁", aliases: ["照烧酱"], en: "teriyaki sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 227, protein: 3, fat: 0.5, carbs: 52.6, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002901", name: "日式照燒醬" } },
+  { id: "curry_roux", zh: "咖喱块", aliases: ["日式咖喱块", "咖喱"], en: "curry roux", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 505, protein: 5.6, fat: 34.5, carbs: 45.4, minG: 10, maxG: 40, tags: ["gluten", "dairy"], source: { kind: "tw", code: "P0200501", name: "咖哩塊" } },
+  { id: "miso", zh: "味噌", aliases: ["味噌酱"], en: "miso paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 206, protein: 10.6, fat: 4.5, carbs: 33.1, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1200101", name: "味噌" } },
+  { id: "satay_sauce", zh: "沙茶酱", aliases: [], en: "satay sauce", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 721, protein: 10.2, fat: 71.8, carbs: 10.4, minG: 5, maxG: 20, tags: ["seafood", "spicy"], source: { kind: "tw", code: "P1001701", name: "沙茶醬" } },
   { id: "bbq_sauce", zh: "烧烤酱", aliases: ["烤肉酱"], en: "barbeque sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 155, protein: 5.2, fat: 0.8, carbs: 32.1, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002301", name: "烤肉醬" } },
-  { id: "mapo_sauce", zh: "麻婆豆腐酱", aliases: ["麻婆酱"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 185, protein: 2.9, fat: 9.5, carbs: 23.1, minG: 20, maxG: 60, tags: ["soy", "spicy"], source: { kind: "tw", code: "P1004601", name: "麻婆醬" } },
+  { id: "mapo_sauce", zh: "麻婆豆腐酱", aliases: ["麻婆酱"], en: "mapo tofu sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 185, protein: 2.9, fat: 9.5, carbs: 23.1, minG: 20, maxG: 60, tags: ["soy", "spicy"], source: { kind: "tw", code: "P1004601", name: "麻婆醬" } },
   { id: "tomato_pasta_sauce", zh: "番茄意面酱", aliases: ["意面酱", "番茄酱料"], en: "passata", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 67, protein: 3.2, fat: 2.5, carbs: 8.9, minG: 50, maxG: 150, tags: [], source: { kind: "tw", code: "P1001301", name: "蕃茄義大利麵醬" } },
-  { id: "pesto", zh: "青酱", aliases: ["罗勒酱"], en: "", roles: ["sauce", "fat"], category: "pantry", keeps: "w1", kcal: 79, protein: 0.9, fat: 5.4, carbs: 7.7, minG: 15, maxG: 50, tags: ["dairy", "nuts"], source: { kind: "tw", code: "P1001201", name: "青醬" } },
+  { id: "pesto", zh: "青酱", aliases: ["罗勒酱"], en: "pesto", roles: ["sauce", "fat"], category: "pantry", keeps: "w1", kcal: 79, protein: 0.9, fat: 5.4, carbs: 7.7, minG: 15, maxG: 50, tags: ["dairy", "nuts"], source: { kind: "tw", code: "P1001201", name: "青醬" } },
   { id: "mayonnaise", zh: "沙拉酱", aliases: ["蛋黄酱", "美乃滋"], en: "mayonnaise", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 644, protein: 1.9, fat: 65.7, carbs: 11.4, minG: 5, maxG: 20, tags: ["egg"], source: { kind: "tw", code: "P1100101", name: "沙拉醬" } },
-  { id: "japanese_dressing", zh: "和风沙拉汁", aliases: ["油醋汁", "和风汁"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 128, protein: 2.1, fat: 1.7, carbs: 26.3, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1100401", name: "和風沙拉醬" } },
+  { id: "japanese_dressing", zh: "和风沙拉汁", aliases: ["油醋汁", "和风汁"], en: "Japanese sesame dressing", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 128, protein: 2.1, fat: 1.7, carbs: 26.3, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1100401", name: "和風沙拉醬" } },
   { id: "honey", zh: "蜂蜜", aliases: [], en: "honey", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 0.2, fat: 0.2, carbs: 79.6, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "N0700201", name: "蜂蜜(春蜜)" } },
   { id: "curry_powder", zh: "咖喱粉", aliases: [], en: "curry powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 344, protein: 13.9, fat: 14.1, carbs: 58.5, minG: 2, maxG: 10, tags: [], source: { kind: "tw", code: "P0200401", name: "咖哩粉" } },
   { id: "ground_cumin", zh: "孜然粉", aliases: ["孜然"], en: "ground cumin", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 342, protein: 19.5, fat: 25.8, carbs: 37, minG: 1, maxG: 5, tags: [], source: { kind: "tw", code: "P0100201", name: "小茴香粉" } },
@@ -1174,37 +1174,37 @@ var FOOD_TABLE = [
   { id: "ground_cinnamon", zh: "肉桂粉", aliases: ["桂皮粉"], en: "ground cinnamon", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 241, protein: 4.2, fat: 2.9, carbs: 78.8, minG: 1, maxG: 3, tags: [], source: { kind: "tw", code: "P0100601", name: "肉桂粉" } },
   { id: "smoked_paprika", zh: "烟熏红椒粉", aliases: ["红椒粉", "甜椒粉"], en: "smoked paprika", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 14.1, fat: 12.9, carbs: 54, minG: 2, maxG: 6, tags: [], source: { kind: "usda", fdcId: 171329, dataset: "SR Legacy", name: "Spices, paprika" } },
   { id: "chili_powder_blend", zh: "美式辣椒粉（混合）", aliases: ["墨西哥辣椒粉"], en: "chili powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 13.5, fat: 14.3, carbs: 49.7, minG: 2, maxG: 6, tags: ["spicy"], source: { kind: "usda", fdcId: 171319, dataset: "SR Legacy", name: "Spices, chili powder" } },
-  { id: "poultry_seasoning", zh: "鸡肉香草调味粉", aliases: ["禽肉调味粉"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 307, protein: 9.6, fat: 7.5, carbs: 65.6, minG: 1, maxG: 4, tags: [], source: { kind: "usda", fdcId: 171331, dataset: "SR Legacy", name: "Spices, poultry seasoning" } },
+  { id: "poultry_seasoning", zh: "鸡肉香草调味粉", aliases: ["禽肉调味粉"], en: "poultry seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 307, protein: 9.6, fat: 7.5, carbs: 65.6, minG: 1, maxG: 4, tags: [], source: { kind: "usda", fdcId: 171331, dataset: "SR Legacy", name: "Spices, poultry seasoning" } },
   { id: "dried_oregano", zh: "牛至碎（干）", aliases: ["牛至"], en: "dried oregano", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 265, protein: 9, fat: 4.3, carbs: 68.9, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171328, dataset: "SR Legacy", name: "Spices, oregano, dried" } },
   { id: "dried_dill", zh: "莳萝碎（干）", aliases: ["莳萝"], en: "dried dill", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 253, protein: 20, fat: 4.4, carbs: 55.8, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171322, dataset: "SR Legacy", name: "Spices, dill weed, dried" } },
   { id: "cajun_seasoning", zh: "卡津调味粉", aliases: ["卡真粉", "卡郡粉"], en: "cajun", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 276, protein: 8.8, fat: 6.8, carbs: 38, minG: 2, maxG: 5, tags: ["spicy"], source: { kind: "label", note: "Schwartz Cajun Seasoning, UK label per 100 g (Open Food Facts 50020737)" } },
-  { id: "lemon_pepper_seasoning", zh: "柠檬胡椒调味粉", aliases: ["柠檬胡椒"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 225, protein: 6, fat: 2, carbs: 44, minG: 1, maxG: 4, tags: [], source: { kind: "label", note: "MasterFoods Lemon Pepper Seasoning, Australian label per 100 g (Open Food Facts 93716956)" } },
-  { id: "garlic_herb_seasoning", zh: "蒜香香草调味粉", aliases: ["蒜香香草粉"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 14.4, fat: 3.4, carbs: 57.3, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Mingle Garlic & Herb Seasoning, Australian label per 100 g (Open Food Facts 9350465009904)" } },
+  { id: "lemon_pepper_seasoning", zh: "柠檬胡椒调味粉", aliases: ["柠檬胡椒"], en: "lemon pepper seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 225, protein: 6, fat: 2, carbs: 44, minG: 1, maxG: 4, tags: [], source: { kind: "label", note: "MasterFoods Lemon Pepper Seasoning, Australian label per 100 g (Open Food Facts 93716956)" } },
+  { id: "garlic_herb_seasoning", zh: "蒜香香草调味粉", aliases: ["蒜香香草粉"], en: "garlic herb seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 14.4, fat: 3.4, carbs: 57.3, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Mingle Garlic & Herb Seasoning, Australian label per 100 g (Open Food Facts 9350465009904)" } },
   { id: "italian_seasoning", zh: "意式香草调味料", aliases: ["意大利香草", "意式香草"], en: "italian seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 346, protein: 12.6, fat: 1.9, carbs: 67.1, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Schwartz Garlic Italian Seasoning, UK label per 100 g (Open Food Facts 50225552)" } },
   { id: "fajita_seasoning", zh: "法吉塔调味粉", aliases: ["法吉塔调味料"], en: "fajita seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 7.7, fat: 3.7, carbs: 48.7, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Sainsbury's Fajita Seasoning Mix, UK label per 100 g (Open Food Facts 00322003)" } },
-  { id: "taco_seasoning", zh: "塔可调味粉", aliases: ["塔可调味料"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 317, protein: 8.4, fat: 6.2, carbs: 48, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Asda Taco Seasoning, UK label per 100 g (Open Food Facts 5054781749493)" } },
-  { id: "bbq_seasoning", zh: "烧烤调味粉", aliases: ["烧烤粉"], en: "", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 277, protein: 9, fat: 6.1, carbs: 38, minG: 2, maxG: 6, tags: ["dairy", "spicy"], source: { kind: "label", note: "Schwartz BBQ Seasoning (its flavouring contains milk), Irish label per 100 g (Open Food Facts 5000225016850)" } }
+  { id: "taco_seasoning", zh: "塔可调味粉", aliases: ["塔可调味料"], en: "taco seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 317, protein: 8.4, fat: 6.2, carbs: 48, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Asda Taco Seasoning, UK label per 100 g (Open Food Facts 5054781749493)" } },
+  { id: "bbq_seasoning", zh: "烧烤调味粉", aliases: ["烧烤粉"], en: "bbq seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 277, protein: 9, fat: 6.1, carbs: 38, minG: 2, maxG: 6, tags: ["dairy", "spicy"], source: { kind: "label", note: "Schwartz BBQ Seasoning (its flavouring contains milk), Irish label per 100 g (Open Food Facts 5000225016850)" } }
 ];
 
 // src/cooking/nutrition/seasonings.ts
-var pantry = { en: "", category: "pantry", keeps: "pantry" };
+var pantry = { category: "pantry", keeps: "pantry" };
 var COMPOUND_SEASONINGS = [
-  { id: "garlic_paste", zh: "蒜蓉（管装）", aliases: ["蒜泥", "管装蒜蓉", "蒜蓉酱"], ...pantry, roles: ["sauce"], kcal: 101, protein: 3.8, fat: 0.4, carbs: 19.9, minG: 2, maxG: 10, tags: [], sodium: 393, addedSugar: 4.7, source: { kind: "label", note: "Tesco Crushed Garlic, UK label per 100 g (Open Food Facts 5053947370366)" } },
-  { id: "ginger_paste", zh: "姜蓉（管装）", aliases: ["姜泥", "管装姜蓉", "姜蓉"], ...pantry, roles: ["sauce"], kcal: 21, protein: 0.7, fat: 0.5, carbs: 2.8, minG: 2, maxG: 10, tags: [], sodium: 332, addedSugar: 0.5, source: { kind: "label", note: "Tesco Ginger Paste, UK label per 100 g (Open Food Facts 5053947370311)" } },
-  { id: "ground_ginger", zh: "姜粉", aliases: ["生姜粉"], ...pantry, roles: ["sauce"], kcal: 335, protein: 9, fat: 4.2, carbs: 71.6, minG: 1, maxG: 3, tags: [], sodium: 27, addedSugar: 0, source: { kind: "usda", fdcId: 170926, dataset: "SR Legacy", name: "Spices, ginger, ground" } },
-  { id: "sichuan_pepper_powder", zh: "花椒粉", aliases: [], ...pantry, roles: ["sauce"], kcal: 271, protein: 10, fat: 9.2, carbs: 63.2, minG: 1, maxG: 3, tags: ["spicy"], sodium: 565, addedSugar: 0, source: { kind: "tw", code: "P0100801", name: "花椒粉" } },
-  { id: "reduced_salt_soy_sauce", zh: "减盐酱油", aliases: ["减盐生抽", "低钠酱油", "薄盐酱油"], ...pantry, roles: ["sauce"], kcal: 57, protein: 9.1, fat: 0.3, carbs: 5.6, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 3598, addedSugar: 0.5, source: { kind: "usda", fdcId: 172473, dataset: "SR Legacy", name: "Soy sauce made from soy and wheat (shoyu), low sodium" } },
-  { id: "hoisin_sauce", zh: "海鲜酱", aliases: ["海鲜酱汁"], ...pantry, roles: ["sauce"], kcal: 220, protein: 3.3, fat: 3.4, carbs: 44.1, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 1615, addedSugar: 27.3, source: { kind: "usda", fdcId: 172886, dataset: "SR Legacy", name: "Sauce, hoisin, ready-to-serve" } },
-  { id: "fish_sauce", zh: "鱼露", aliases: [], ...pantry, roles: ["sauce"], kcal: 64, protein: 10.2, fat: 0.2, carbs: 5.3, minG: 2, maxG: 10, tags: ["seafood", "fish"], sodium: 8908, addedSugar: 5, source: { kind: "tw", code: "P0800401", name: "魚露" } },
-  { id: "mirin", zh: "味醂", aliases: ["味淋", "日式甜料酒"], ...pantry, roles: ["sauce"], kcal: 212, protein: 0, fat: 0, carbs: 53, minG: 5, maxG: 20, tags: [], sodium: 20, addedSugar: 53, source: { kind: "label", note: "Yutaka Mirin, label per 100 g (Open Food Facts 5014276512018)" } },
-  { id: "white_sugar", zh: "白砂糖", aliases: ["白糖", "砂糖"], ...pantry, roles: ["sauce"], kcal: 387, protein: 0, fat: 0, carbs: 100, minG: 1, maxG: 10, tags: [], sodium: 1, addedSugar: 100, source: { kind: "usda", fdcId: 169655, dataset: "SR Legacy", name: "Sugars, granulated" } },
-  { id: "gochujang", zh: "韩式辣酱", aliases: ["苦椒酱", "韩国辣椒酱"], ...pantry, roles: ["sauce"], kcal: 233, protein: 5, fat: 2.2, carbs: 42.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], sodium: 2640, addedSugar: 25.2, source: { kind: "label", note: "Sempio Gochujang Korean Chili Paste, label per 100 g (Open Food Facts 8801005000178)" } },
-  { id: "chili_crisp", zh: "油辣椒（辣椒脆）", aliases: ["老干妈", "香辣脆"], ...pantry, roles: ["sauce", "fat"], kcal: 617, protein: 12.8, fat: 60.2, carbs: 8.1, minG: 3, maxG: 15, tags: ["soy", "spicy"], sodium: 2360, addedSugar: 2, source: { kind: "label", note: "Lao Gan Ma Spicy Sauce, label per 100 g (Open Food Facts 6921804700207)" } },
-  { id: "sriracha", zh: "是拉差辣椒酱", aliases: ["是拉差"], ...pantry, roles: ["sauce"], kcal: 139, protein: 2.3, fat: 1.2, carbs: 28, minG: 3, maxG: 15, tags: ["spicy"], sodium: 2872, addedSugar: 22, source: { kind: "label", note: "Flying Goose Sriracha, label per 100 g (Open Food Facts 8853662056005)" } },
-  { id: "red_curry_paste", zh: "泰式红咖喱酱", aliases: ["红咖喱酱"], ...pantry, roles: ["sauce"], kcal: 136, protein: 6.1, fat: 1.6, carbs: 24.2, minG: 5, maxG: 30, tags: ["seafood", "spicy"], sodium: 5586, addedSugar: 7.3, source: { kind: "label", note: "Mae Ploy Red Curry Paste, label per 100 g (Open Food Facts 0044738102346)" } },
-  { id: "tikka_masala_paste", zh: "印度玛莎拉咖喱酱", aliases: ["提卡玛莎拉酱"], ...pantry, roles: ["sauce"], kcal: 270, protein: 3, fat: 22.9, carbs: 7.8, minG: 10, maxG: 40, tags: [], sodium: 1880, addedSugar: 0.8, source: { kind: "label", note: "Patak's Tikka Masala Spice Paste, label per 100 g (Open Food Facts 5011308000994)" } },
-  { id: "harissa", zh: "哈里萨辣酱", aliases: ["哈里萨"], ...pantry, roles: ["sauce"], kcal: 72, protein: 2.9, fat: 1, carbs: 11, minG: 5, maxG: 20, tags: ["spicy"], sodium: 680, addedSugar: 6.9, source: { kind: "label", note: "Le Phare du Cap Bon Harissa, label per 100 g (Open Food Facts 6194049100013)" } },
-  { id: "zaatar", zh: "扎塔香料", aliases: ["扎塔尔"], ...pantry, roles: ["sauce"], kcal: 337, protein: 11, fat: 8.8, carbs: 49, minG: 2, maxG: 6, tags: [], sodium: 1600, addedSugar: 0, source: { kind: "label", note: "Euroma Za'atar, Dutch label per 100 g (Open Food Facts 8717600176913)" } }
+  { id: "garlic_paste", zh: "蒜蓉（管装）", aliases: ["蒜泥", "管装蒜蓉", "蒜蓉酱"], en: "garlic paste", ...pantry, roles: ["sauce"], kcal: 101, protein: 3.8, fat: 0.4, carbs: 19.9, minG: 2, maxG: 10, tags: [], sodium: 393, addedSugar: 4.7, source: { kind: "label", note: "Tesco Crushed Garlic, UK label per 100 g (Open Food Facts 5053947370366)" } },
+  { id: "ginger_paste", zh: "姜蓉（管装）", aliases: ["姜泥", "管装姜蓉", "姜蓉"], en: "ginger paste", ...pantry, roles: ["sauce"], kcal: 21, protein: 0.7, fat: 0.5, carbs: 2.8, minG: 2, maxG: 10, tags: [], sodium: 332, addedSugar: 0.5, source: { kind: "label", note: "Tesco Ginger Paste, UK label per 100 g (Open Food Facts 5053947370311)" } },
+  { id: "ground_ginger", zh: "姜粉", aliases: ["生姜粉"], en: "ground ginger", ...pantry, roles: ["sauce"], kcal: 335, protein: 9, fat: 4.2, carbs: 71.6, minG: 1, maxG: 3, tags: [], sodium: 27, addedSugar: 0, source: { kind: "usda", fdcId: 170926, dataset: "SR Legacy", name: "Spices, ginger, ground" } },
+  { id: "sichuan_pepper_powder", zh: "花椒粉", aliases: [], en: "Sichuan pepper powder", ...pantry, roles: ["sauce"], kcal: 271, protein: 10, fat: 9.2, carbs: 63.2, minG: 1, maxG: 3, tags: ["spicy"], sodium: 565, addedSugar: 0, source: { kind: "tw", code: "P0100801", name: "花椒粉" } },
+  { id: "reduced_salt_soy_sauce", zh: "减盐酱油", aliases: ["减盐生抽", "低钠酱油", "薄盐酱油"], en: "reduced-sodium soy sauce", ...pantry, roles: ["sauce"], kcal: 57, protein: 9.1, fat: 0.3, carbs: 5.6, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 3598, addedSugar: 0.5, source: { kind: "usda", fdcId: 172473, dataset: "SR Legacy", name: "Soy sauce made from soy and wheat (shoyu), low sodium" } },
+  { id: "hoisin_sauce", zh: "海鲜酱", aliases: ["海鲜酱汁"], en: "hoisin sauce", ...pantry, roles: ["sauce"], kcal: 220, protein: 3.3, fat: 3.4, carbs: 44.1, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 1615, addedSugar: 27.3, source: { kind: "usda", fdcId: 172886, dataset: "SR Legacy", name: "Sauce, hoisin, ready-to-serve" } },
+  { id: "fish_sauce", zh: "鱼露", aliases: [], en: "fish sauce", ...pantry, roles: ["sauce"], kcal: 64, protein: 10.2, fat: 0.2, carbs: 5.3, minG: 2, maxG: 10, tags: ["seafood", "fish"], sodium: 8908, addedSugar: 5, source: { kind: "tw", code: "P0800401", name: "魚露" } },
+  { id: "mirin", zh: "味醂", aliases: ["味淋", "日式甜料酒"], en: "mirin", ...pantry, roles: ["sauce"], kcal: 212, protein: 0, fat: 0, carbs: 53, minG: 5, maxG: 20, tags: [], sodium: 20, addedSugar: 53, source: { kind: "label", note: "Yutaka Mirin, label per 100 g (Open Food Facts 5014276512018)" } },
+  { id: "white_sugar", zh: "白砂糖", aliases: ["白糖", "砂糖"], en: "granulated sugar", ...pantry, roles: ["sauce"], kcal: 387, protein: 0, fat: 0, carbs: 100, minG: 1, maxG: 10, tags: [], sodium: 1, addedSugar: 100, source: { kind: "usda", fdcId: 169655, dataset: "SR Legacy", name: "Sugars, granulated" } },
+  { id: "gochujang", zh: "韩式辣酱", aliases: ["苦椒酱", "韩国辣椒酱"], en: "gochujang", ...pantry, roles: ["sauce"], kcal: 233, protein: 5, fat: 2.2, carbs: 42.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], sodium: 2640, addedSugar: 25.2, source: { kind: "label", note: "Sempio Gochujang Korean Chili Paste, label per 100 g (Open Food Facts 8801005000178)" } },
+  { id: "chili_crisp", zh: "油辣椒（辣椒脆）", aliases: ["老干妈", "香辣脆"], en: "chili crisp", ...pantry, roles: ["sauce", "fat"], kcal: 617, protein: 12.8, fat: 60.2, carbs: 8.1, minG: 3, maxG: 15, tags: ["soy", "spicy"], sodium: 2360, addedSugar: 2, source: { kind: "label", note: "Lao Gan Ma Spicy Sauce, label per 100 g (Open Food Facts 6921804700207)" } },
+  { id: "sriracha", zh: "是拉差辣椒酱", aliases: ["是拉差"], en: "sriracha", ...pantry, roles: ["sauce"], kcal: 139, protein: 2.3, fat: 1.2, carbs: 28, minG: 3, maxG: 15, tags: ["spicy"], sodium: 2872, addedSugar: 22, source: { kind: "label", note: "Flying Goose Sriracha, label per 100 g (Open Food Facts 8853662056005)" } },
+  { id: "red_curry_paste", zh: "泰式红咖喱酱", aliases: ["红咖喱酱"], en: "Thai red curry paste", ...pantry, roles: ["sauce"], kcal: 136, protein: 6.1, fat: 1.6, carbs: 24.2, minG: 5, maxG: 30, tags: ["seafood", "spicy"], sodium: 5586, addedSugar: 7.3, source: { kind: "label", note: "Mae Ploy Red Curry Paste, label per 100 g (Open Food Facts 0044738102346)" } },
+  { id: "tikka_masala_paste", zh: "印度玛莎拉咖喱酱", aliases: ["提卡玛莎拉酱"], en: "tikka masala paste", ...pantry, roles: ["sauce"], kcal: 270, protein: 3, fat: 22.9, carbs: 7.8, minG: 10, maxG: 40, tags: [], sodium: 1880, addedSugar: 0.8, source: { kind: "label", note: "Patak's Tikka Masala Spice Paste, label per 100 g (Open Food Facts 5011308000994)" } },
+  { id: "harissa", zh: "哈里萨辣酱", aliases: ["哈里萨"], en: "harissa", ...pantry, roles: ["sauce"], kcal: 72, protein: 2.9, fat: 1, carbs: 11, minG: 5, maxG: 20, tags: ["spicy"], sodium: 680, addedSugar: 6.9, source: { kind: "label", note: "Le Phare du Cap Bon Harissa, label per 100 g (Open Food Facts 6194049100013)" } },
+  { id: "zaatar", zh: "扎塔香料", aliases: ["扎塔尔"], en: "za'atar", ...pantry, roles: ["sauce"], kcal: 337, protein: 11, fat: 8.8, carbs: 49, minG: 2, maxG: 6, tags: [], sodium: 1600, addedSugar: 0, source: { kind: "label", note: "Euroma Za'atar, Dutch label per 100 g (Open Food Facts 8717600176913)" } }
 ];
 
 // src/cooking/nutrition/foods.ts
@@ -1301,8 +1301,33 @@ var BY_NAME = (() => {
 function foodById(id) {
   return BY_ID2.get(id);
 }
+var DRY_ALIAS_IDS = {
+  whiterice: "rice_cooked",
+  brownrice: "brown_rice_cooked",
+  driedwoodear: "wood_ear",
+  driedwoodearmushroom: "wood_ear"
+};
+function findFoodCandidates(nameOrId) {
+  const trimmed = nameOrId.trim();
+  if (!trimmed)
+    return [];
+  const exact = BY_ID2.get(trimmed) ?? BY_ID2.get(trimmed.toLowerCase().replace(/[\s-]+/g, "_"));
+  if (exact)
+    return [exact];
+  const dryId = DRY_ALIAS_IDS[enKey(trimmed)];
+  if (dryId && BY_ID2.has(dryId))
+    return [BY_ID2.get(dryId)];
+  const byZh = BY_NAME.get(norm(trimmed));
+  if (byZh)
+    return [byZh];
+  const byEn = BY_EN.get(enKey(trimmed));
+  if (byEn?.length)
+    return [...byEn];
+  const q = trimmed.toLowerCase();
+  return FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+}
 function findFood(nameOrId) {
-  return BY_ID2.get(nameOrId.trim()) ?? BY_NAME.get(norm(nameOrId));
+  return findFoodCandidates(nameOrId)[0];
 }
 function isProduce(food) {
   return food.roles.includes("veg") || food.roles.includes("fruit");
@@ -6039,10 +6064,22 @@ function leftoverMatters(line2) {
     return false;
   return line2.leftover.grams >= Math.max(LEFTOVER_IGNORE.share * line2.buy.packG, LEFTOVER_IGNORE.grams);
 }
+var BOUGHT_DRY_EN = {
+  rice_cooked: "white rice",
+  brown_rice_cooked: "brown rice",
+  quinoa_cooked: "quinoa",
+  wood_ear: "dried wood ear mushrooms"
+};
 function shownName(food) {
+  if (getLocale() !== "zh-CN") {
+    return food.en || food.id.replace(/_/g, " ");
+  }
   return food.zh.replace(/（[^）]*）$/, "");
 }
 function boughtName(food) {
+  if (getLocale() !== "zh-CN") {
+    return BOUGHT_DRY_EN[food.id] ?? shownName(food);
+  }
   return food.boughtDry?.zh ?? shownName(food);
 }
 var about = (g) => Math.max(10, Math.round(g / 10) * 10);
@@ -6656,7 +6693,7 @@ function planStorage(input) {
     if (!food)
       continue;
     const at = uses.get(line2.food) ?? [];
-    if ((line2.buy.by === "onHand" || keptInCupboard(food)) && food.category !== "produce") {
+    if ((line2.buy.by === "onHand" && !isRawFlesh(food) || keptInCupboard(food)) && food.category !== "produce") {
       (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry2).push(food.id);
     } else if (isRawFlesh(food)) {
       const keeps = rawKeepsUntil(food, shop);
@@ -8406,28 +8443,41 @@ function libraryListing(lib, dishes = lib.all(), portions) {
   const out = [];
   const mg = (n) => portions ? ` ${n} mg` : "";
   if (portions) {
-    const breakfasts = of((d) => d.role === "breakfast").map((d) => sodiumOf(portions.breakfast(d)));
-    const typical = breakfasts.sort((a, b) => a - b)[Math.floor(breakfasts.length / 4)] ?? 0;
+    const breakfasts2 = of((d) => d.role === "breakfast").map((d) => sodiumOf(portions.breakfast(d)));
+    const typical = breakfasts2.sort((a, b) => a - b)[Math.floor(breakfasts2.length / 4)] ?? 0;
     out.push(`Sodium: a day holds at most ${DAY_SODIUM_MG} mg. A breakfast comes to about ${typical} mg, so one day's lunch and`, `dinner together have about ${DAY_SODIUM_MG - typical} mg. The mg after each way and fresh main is one meal of it at their`, "portions (a way with its staple; a fresh main before the staple the program picks, which adds 0 to 400 mg).", "");
   }
-  out.push("BATCH MAINS (cooked in the prep session; `ways` are numbered from 1, each with its staple)");
-  for (const d of of((d2) => d2.role === "main" && d2.prep === "batch")) {
-    const ways = (d.ways ?? []).flatMap((w, i) => {
-      if (lib.wayBlocked(d.id, i + 1))
-        return [];
-      const na = portions ? sodiumOf([...portions.main(d, i + 1), ...w.staple ? portions.staple(w.staple) : []]) : 0;
-      return [`${i + 1} ${w.name}${w.staple ? ` (${stapleWord(lib, w.staple)})` : ""}${mg(na)}`];
-    }).join("; ");
-    out.push(`- ${head(d)} protein ${proteinWords(d)}, hands-on ${d.activeMin} / total ${d.totalMin} min. ways: ${ways}`);
+  const batchMains = of((d) => d.role === "main" && d.prep === "batch");
+  if (batchMains.length) {
+    out.push("BATCH MAINS (cooked in the prep session; `ways` are numbered from 1, each with its staple)");
+    for (const d of batchMains) {
+      const ways = (d.ways ?? []).flatMap((w, i) => {
+        if (lib.wayBlocked(d.id, i + 1))
+          return [];
+        const na = portions ? sodiumOf([...portions.main(d, i + 1), ...w.staple ? portions.staple(w.staple) : []]) : 0;
+        return [`${i + 1} ${w.name}${w.staple ? ` (${stapleWord(lib, w.staple)})` : ""}${mg(na)}`];
+      }).join("; ");
+      out.push(`- ${head(d)} protein ${proteinWords(d)}, hands-on ${d.activeMin} / total ${d.totalMin} min. ways: ${ways}`);
+    }
   }
-  out.push("", "FRESH MAINS (made at the meal; the program picks the staple unless they asked for one of these)");
-  for (const d of of((d2) => d2.role === "main" && d2.prep === "fresh")) {
-    const staples = d.staples.length ? d.staples.map((s) => stapleWord(lib, s)).join(", ") : "carries its own";
-    out.push(`- ${head(d)} protein ${proteinWords(d)}, ${d.activeMin} min.${mg(portions ? sodiumOf(portions.main(d)) : 0)} staples: ${staples}`);
+  const freshMains = of((d) => d.role === "main" && d.prep === "fresh");
+  if (freshMains.length) {
+    if (out.length)
+      out.push("");
+    out.push("FRESH MAINS (made at the meal; the program picks the staple unless they asked for one of these)");
+    for (const d of freshMains) {
+      const staples = d.staples.length ? d.staples.map((s) => stapleWord(lib, s)).join(", ") : "carries its own";
+      out.push(`- ${head(d)} protein ${proteinWords(d)}, ${d.activeMin} min.${mg(portions ? sodiumOf(portions.main(d)) : 0)} staples: ${staples}`);
+    }
   }
-  out.push("", "BREAKFASTS (the program picks them; name one only when they asked for it)");
-  for (const d of of((d2) => d2.role === "breakfast"))
-    out.push(`- ${d.id} ${d.name} / ${d.nameEn}`);
+  const breakfasts = of((d) => d.role === "breakfast");
+  if (breakfasts.length) {
+    if (out.length)
+      out.push("");
+    out.push("BREAKFASTS (the program picks them; name one only when they asked for it)");
+    for (const d of breakfasts)
+      out.push(`- ${d.id} ${d.name} / ${d.nameEn}`);
+  }
   if (portions) {
     const absorbers = of((d) => d.role === "side" || d.role === "breakfast");
     const mains = of((d) => d.role === "main");
@@ -8949,10 +8999,10 @@ function packItem(line2, start) {
     return null;
   const item = {
     name: boughtName(food),
-    en: food.en,
+    en: boughtName(food),
     qty: packQty(line2),
     category: food.category,
-    keeps: food.keeps,
+    keeps: food.boughtDry ? "pantry" : food.keeps,
     foodId: food.id,
     grams: Math.round(line2.grams),
     freezeOnArrival: line2.freeze,
@@ -10211,6 +10261,8 @@ async function listDishes(opts = {}, root = dataDir()) {
   const lib = planLibrary(libraryContextProfile(ctx));
   const q = opts.query?.trim().toLowerCase() ?? "";
   const dishes = lib.all().filter((d) => {
+    if (!opts.all && !d.equipment.every((e) => lib.kitchen.has(e)))
+      return false;
     if (opts.role && d.role !== opts.role)
       return false;
     if (opts.cuisine && d.cuisine.toLowerCase() !== opts.cuisine.toLowerCase())
@@ -10702,7 +10754,9 @@ async function setHave(foodQuery, grams, root = dataDir()) {
     return fail({ error: "no_plan" }, "No active meal plan.");
   if (!Number.isFinite(grams) || grams < 0)
     return fail({ error: "invalid_grams" }, "Grams must be >= 0.");
-  const f = foodById(foodQuery.trim()) ?? findFood(foodQuery.trim());
+  const activeIds = new Set(currentList(ctx.planFile.shopping).map((i) => i.foodId).filter((x) => Boolean(x)));
+  const candidates2 = findFoodCandidates(foodQuery);
+  const f = candidates2.find((c) => activeIds.has(c.id)) ?? candidates2[0];
   if (!f)
     return fail({ error: "unknown_food" }, `Could not match "${foodQuery}" to a built-in food.`);
   const nextHave = { ...ctx.planFile.shopping.have };
@@ -10803,10 +10857,11 @@ function resolvePrepContext(ctx) {
   const devices = [...kitchenOf(profile)].sort();
   const burners = kitchenFor(profile).burners;
   const people = profile.people ?? 1;
-  const sp = checked.result.storage ?? planStorage({
+  const have = ctx.planFile.shopping.have;
+  const sp = checked.result.storage && Object.keys(have).length === 0 ? checked.result.storage : planStorage({
     draft,
     plan: solved,
-    shopping: packList(solved, draft, people),
+    shopping: packList(solved, draft, people).map((line2) => lessHave(line2, have[line2.food])),
     profile,
     library: checked.lib,
     people
@@ -11092,11 +11147,19 @@ async function finishPrep(root = dataDir(), now = Date.now()) {
 
 // src/cooking/usda.ts
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname as dirname2, join as join5, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 function findScriptPath() {
-  const here = dirname2(fileURLToPath(import.meta.url));
+  const selfPath = (() => {
+    const raw = fileURLToPath(import.meta.url);
+    try {
+      return realpathSync(raw);
+    } catch {
+      return raw;
+    }
+  })();
+  const here = dirname2(selfPath);
   const candidates2 = [
     resolve2(here, "../../skills/cooking/scripts/nutrition.py"),
     resolve2(here, "../skills/cooking/scripts/nutrition.py"),
@@ -11305,10 +11368,33 @@ function emit(res, json) {
     failOutput(json, res.text, res.data);
   printOutput(json, res.data, res.text);
 }
+var PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`health-partner cooking profile set\`):
+  --sex m|f
+  --age <years>
+  --height <cm>
+  --weight <kg>
+  --bf <bodyFatPct>
+  --waist <cm>
+  --work sedentary|standing|physical
+  --goal cut|gain|maintain
+  --training-days <1..7 comma list, Mon=1>
+  --training-time morning|midday|evening|none
+  --people <count>
+  --kitchen <comma list: stove,microwave,rice_cooker,pressure_cooker,steamer,soy_milk_maker,oven,air_fryer,slow_cooker,kettle,toaster,thermometer>
+  --burners <count>
+  --boxes true|false
+  --cook-slots "0:evening,4:afternoon"
+  --dislikes <comma list>
+  --unavailable <comma list>
+  --oil <cooking oil foodId or none>
+  --effort simple|homestyle
+  --region CN|other
+  --file <profile.json> | -
+`;
 var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
-  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "7:afternoon"]
+  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "0:evening"]
   foods search <query>
-  dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>]
+  dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
   dishes add --file <dish.json> | -
   dishes remove <dishId>
@@ -11333,16 +11419,26 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
   prep event <stepNumOrId> started|done|more [minutes]
   prep status
   prep done
-  usda search|portions|analyze|day|targets ... (offline USDA FoodData Central engine)
+  usda search|portions|analyze|day|shop|targets ... (offline USDA FoodData Central engine; pass --help after subcommand)
 `;
 async function runProfileCommand(args) {
   const [sub, ...rest] = args.positional;
+  if (args.flags.help || sub === "help") {
+    printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
+    return;
+  }
   if (!sub || sub === "show") {
     emit(await showProfile(args.dir), args.json);
     return;
   }
   if (sub === "set") {
-    const patch = args.flags.file || rest[0] === "-" ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
+    const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+    const patch = hasJsonInput ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
+    if (!hasJsonInput && Object.keys(patch).length === 0) {
+      return failOutput(args.json, `No profile fields provided.
+
+${PROFILE_HELP}`);
+    }
     emit(await updateProfile(patch, args.dir), args.json);
     return;
   }
@@ -11356,16 +11452,26 @@ async function runProfileCommand(args) {
 }
 async function runCookingCommand(args) {
   const [group, sub, ...rest] = args.positional;
-  if (!group || group === "--help" || group === "help") {
+  if (!group || group === "--help" || group === "help" || args.flags.help && group !== "usda" && group !== "profile") {
     printOutput(args.json, { help: COOKING_HELP }, COOKING_HELP);
     return;
   }
   switch (group) {
     case "profile": {
+      if (args.flags.help || sub === "help") {
+        printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
+        return;
+      }
       if (!sub || sub === "show")
         return emit(await showProfile(args.dir), args.json);
       if (sub === "set") {
-        const patch = args.flags.file || rest[0] === "-" ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
+        const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+        const patch = hasJsonInput ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
+        if (!hasJsonInput && Object.keys(patch).length === 0) {
+          return failOutput(args.json, `No profile fields provided.
+
+${PROFILE_HELP}`);
+        }
         return emit(await updateProfile(patch, args.dir), args.json);
       }
       return failOutput(args.json, `Unknown cooking profile subcommand "${sub}".`);
@@ -11377,7 +11483,12 @@ async function runCookingCommand(args) {
     }
     case "dishes": {
       if (!sub || sub === "list") {
-        return emit(await listDishes({ role: strFlag(args.flags, "role"), cuisine: strFlag(args.flags, "cuisine"), query: strFlag(args.flags, "query") }, args.dir), args.json);
+        return emit(await listDishes({
+          role: strFlag(args.flags, "role"),
+          cuisine: strFlag(args.flags, "cuisine"),
+          query: strFlag(args.flags, "query"),
+          all: Boolean(args.flags.all)
+        }, args.dir), args.json);
       }
       if (sub === "show") {
         if (!rest[0])
@@ -11493,8 +11604,15 @@ async function runCookingCommand(args) {
       return failOutput(args.json, `Unknown prep subcommand "${sub}".`);
     }
     case "usda": {
-      if (!sub)
-        return failOutput(args.json, "Usage: cooking usda search|portions|analyze|day|targets ...");
+      if (!sub) {
+        if (args.flags.help) {
+          const res2 = runUsdaCommand(["--help"]);
+          if (!res2.ok)
+            return failOutput(args.json, res2.error || "USDA command failed");
+          return printOutput(args.json, { output: res2.output }, res2.output);
+        }
+        return failOutput(args.json, "Usage: cooking usda search|portions|analyze|day|shop|targets ...");
+      }
       const rawArgs = [sub, ...rest];
       for (const [k, v] of Object.entries(args.flags)) {
         if (k === "file")
@@ -11505,7 +11623,7 @@ async function runCookingCommand(args) {
           rawArgs.push(`--${k}`, String(v));
       }
       let stdinText;
-      if (args.flags.file || rest[0] === "-") {
+      if (!args.flags.help && (args.flags.file || rest[0] === "-")) {
         stdinText = readInputText(args.flags, rest[0]);
         if (sub === "analyze" && args.flags.file && rest[0] !== "-")
           rawArgs.push("-");
@@ -11534,7 +11652,7 @@ ${COOKING_HELP}`;
 async function main() {
   const args = parseCliArgs(process.argv.slice(2));
   const [area, ...rest] = args.positional;
-  if (!area || area === "help" || args.flags.help) {
+  if (!area || area === "help" || args.flags.help && area !== "profile" && area !== "cooking") {
     printOutput(args.json, { help: ROOT_HELP }, ROOT_HELP);
     return;
   }

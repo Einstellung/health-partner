@@ -44,10 +44,10 @@ export function packItem(line: PackLine, start: string): ShoppingItem | null {
   if (!food) return null;
   const item: ShoppingItem = {
     name: boughtName(food),
-    en: food.en,
+    en: boughtName(food),
     qty: packQty(line),
     category: food.category,
-    keeps: food.keeps,
+    keeps: food.boughtDry ? "pantry" : food.keeps,
     foodId: food.id,
     grams: Math.round(line.grams),
     freezeOnArrival: line.freeze,

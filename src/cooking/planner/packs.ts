@@ -11,7 +11,7 @@
 // bought when they do not. Grams stay inside the program: what the user reads
 // is packs, pieces and "about" weights.
 
-import { t } from "../messages";
+import { getLocale, t } from "../messages";
 import { foodById, type Food } from "../nutrition/foods";
 import type { PackKind } from "../nutrition/food-columns";
 import { draftMeal, isBatchMain, PREP_DAY, type PlanDraft, type PlanSlot } from "./draft";
@@ -194,13 +194,26 @@ export function leftoverMatters(line: PackLine): boolean {
   return line.leftover.grams >= Math.max(LEFTOVER_IGNORE.share * line.buy.packG, LEFTOVER_IGNORE.grams);
 }
 
-/** The name a food is shown by: its Chinese name without the trailing note. */
+const BOUGHT_DRY_EN: Readonly<Record<string, string>> = {
+  rice_cooked: "white rice",
+  brown_rice_cooked: "brown rice",
+  quinoa_cooked: "quinoa",
+  wood_ear: "dried wood ear mushrooms",
+};
+
+/** The name a food is shown by: English when locale is en, else Chinese without trailing note. */
 export function shownName(food: Food): string {
+  if (getLocale() !== "zh-CN") {
+    return food.en || food.id.replace(/_/g, " ");
+  }
   return food.zh.replace(/（[^）]*）$/, "");
 }
 
-/** The name a food is bought and kept by: a food planned cooked but bought dry goes by its dry name (糙米, not 糙米饭). */
+/** The name a food is bought and kept by: dry form for foods cooked from dry. */
 export function boughtName(food: Food): string {
+  if (getLocale() !== "zh-CN") {
+    return BOUGHT_DRY_EN[food.id] ?? shownName(food);
+  }
   return food.boughtDry?.zh ?? shownName(food);
 }
 

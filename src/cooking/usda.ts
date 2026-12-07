@@ -1,10 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 function findScriptPath(): string {
-  const here = dirname(fileURLToPath(import.meta.url));
+  const selfPath = (() => {
+    const raw = fileURLToPath(import.meta.url);
+    try {
+      return realpathSync(raw);
+    } catch {
+      return raw;
+    }
+  })();
+  const here = dirname(selfPath);
   const candidates = [
     resolve(here, "../../skills/cooking/scripts/nutrition.py"),
     resolve(here, "../skills/cooking/scripts/nutrition.py"),

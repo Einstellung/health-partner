@@ -22,6 +22,7 @@ import {
   FOOD_TAGS,
   dislikeKnown,
   findFood,
+  findFoodCandidates,
   foodAllowed,
   foodById,
 } from "./nutrition/foods";
@@ -76,6 +77,7 @@ import { fillDraft } from "./planner/fill";
 import { equipmentNamed, kitchenOf, planLibrary, type PlanLibrary } from "./planner/library";
 import { libraryListing } from "./planner/listing";
 import { packList } from "./planner/packs";
+import { lessHave } from "./planner/packs";
 import { prepMinutes } from "./planner/prep";
 import {
   draftContext,
@@ -607,7 +609,7 @@ function historyBadge(dishId: string, history: CookingHistory, today: string): s
 }
 
 export async function listDishes(
-  opts: { role?: string; cuisine?: string; query?: string } = {},
+  opts: { role?: string; cuisine?: string; query?: string; all?: boolean } = {},
   root = dataDir(),
 ): Promise<OpResult> {
   const ctx = await loadContext(root);
@@ -615,6 +617,7 @@ export async function listDishes(
   const q = opts.query?.trim().toLowerCase() ?? "";
 
   const dishes = lib.all().filter((d) => {
+    if (!opts.all && !d.equipment.every((e) => lib.kitchen.has(e))) return false;
     if (opts.role && d.role !== opts.role) return false;
     if (opts.cuisine && d.cuisine.toLowerCase() !== opts.cuisine.toLowerCase()) return false;
     if (q) {
@@ -1210,7 +1213,9 @@ export async function setHave(foodQuery: string, grams: number, root = dataDir()
   if (!ctx.planFile.plan) return fail({ error: "no_plan" }, "No active meal plan.");
   if (!Number.isFinite(grams) || grams < 0) return fail({ error: "invalid_grams" }, "Grams must be >= 0.");
 
-  const f = foodById(foodQuery.trim()) ?? findFood(foodQuery.trim());
+  const activeIds = new Set(currentList(ctx.planFile.shopping).map((i) => i.foodId).filter((x): x is string => Boolean(x)));
+  const candidates = findFoodCandidates(foodQuery);
+  const f = candidates.find((c) => activeIds.has(c.id)) ?? candidates[0];
   if (!f) return fail({ error: "unknown_food" }, `Could not match "${foodQuery}" to a built-in food.`);
 
   const nextHave = { ...ctx.planFile.shopping.have };
@@ -1359,16 +1364,18 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
   const devices = [...kitchenOf(profile)].sort();
   const burners = kitchenFor(profile).burners;
   const people = profile.people ?? 1;
+  const have = ctx.planFile.shopping.have;
   const sp =
-    checked.result.storage ??
-    planStorage({
-      draft,
-      plan: solved,
-      shopping: packList(solved, draft, people),
-      profile,
-      library: checked.lib,
-      people,
-    });
+    checked.result.storage && Object.keys(have).length === 0
+      ? checked.result.storage
+      : planStorage({
+          draft,
+          plan: solved,
+          shopping: packList(solved, draft, people).map((line) => lessHave(line, have[line.food])),
+          profile,
+          library: checked.lib,
+          people,
+        });
   return {
     plan,
     profile,

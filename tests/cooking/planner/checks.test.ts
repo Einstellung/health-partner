@@ -337,6 +337,6 @@ describe("the solved plan", () => {
     });
     const left = r.problems.filter((p) => p.rule === "leftover");
     expect(left.map((p) => p.food).sort()).toEqual(["cherry_tomato", "romaine"]);
-    expect(left.find((p) => p.food === "romaine")?.message).toMatch(/^罗马生菜 \(romaine\): buying 1 head of 300 g leaves \d+ g that no meal uses; opened on Day 3, it spoils on Day 8\./);
+    expect(left.find((p) => p.food === "romaine")?.message).toMatch(/^lettuce \(romaine\): buying 1 head of 300 g leaves \d+ g that no meal uses; opened on Day 3, it spoils on Day 8\./);
   });
 });

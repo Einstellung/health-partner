@@ -209,4 +209,48 @@ test("end-to-end cooking lifecycle via standalone dist/cli.mjs", () => {
   );
   expect(usdaAnalyze.status).toBe(0);
   expect(usdaAnalyze.stdout).toContain("Calories");
+
+  // 9. Regression checks from sandbox E2E
+  // - Empty `profile set` must fail cleanly without creating a fake profile in a fresh dir
+  const emptyDir = mkdtempSync(join(tmpdir(), "hp-cli-empty-"));
+  try {
+    const emptySet = execFileSync("node", [CLI, "--dir", emptyDir, "profile", "set"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    throw new Error(`Expected empty profile set to fail, got: ${emptySet}`);
+  } catch (err) {
+    const e = err as { status?: number; stderr?: string };
+    expect(e.status).toBe(1);
+    expect(e.stderr ?? "").toContain("No profile fields provided");
+  } finally {
+    rmSync(emptyDir, { recursive: true, force: true });
+  }
+
+  // - `profile set --help` prints profile flags, `cooking usda analyze --help` forwards to Python
+  const profHelp = runCli(["profile", "set", "--help"]);
+  expect(profHelp.status).toBe(0);
+  expect(profHelp.stdout).toContain("--training-days");
+
+  const usdaHelp = runCli(["cooking", "usda", "analyze", "--help"]);
+  expect(usdaHelp.status).toBe(0);
+  expect(usdaHelp.stdout).toContain("usage: nutrition.py analyze");
+
+  // - `cooking shopping have "brown rice" 300` matches English display name
+  const haveRice = runCli(["cooking", "shopping", "have", "brown rice", "300"]);
+  expect(haveRice.status).toBe(0);
+  expect(haveRice.stdout).toContain("brown rice");
+
+  // - `cooking prep show` Storage should not keep raw leftover bag after `--have` on batch meat,
+  //   and should contain no empty/raw Chinese food names for English UI
+  const prepAfterHave = runCli(["cooking", "prep", "show"]);
+  expect(prepAfterHave.status).toBe(0);
+  expect(prepAfterHave.stdout).not.toContain("about 400 g left");
+  expect(prepAfterHave.stdout).not.toContain("去皮鸡腿肉");
+
+  // - `cooking shopping show` shows pantry keeps for dry rice and non-empty seasoning names
+  const shopAfter = runCli(["cooking", "shopping", "show"]);
+  expect(shopAfter.status).toBe(0);
+  expect(shopAfter.stdout).not.toMatch(/brown rice:.*1–2 days/);
+  expect(shopAfter.stdout).not.toContain("减盐酱油");
 });

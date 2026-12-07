@@ -230,9 +230,32 @@ export function foodById(id: string): Food | undefined {
   return BY_ID.get(id);
 }
 
-/** A food by id, Chinese name or alias. */
+const DRY_ALIAS_IDS: Readonly<Record<string, string>> = {
+  whiterice: "rice_cooked",
+  brownrice: "brown_rice_cooked",
+  driedwoodear: "wood_ear",
+  driedwoodearmushroom: "wood_ear",
+};
+
+/** Candidate foods matching an id, Chinese name, alias, or English name. */
+export function findFoodCandidates(nameOrId: string): Food[] {
+  const trimmed = nameOrId.trim();
+  if (!trimmed) return [];
+  const exact = BY_ID.get(trimmed) ?? BY_ID.get(trimmed.toLowerCase().replace(/[\s-]+/g, "_"));
+  if (exact) return [exact];
+  const dryId = DRY_ALIAS_IDS[enKey(trimmed)];
+  if (dryId && BY_ID.has(dryId)) return [BY_ID.get(dryId)!];
+  const byZh = BY_NAME.get(norm(trimmed));
+  if (byZh) return [byZh];
+  const byEn = BY_EN.get(enKey(trimmed));
+  if (byEn?.length) return [...byEn];
+  const q = trimmed.toLowerCase();
+  return FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+}
+
+/** A food by id, Chinese name, alias, or English name. */
 export function findFood(nameOrId: string): Food | undefined {
-  return BY_ID.get(nameOrId.trim()) ?? BY_NAME.get(norm(nameOrId));
+  return findFoodCandidates(nameOrId)[0];
 }
 
 /** Counts toward a meal's vegetable-and-fruit grams. */

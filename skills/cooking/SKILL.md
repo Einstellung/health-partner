@@ -43,11 +43,33 @@ Save with `health-partner profile set ...` (or `health-partner cooking profile s
 
 ## 2. Deterministic Batch Plan Loop (1–3 Days)
 
-Plans cover **1 to 3 days** (`MAX_PLAN_DAYS = 3`), one shopping trip, and at most one batch-prep session (either on a plan day, or on `day: 0` the day before Day 1 when `--start 1` or `start: 1` is passed). Longer spans are planned in consecutive 3-day cycles.
+Plans cover **1 to 3 days** (`MAX_PLAN_DAYS = 3`), one shopping trip, and at most one batch-prep session (either on a plan day, or on `day: 0` the day before Day 1 when `start: 1` is passed). Longer spans are planned in consecutive 3-day cycles.
 
-1. Run `health-partner cooking dishes list` to inspect dishes compatible with the user's kitchen and dislikes. Respect `{liked}`, `{avoid}`, and `{eaten Nd ago}` markers so you rotate cuisines and avoid repeats.
-2. Pick only what needs taste: each day's `lunch` and `dinner` main (a batch pot `{batch, way}` or fresh dish `{dish}`), `batches` (1–3 meals per pot, never the same dish twice in one day, seafood always fresh), and `sessions` (`day: 0` requires `start: 1`). Leave breakfasts, staples, sides, and fruit empty unless the user explicitly requested one (`asked.breakfast`, `asked.staple`).
-3. Submit via `health-partner cooking draft propose --file -` (JSON). The solver (`fillDraft` + `checkDraft`) fills breakfasts/staples/sides/fruit, scales grams to protein/calorie targets, aligns whole retail packs, and checks sodium (`<= 2000 mg`), red meat, legumes, whole grains, vegetables, and calcium.
+1. Run `health-partner cooking dishes list --role main` to inspect dishes compatible with the user's kitchen and dislikes. Respect `{liked}`, `{avoid}`, and `{eaten Nd ago}` markers so you rotate cuisines and avoid repeats.
+2. Pick only what needs taste: each day's `lunch` and `dinner` `main` (either `{ "batch": "<batchId>", "way": 1 }` or `{ "dish": "<dishId>" }`), `batches` (1–3 meals per pot, never the same dish twice in one day, seafood always fresh), and `sessions` (`part` is `"morning" | "afternoon" | "evening"`; `day: 0` requires `start: 1`). Leave breakfasts, staples, sides, and fruit out unless the user explicitly requested them (`asked.breakfast`, `asked.staple`).
+3. Submit via `health-partner cooking draft propose --file -` using this exact JSON shape:
+   ```json
+   {
+     "start": 1,
+     "sessions": [{ "id": "s1", "day": 0, "part": "evening" }],
+     "batches": [
+       {
+         "id": "b1",
+         "dish": "shiitake_braised_chicken",
+         "session": "s1",
+         "meals": [
+           { "day": 1, "slot": "lunch", "way": 1 },
+           { "day": 2, "slot": "dinner", "way": 2 }
+         ]
+       }
+     ],
+     "days": [
+       { "lunch": { "main": { "batch": "b1", "way": 1 } }, "dinner": { "main": { "dish": "miso_salmon_spinach" } } },
+       { "lunch": { "main": { "dish": "kung_pao_chicken" } }, "dinner": { "main": { "batch": "b1", "way": 2 } } }
+     ]
+   }
+   ```
+   The solver (`fillDraft` + `checkDraft`) fills breakfasts/staples/sides/fruit, scales grams to protein/calorie targets, aligns whole retail packs, and checks sodium (`<= 2000 mg`), red meat, legumes, whole grains, vegetables, and calcium.
 4. If rejected, read the exact rule failures and revise picks (stop and explain clearly after 4 consecutive refusals). Never invent a workaround outside the solver.
 5. Present the passing draft briefly (pots, prep day, meal names — do not dump raw JSON) and confirm. On confirmation, run `health-partner cooking draft apply`.
 
@@ -56,18 +78,21 @@ Plans cover **1 to 3 days** (`MAX_PLAN_DAYS = 3`), one shopping trip, and at mos
 When the user is shopping or asks what to buy:
 - Run `health-partner cooking shopping show` and speak/list items grouped by store section, noting `freeze on arrival` flags and open-pack shelf life.
 - When the user says what they already have at home:
-  - For pantry/grocery deduction only: `health-partner cooking shopping have <food> <grams>`
+  - For pantry/grocery deduction only (accepts food id or English/Chinese name): `health-partner cooking shopping have "<food>" <grams>`
   - When they want a batch pot to cook the exact raw meat weight they already hold (e.g. "I have 600g chicken breast, cook all of it"): `health-partner cooking plan set-raw <batchId> <grams> --have`
 - For ad-hoc items/swaps/removals: `cooking shopping add|remove|replace`, and `cooking shopping done` when the trip is finished.
 
 ## 4. Hands-Free Voice Cooking Loop
 
 When the user is ready to batch-cook with hands busy:
-1. Run `health-partner cooking prep show --json` to get each pot's exact total grams, equipment, and container/storage instructions.
-2. Generate a valid `PrepStep[]` JSON array (`{ id, text, device, pot, active, wait, after }`) incorporating sensory doneness cues (sight, sizzle, aroma, texture from `references/science.md` & `references/numbers.md`) and submit it with `health-partner cooking prep set-steps --file -`. Do **not** add a final boxing/cleanup step — the program appends it automatically.
+1. Run `health-partner cooking prep show --json` to get each pot's exact total grams, `devices` list, `storage.rice`, and container/storage instructions.
+2. Generate a valid `PrepStep[]` JSON array incorporating sensory doneness cues (sight, sizzle, aroma, texture from `references/science.md` & `references/numbers.md`) and submit via `health-partner cooking prep set-steps --file -`:
+   - Schema per step: `{ "id": "1", "text": "...", "device": "counter" | "<from devices>", "pot": "b1" | "rice", "active": 8, "wait": 0, "after": [] }`
+   - If `prep show` includes a `Rice` / `storage.rice` section, you **must** include at least one step with `"pot": "rice"`. Do **not** add a final boxing/cleanup step — the program appends it automatically.
 3. Run `health-partner cooking prep start` when they begin.
 4. During cooking, listen to brief voice updates and call:
    - `health-partner cooking prep event <stepNumber> started|done|more [minutes]`
+     Note: `more <minutes>` means **minutes remaining from NOW** (not `+delta` added to an old estimate).
    - `health-partner cooking prep status --json`
 5. Speak only short, hands-free cues (`now`, `next`, `left`). **Never guess clock times or remaining minutes** — read them from the tool output. Use `nextWaitDue.inMin` to schedule a proactive voice timer/alert when a pot is simmering or pressure-cooking.
 6. Run `health-partner cooking prep done` when finished, and read the storage summary from `cooking prep show`.
@@ -75,8 +100,9 @@ When the user is ready to batch-cook with hands busy:
 ## 5. Cravings, Fridge Improvisation, Rescue & Nightly Habits
 
 - **Cravings / Fridge / Rescue**: Load `references/cravings.md`, `references/flavor.md`, `references/access.md`, or `references/rescue.md` as needed. For any improvised recipe or custom dish, verify exact calories, macros, sodium, salt %, allergens, and 21 micronutrients with:
-  `health-partner cooking usda analyze --file -` (using `~roast`, `~simmer:45`, `~brown+drain` cooking yield tags).
-  When saving a recurring custom dish into the structured planner, validate it against `health-partner cooking dishes add --file -`.
+  `printf "450g chicken thighs ~roast\n15g olive oil\n200g broccoli ~steam\n" | health-partner cooking usda analyze --file -`
+  (or pass `cooking usda analyze --help` for full syntax & cooking-yield tags like `~roast`, `~simmer:45`, `~brown+drain`).
+- **Custom dishes**: When saving a recurring dish via `health-partner cooking dishes add --file -`, inspect an existing template first with `cooking dishes show <id> --json`. Intake rules require: valid built-in `food` ids (`cooking foods search`), `>= 150g` non-aromatic vegetables per serving (`way`), `<= 600mg` sodium per serving, and `"ground fresh"` / `"现绞"` in `summaryEn`/`summary` if any ingredient has `"ground": true`.
 - **Deviations & weight**: Call `cooking plan deviate` as soon as the user reports eating out, ordering delivery, or skipping a meal. Call `profile weight <kg>` when weight changes. Call `cooking dishes rate <dishId> up|down` when they express preference.
 - **Nightly reminders**: Run `health-partner cooking plan tonight` to surface next-day thawing (freezer -> fridge) and overnight soy milk soaking tasks.
 - **Undo**: Any plan mutation can be reverted step-by-step via `health-partner cooking plan undo`.

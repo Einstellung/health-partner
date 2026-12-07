@@ -9,6 +9,13 @@
     "health-partner": "./dist/cli.mjs",
     "hp": "./dist/cli.mjs"
   },
+  "files": [
+    "dist/cli.mjs",
+    "skills/",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md",
+    "README.md"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "bun test",

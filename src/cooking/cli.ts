@@ -186,10 +186,34 @@ function emit(res: OpResult, json: boolean): void {
   printOutput(json, res.data, res.text);
 }
 
+export const PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`health-partner cooking profile set\`):
+  --sex m|f
+  --age <years>
+  --height <cm>
+  --weight <kg>
+  --bf <bodyFatPct>
+  --waist <cm>
+  --work sedentary|standing|physical
+  --goal cut|gain|maintain
+  --training-days <1..7 comma list, Mon=1>
+  --training-time morning|midday|evening|none
+  --people <count>
+  --kitchen <comma list: stove,microwave,rice_cooker,pressure_cooker,steamer,soy_milk_maker,oven,air_fryer,slow_cooker,kettle,toaster,thermometer>
+  --burners <count>
+  --boxes true|false
+  --cook-slots "0:evening,4:afternoon"
+  --dislikes <comma list>
+  --unavailable <comma list>
+  --oil <cooking oil foodId or none>
+  --effort simple|homestyle
+  --region CN|other
+  --file <profile.json> | -
+`;
+
 export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
-  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "7:afternoon"]
+  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "0:evening"]
   foods search <query>
-  dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>]
+  dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
   dishes add --file <dish.json> | -
   dishes remove <dishId>
@@ -214,19 +238,27 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   prep event <stepNumOrId> started|done|more [minutes]
   prep status
   prep done
-  usda search|portions|analyze|day|targets ... (offline USDA FoodData Central engine)
+  usda search|portions|analyze|day|shop|targets ... (offline USDA FoodData Central engine; pass --help after subcommand)
 `;
 
 export async function runProfileCommand(args: ParsedArgs): Promise<void> {
   const [sub, ...rest] = args.positional;
+  if (args.flags.help || sub === "help") {
+    printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
+    return;
+  }
   if (!sub || sub === "show") {
     emit(await showProfile(args.dir), args.json);
     return;
   }
   if (sub === "set") {
-    const patch = args.flags.file || rest[0] === "-"
+    const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+    const patch = hasJsonInput
       ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
       : buildProfilePatchFromFlags(args.flags);
+    if (!hasJsonInput && Object.keys(patch).length === 0) {
+      return failOutput(args.json, `No profile fields provided.\n\n${PROFILE_HELP}`);
+    }
     emit(await updateProfile(patch, args.dir), args.json);
     return;
   }
@@ -241,18 +273,26 @@ export async function runProfileCommand(args: ParsedArgs): Promise<void> {
 
 export async function runCookingCommand(args: ParsedArgs): Promise<void> {
   const [group, sub, ...rest] = args.positional;
-  if (!group || group === "--help" || group === "help") {
+  if (!group || group === "--help" || group === "help" || (args.flags.help && group !== "usda" && group !== "profile")) {
     printOutput(args.json, { help: COOKING_HELP }, COOKING_HELP);
     return;
   }
 
   switch (group) {
     case "profile": {
+      if (args.flags.help || sub === "help") {
+        printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
+        return;
+      }
       if (!sub || sub === "show") return emit(await showProfile(args.dir), args.json);
       if (sub === "set") {
-        const patch = args.flags.file || rest[0] === "-"
+        const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+        const patch = hasJsonInput
           ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
           : buildProfilePatchFromFlags(args.flags);
+        if (!hasJsonInput && Object.keys(patch).length === 0) {
+          return failOutput(args.json, `No profile fields provided.\n\n${PROFILE_HELP}`);
+        }
         return emit(await updateProfile(patch, args.dir), args.json);
       }
       return failOutput(args.json, `Unknown cooking profile subcommand "${sub}".`);
@@ -267,7 +307,12 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
       if (!sub || sub === "list") {
         return emit(
           await listDishes(
-            { role: strFlag(args.flags, "role"), cuisine: strFlag(args.flags, "cuisine"), query: strFlag(args.flags, "query") },
+            {
+              role: strFlag(args.flags, "role"),
+              cuisine: strFlag(args.flags, "cuisine"),
+              query: strFlag(args.flags, "query"),
+              all: Boolean(args.flags.all),
+            },
             args.dir,
           ),
           args.json,
@@ -380,7 +425,14 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
     }
 
     case "usda": {
-      if (!sub) return failOutput(args.json, "Usage: cooking usda search|portions|analyze|day|targets ...");
+      if (!sub) {
+        if (args.flags.help) {
+          const res = runUsdaCommand(["--help"]);
+          if (!res.ok) return failOutput(args.json, res.error || "USDA command failed");
+          return printOutput(args.json, { output: res.output }, res.output);
+        }
+        return failOutput(args.json, "Usage: cooking usda search|portions|analyze|day|shop|targets ...");
+      }
       const rawArgs = [sub, ...rest];
       for (const [k, v] of Object.entries(args.flags)) {
         if (k === "file") continue;
@@ -388,7 +440,7 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
         else rawArgs.push(`--${k}`, String(v));
       }
       let stdinText: string | undefined;
-      if (args.flags.file || rest[0] === "-") {
+      if (!args.flags.help && (args.flags.file || rest[0] === "-")) {
         stdinText = readInputText(args.flags, rest[0]);
         if (sub === "analyze" && args.flags.file && rest[0] !== "-") rawArgs.push("-");
       }

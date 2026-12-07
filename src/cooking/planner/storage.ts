@@ -326,7 +326,7 @@ export function planStorage(input: StorageInput): StoragePlan {
     const food = foodById(line.food);
     if (!food) continue;
     const at = uses.get(line.food) ?? [];
-    if ((line.buy.by === "onHand" || keptInCupboard(food)) && food.category !== "produce") {
+    if (((line.buy.by === "onHand" && !isRawFlesh(food)) || keptInCupboard(food)) && food.category !== "produce") {
       (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry).push(food.id);
     } else if (isRawFlesh(food)) {
       const keeps = rawKeepsUntil(food, shop);

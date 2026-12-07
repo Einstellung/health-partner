@@ -63,25 +63,36 @@ export function libraryListing(lib: PlanLibrary, dishes: readonly Dish[] = lib.a
       "",
     );
   }
-  out.push("BATCH MAINS (cooked in the prep session; `ways` are numbered from 1, each with its staple)");
-  for (const d of of((d) => d.role === "main" && d.prep === "batch")) {
-    // A way they cannot eat is left out; the others keep their numbers.
-    const ways = (d.ways ?? [])
-      .flatMap((w, i) => {
-        if (lib.wayBlocked(d.id, i + 1)) return [];
-        const na = portions ? sodiumOf([...portions.main(d, i + 1), ...(w.staple ? portions.staple(w.staple) : [])]) : 0;
-        return [`${i + 1} ${w.name}${w.staple ? ` (${stapleWord(lib, w.staple)})` : ""}${mg(na)}`];
-      })
-      .join("; ");
-    out.push(`- ${head(d)} protein ${proteinWords(d)}, hands-on ${d.activeMin} / total ${d.totalMin} min. ways: ${ways}`);
+  const batchMains = of((d) => d.role === "main" && d.prep === "batch");
+  if (batchMains.length) {
+    out.push("BATCH MAINS (cooked in the prep session; `ways` are numbered from 1, each with its staple)");
+    for (const d of batchMains) {
+      // A way they cannot eat is left out; the others keep their numbers.
+      const ways = (d.ways ?? [])
+        .flatMap((w, i) => {
+          if (lib.wayBlocked(d.id, i + 1)) return [];
+          const na = portions ? sodiumOf([...portions.main(d, i + 1), ...(w.staple ? portions.staple(w.staple) : [])]) : 0;
+          return [`${i + 1} ${w.name}${w.staple ? ` (${stapleWord(lib, w.staple)})` : ""}${mg(na)}`];
+        })
+        .join("; ");
+      out.push(`- ${head(d)} protein ${proteinWords(d)}, hands-on ${d.activeMin} / total ${d.totalMin} min. ways: ${ways}`);
+    }
   }
-  out.push("", "FRESH MAINS (made at the meal; the program picks the staple unless they asked for one of these)");
-  for (const d of of((d) => d.role === "main" && d.prep === "fresh")) {
-    const staples = d.staples.length ? d.staples.map((s) => stapleWord(lib, s)).join(", ") : "carries its own";
-    out.push(`- ${head(d)} protein ${proteinWords(d)}, ${d.activeMin} min.${mg(portions ? sodiumOf(portions.main(d)) : 0)} staples: ${staples}`);
+  const freshMains = of((d) => d.role === "main" && d.prep === "fresh");
+  if (freshMains.length) {
+    if (out.length) out.push("");
+    out.push("FRESH MAINS (made at the meal; the program picks the staple unless they asked for one of these)");
+    for (const d of freshMains) {
+      const staples = d.staples.length ? d.staples.map((s) => stapleWord(lib, s)).join(", ") : "carries its own";
+      out.push(`- ${head(d)} protein ${proteinWords(d)}, ${d.activeMin} min.${mg(portions ? sodiumOf(portions.main(d)) : 0)} staples: ${staples}`);
+    }
   }
-  out.push("", "BREAKFASTS (the program picks them; name one only when they asked for it)");
-  for (const d of of((d) => d.role === "breakfast")) out.push(`- ${d.id} ${d.name} / ${d.nameEn}`);
+  const breakfasts = of((d) => d.role === "breakfast");
+  if (breakfasts.length) {
+    if (out.length) out.push("");
+    out.push("BREAKFASTS (the program picks them; name one only when they asked for it)");
+    for (const d of breakfasts) out.push(`- ${d.id} ${d.name} / ${d.nameEn}`);
+  }
 
   if (portions) {
     const absorbers = of((d) => d.role === "side" || d.role === "breakfast");

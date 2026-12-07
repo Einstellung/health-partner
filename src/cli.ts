@@ -17,7 +17,7 @@ async function main(): Promise<void> {
   const args = parseCliArgs(process.argv.slice(2));
   const [area, ...rest] = args.positional;
 
-  if (!area || area === "help" || args.flags.help) {
+  if (!area || area === "help" || (args.flags.help && area !== "profile" && area !== "cooking")) {
     printOutput(args.json, { help: ROOT_HELP }, ROOT_HELP);
     return;
   }
