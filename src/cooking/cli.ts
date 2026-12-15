@@ -5,12 +5,16 @@ import {
   addShoppingItem,
   addUserDish,
   applyDraft,
+  autoComponentDraft,
   finishPrep,
+  listComponentFoods,
+  listComponentSauces,
   listDishes,
   logWeight,
   markShoppingDone,
   prepEvent,
   prepStatus,
+  proposeComponentDraft,
   proposeDraft,
   rateDish,
   recordDeviation,
@@ -221,6 +225,11 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   draft propose --file <draft.json> | -
   draft show
   draft apply
+  component auto [--days 1..3] [--start 0|1] [--prep-day N] [--prep-part morning|afternoon|evening] [--proteins ...] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
+  component propose --file <component-draft.json> | -
+  component apply
+  component sauces
+  component foods [--kind protein|staple|veg] [--batch|--fresh]
   plan show [--day YYYY-MM-DD]
   plan tonight
   plan set-raw <batchId> <grams> [--have]
@@ -422,6 +431,54 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
       if (sub === "status") return emit(await prepStatus(args.dir), args.json);
       if (sub === "done") return emit(await finishPrep(args.dir), args.json);
       return failOutput(args.json, `Unknown prep subcommand "${sub}".`);
+    }
+
+    case "component": {
+      if (sub === "sauces") {
+        return emit(await listComponentSauces(args.dir), args.json);
+      }
+      if (sub === "foods") {
+        const batchable = args.flags.batch ? true : args.flags.fresh ? false : undefined;
+        return emit(
+          await listComponentFoods({ kind: strFlag(args.flags, "kind"), batchable }, args.dir),
+          args.json,
+        );
+      }
+      if (sub === "propose") {
+        return emit(await proposeComponentDraft(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
+      }
+      if (sub === "apply") {
+        return emit(await applyDraft(args.dir), args.json);
+      }
+      if (!sub || sub === "auto") {
+        const rawPairs = listFlag(args.flags, "raw");
+        const raw: Record<string, number> = {};
+        for (const pair of rawPairs ?? []) {
+          const [food, gStr] = pair.split(/[:=]/);
+          const g = Number(gStr);
+          if (food?.trim() && Number.isFinite(g) && g > 0) raw[food.trim()] = g;
+        }
+        const prepPart = strFlag(args.flags, "prep-part") ?? strFlag(args.flags, "prepPart");
+        return emit(
+          await autoComponentDraft(
+            {
+              days: numFlag(args.flags, "days"),
+              start: numFlag(args.flags, "start"),
+              prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
+              ...(prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {}),
+              proteins: listFlag(args.flags, "proteins"),
+              staples: listFlag(args.flags, "staples"),
+              vegs: listFlag(args.flags, "vegs"),
+              sauces: listFlag(args.flags, "sauces"),
+              ...(Object.keys(raw).length ? { raw } : {}),
+              apply: Boolean(args.flags.apply),
+            },
+            args.dir,
+          ),
+          args.json,
+        );
+      }
+      return failOutput(args.json, `Unknown component subcommand "${sub}". Use: auto, propose, apply, sauces, foods.`);
     }
 
     case "usda": {

@@ -28,6 +28,7 @@ import {
   type ShoppingState,
   type WeekPlan,
 } from "./plan/types";
+import { parseComponentDraft, type ComponentDraft } from "./component/types";
 import { parseDraft, type PlanDraft } from "./planner/draft";
 import { hostRegion } from "./region";
 import { isStepList, type PrepStep } from "./timeline/steps";
@@ -49,16 +50,29 @@ export interface CookingPrefs {
   updatedAt: string;
 }
 
-export interface DraftFile {
-  draftId: string;
-  version: number;
-  startDate: string;
-  draft: PlanDraft;
-  picks?: PlanDraft;
-  previous?: PlanDraft;
-  updatedAt: number;
-  phase: "proposed" | "applied";
-}
+export type DraftFile =
+  | {
+      mode?: "dish";
+      draftId: string;
+      version: number;
+      startDate: string;
+      draft: PlanDraft;
+      picks?: PlanDraft;
+      previous?: PlanDraft;
+      updatedAt: number;
+      phase: "proposed" | "applied";
+    }
+  | {
+      mode: "component";
+      draftId: string;
+      version: number;
+      startDate: string;
+      draft: ComponentDraft;
+      picks?: ComponentDraft;
+      previous?: ComponentDraft;
+      updatedAt: number;
+      phase: "proposed" | "applied";
+    };
 
 export interface DishRating {
   vote: "up" | "down";
@@ -296,6 +310,21 @@ export function parseDraftFile(raw: unknown): DraftFile | null {
   if (typeof raw.version !== "number" || typeof raw.updatedAt !== "number") return null;
   if (raw.phase !== "proposed" && raw.phase !== "applied") return null;
   if (!isObject(raw.draft) || !Array.isArray(raw.draft.days)) return null;
+  if (raw.mode === "component") {
+    return {
+      mode: "component",
+      draftId: raw.draftId,
+      version: raw.version,
+      startDate: raw.startDate,
+      draft: parseComponentDraft(raw.draft),
+      ...(isObject(raw.picks) && Array.isArray(raw.picks.days) ? { picks: parseComponentDraft(raw.picks) } : {}),
+      ...(isObject(raw.previous) && Array.isArray(raw.previous.days)
+        ? { previous: parseComponentDraft(raw.previous) }
+        : {}),
+      updatedAt: raw.updatedAt,
+      phase: raw.phase,
+    };
+  }
   return {
     draftId: raw.draftId,
     version: raw.version,

@@ -36,9 +36,11 @@ health-partner profile set --sex m --age 30 --height 178 --weight 75 --goal cut 
 # 2. Browse kitchen-compatible dishes
 health-partner cooking dishes list --role main
 
-# 3. Propose and apply a 1–3 day batch plan
+# 3. Propose and apply a 1–3 day batch plan (or auto-generate Component Cooking Mode)
 health-partner cooking draft propose --file draft.json
 health-partner cooking draft apply
+# Or Component Cooking Mode (成分做饭法):
+health-partner cooking component auto --days 3 --apply
 
 # 4. Conversational shopping & on-hand deductions
 health-partner cooking shopping show

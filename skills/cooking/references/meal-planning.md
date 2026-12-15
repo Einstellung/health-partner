@@ -4,9 +4,10 @@
 
 Plans people finish, not plans that rot in the fridge. Health Partner combines **culinary remixing** (sauces, textures, fresh finishing components) with **deterministic verification** (targets, whole retail packs, cold-storage windows, and sodium/micronutrient checks).
 
-## 1. Two planning modes
+## 1. Planning modes
 
-- **Structured Batch Plan (`health-partner cooking draft`)**: Default for 1–3 day high-protein/fitness plans with automated gram solving, whole-pack waste prevention (`<= 20%` or `< 50g` leftover on perishable packs), USDA FoodKeeper 3-day fridge limits for cooked batches, and voice-scheduled prep timelines.
+- **Structured Batch Plan (`health-partner cooking draft`)**: Default for 1–3 day dish-library plans with automated gram solving, whole-pack waste prevention (`<= 20%` or `< 50g` leftover on perishable packs), USDA FoodKeeper 3-day fridge limits for cooked batches, and voice-scheduled prep timelines.
+- **Component Cooking Mode (`health-partner cooking component`)**: For **成分做饭法** (4-slot ingredient plates: `protein + staple + veg + dipping sauce`) with semi-batch prep (cook durable proteins, roots, and grains once for 1–3 days in fridge containers; cook seafood/leafy greens fresh in 3–5 min at mealtime). Automatically adds healthy oil (`>= 5g`/meal + fat floor) for fat-soluble vitamin absorption and scales dipping-sauce sodium (`<= 2000mg`/day).
 - **Freeform / Hybrid / Fridge Plan (`cooking usda analyze` + `references/access.md`)**: For one-off dinner cravings, guests, or clearing random fridge leftovers, verified with `cooking usda day` and `cooking usda shop`.
 
 ## 2. Architecture of a great batch-cook cycle

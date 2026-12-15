@@ -25,6 +25,7 @@ Store user state cleanly in `HEALTH_PARTNER_DIR` (defaults to `~/.health-partner
 |---|---|---|
 | Setup profile, targets, dislikes, kitchen | Profile & Targets | `references/nutrition.md` |
 | Plan 1–3 days / batch cook / grocery list | Batch Plan Loop | `references/meal-planning.md` |
+| Component cooking (成分做饭法 / semi-batch ingredient plates + dipping sauces) | Component Mode Loop | `references/meal-planning.md` |
 | Cook from fridge leftovers or cravings | Improvise / Create + USDA | `references/access.md`, `references/flavor.md`, `references/cravings.md` |
 | "I'm cooking now" (hands-free voice) | Voice Prep Loop | `references/science.md`, `references/numbers.md` |
 | Dish went wrong mid-cook (too salty, split) | Mid-cook Rescue | `references/rescue.md` |
@@ -72,6 +73,17 @@ Plans cover **1 to 3 days** (`MAX_PLAN_DAYS = 3`), one shopping trip, and at mos
    The solver (`fillDraft` + `checkDraft`) fills breakfasts/staples/sides/fruit, scales grams to protein/calorie targets, aligns whole retail packs, and checks sodium (`<= 2000 mg`), red meat, legumes, whole grains, vegetables, and calcium.
 4. If rejected, read the exact rule failures and revise picks (stop and explain clearly after 4 consecutive refusals). Never invent a workaround outside the solver.
 5. Present the passing draft briefly (pots, prep day, meal names — do not dump raw JSON) and confirm. On confirmation, run `health-partner cooking draft apply`.
+
+## 2b. Component Cooking Mode (成分做饭法)
+
+When the user wants ultra-simple **ingredient-slot semi-batch cooking** (steamed/boiled/air-fried whole foods + dipping sauces, e.g. prepping proteins/roots/grains ahead for the fridge and cooking seafood/greens fresh in 3–5 minutes):
+
+1. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`).
+2. Generate automatically (zero manual JSON needed) or propose a custom plate layout:
+   - Auto: `health-partner cooking component auto --days 3 [--proteins chicken_thigh,beef_shank_raw] [--staples brown_rice_cooked,potato] [--sauces chopped_chili_soy,sesame_soy] [--raw beef_shank_raw:600]`
+   - Custom: `health-partner cooking component propose --file -`
+   The solver enforces `>= 5g` added healthy oil/fat per plate (+ day fat floor), scales dipping sauce seasonings for `<= 2000mg` daily sodium, rejects seafood/leafy greens from fridge batches, and solves retail packs.
+3. Confirm with the user, then run `health-partner cooking component apply` (or pass `--apply` on `auto`). Applying automatically generates a parallel `prep` timeline so `cooking prep show` and `cooking prep start` work immediately.
 
 ## 3. Conversational Grocery Shopping (No Checklists)
 

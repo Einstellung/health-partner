@@ -12,6 +12,23 @@ import {
   type WorkActivity,
 } from "../shared/profile";
 import { dataDir } from "../shared/store";
+import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentOptions } from "./component/auto";
+import { listCatalogFoods, pickMethodForFood } from "./component/catalog";
+import { checkComponentDraft, type ComponentDraftResult } from "./component/checks";
+import { DIPPING_SAUCES, sauceBlocked, sauceTotals } from "./component/sauces";
+import { componentBatchRawRange, componentPackList, type SolvedComponentPlan } from "./component/solve";
+import {
+  defaultComponentPrepSteps,
+  formatComponentStorageText,
+  planComponentStorage,
+} from "./component/storage";
+import {
+  checkComponentRecord,
+  componentShoppingList,
+  resolveComponentWeek,
+  weekFromComponentDraft,
+} from "./component/to-week";
+import { isBatchRef, parseComponentDraft, type ComponentBatch, type ComponentDraft, type ComponentKind } from "./component/types";
 import { oilRefused } from "./dishes/house-oil";
 import { DEFAULT_KITCHEN, type Dish, type Equipment } from "./dishes/types";
 import { deleteUserDish, saveUserDish } from "./dishes/user-dishes";
@@ -446,28 +463,55 @@ export async function updateProfile(
   if (ctx.draft && ctx.draft.phase === "proposed" && targets) {
     const beforeLib = planLibrary(ctx.charter?.profile ?? legacy);
     const nextLib = planLibrary(legacy);
-    const r = redraft(
-      ctx.draft.draft,
-      ctx.draft.picks,
-      draftContext(legacy, targets, ctx.draft.startDate, ctx.draft.draft.days.length, nextLib),
-      beforeLib,
-    );
-    if (r.kind === "redrafted") {
-      await saveDraftFile(
-        {
-          ...ctx.draft,
-          version: ctx.draft.version + 1,
-          previous: ctx.draft.draft,
-          draft: r.result.draft,
-          updatedAt: now,
-        },
-        root,
+    if (ctx.draft.mode === "component") {
+      const filled = fillComponentDraft(ctx.draft.draft, {
+        profile: legacy,
+        targets: planDayTargets(targets, legacy, ctx.draft.startDate, ctx.draft.draft.days.length),
+        startWeekday: isoWeekday(ctx.draft.startDate),
+        people: legacy.people,
+        library: nextLib,
+      });
+      if (!filled.problems.length && filled.plan) {
+        await saveDraftFile(
+          {
+            ...ctx.draft,
+            version: ctx.draft.version + 1,
+            previous: ctx.draft.draft,
+            draft: filled.draft,
+            updatedAt: now,
+          },
+          root,
+        );
+        notes.push(`Pending component draft updated to v${ctx.draft.version + 1}.`);
+      } else {
+        notes.push(
+          `Pending component draft has issues under new profile: ${filled.problems.map((p) => p.message).join("; ")}`,
+        );
+      }
+    } else {
+      const r = redraft(
+        ctx.draft.draft,
+        ctx.draft.picks,
+        draftContext(legacy, targets, ctx.draft.startDate, ctx.draft.draft.days.length, nextLib),
+        beforeLib,
       );
-      notes.push(`Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
-    } else if (r.kind === "stuck") {
-      notes.push(
-        `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`,
-      );
+      if (r.kind === "redrafted") {
+        await saveDraftFile(
+          {
+            ...ctx.draft,
+            version: ctx.draft.version + 1,
+            previous: ctx.draft.draft,
+            draft: r.result.draft,
+            updatedAt: now,
+          },
+          root,
+        );
+        notes.push(`Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
+      } else if (r.kind === "stuck") {
+        notes.push(
+          `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`,
+        );
+      }
     }
   }
 
@@ -479,7 +523,33 @@ export async function updateProfile(
     let updatedPlan: WeekPlan | null = null;
     let updatedShopping: ShoppingState | null = null;
 
-    if (plan.planner) {
+    if (plan.planner?.mode === "component") {
+      const rec = plan.planner;
+      const filled = fillComponentDraft(parseComponentDraft(rec.draft), {
+        profile: legacy,
+        targets: planDayTargets(targets, legacy, rec.start, parseComponentDraft(rec.draft).days.length),
+        startWeekday: isoWeekday(rec.start),
+        people: legacy.people,
+        library: nextLib,
+      });
+      if (!filled.problems.length && filled.plan) {
+        const solved = filled.plan;
+        updatedPlan = {
+          ...resolveComponentWeek(plan, legacy, targets, { draft: filled.draft, lib: nextLib, solved }),
+          planner: { mode: "component", start: rec.start, draft: filled.draft, picks: rec.picks },
+          revision: plan.revision + 1,
+        };
+        updatedShopping = reconcileShoppingList(
+          ctx.planFile.shopping,
+          componentShoppingList(solved, filled.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
+        );
+        notes.push("Active component plan updated and re-solved for updated profile.");
+      } else {
+        notes.push(
+          `Active component plan could not auto-update: ${filled.problems.map((p) => p.message).join("; ")}`,
+        );
+      }
+    } else if (plan.planner) {
       const rec = plan.planner;
       const draft = parseDraft(rec.draft);
       const r = redraft(
@@ -731,7 +801,9 @@ export async function rateDish(
 
 // --- Draft & Plan ----------------------------------------------------------
 
-function formatDraftText(draftFile: DraftFile, result: DraftResult, lib: PlanLibrary, changed: readonly string[]): string {
+type DishDraftFile = Extract<DraftFile, { mode?: "dish" }>;
+
+function formatDraftText(draftFile: DishDraftFile, result: DraftResult, lib: PlanLibrary, changed: readonly string[]): string {
   const lines: string[] = [
     `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`,
   ];
@@ -819,8 +891,9 @@ export async function proposeDraft(raw: unknown, root = dataDir(), now: number =
     );
   }
 
-  const waiting = ctx.draft && ctx.draft.phase === "proposed" ? ctx.draft : null;
-  const file: DraftFile = {
+  const waiting = ctx.draft && ctx.draft.phase === "proposed" && ctx.draft.mode !== "component" ? ctx.draft : null;
+  const file: DishDraftFile = {
+    mode: "dish",
     draftId: waiting?.draftId ?? String(now),
     version: waiting ? waiting.version + 1 : 1,
     startDate,
@@ -843,6 +916,274 @@ export async function proposeDraft(raw: unknown, root = dataDir(), now: number =
   );
 }
 
+function formatComponentDraftText(
+  draftFile: Extract<DraftFile, { mode: "component" }>,
+  result: ComponentDraftResult,
+  lib: PlanLibrary,
+): string {
+  const d = draftFile.draft;
+  const lines: string[] = [
+    `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`,
+  ];
+  if (d.sessions.length) {
+    for (const s of d.sessions) {
+      const date = addDays(draftFile.startDate, s.day - 1);
+      const bs = d.batches.filter((b) => b.session === s.id);
+      lines.push(
+        `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs
+          .map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`)
+          .join("; ")}`,
+      );
+    }
+  }
+  const refLabel = (ref: { batch: string } | { food: string }) => {
+    if (isBatchRef(ref)) {
+      const b = d.batches.find((x) => x.id === ref.batch);
+      return `[${ref.batch}] ${foodById(b?.food ?? "")?.en ?? b?.food ?? ref.batch}`;
+    }
+    return `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
+  };
+  d.days.forEach((day, idx) => {
+    const date = addDays(draftFile.startDate, idx);
+    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const plateStr = (p: ComponentDraft["days"][number]["lunch"]) => {
+      const ps = p.proteins.map(refLabel).join(" + ");
+      const st = p.staple ? refLabel(p.staple) : "no staple";
+      const vs = p.vegs.map(refLabel).join(" + ");
+      const sauce = DIPPING_SAUCES.find((s) => s.id === p.sauce)?.nameEn ?? p.sauce;
+      return `${ps} | ${st} | ${vs} | dip: ${sauce}`;
+    };
+    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const solvedDay = result.plan?.days[idx];
+    const totals = solvedDay
+      ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)`
+      : "";
+    lines.push(`Day ${idx + 1} (${date})${totals}:`);
+    lines.push(`  Breakfast: ${bf}`);
+    lines.push(`  Lunch: ${plateStr(day.lunch)}`);
+    lines.push(`  Dinner: ${plateStr(day.dinner)}`);
+    if (fruit) lines.push(`  Fruit: ${fruit}`);
+  });
+  if (result.notes.length) lines.push(`Notes: ${result.notes.join("; ")}`);
+  return lines.join("\n");
+}
+
+export async function listComponentSauces(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const lib = planLibrary(libraryContextProfile(ctx));
+  const sauces = DIPPING_SAUCES.map((s) => {
+    const blocked = sauceBlocked(s, lib);
+    const t = sauceTotals(s);
+    return {
+      id: s.id,
+      name: s.name,
+      nameEn: s.nameEn,
+      note: s.note,
+      noteEn: s.noteEn,
+      blocked,
+      kcal: Math.round(t.kcal),
+      addedFatG: Math.round(t.addedFat * 10) / 10,
+      sodiumMg: Math.round(t.sodium),
+      lines: s.lines,
+    };
+  });
+  const allowed = sauces.filter((s) => !s.blocked);
+  const lines = allowed.map(
+    (s) => `- ${s.id}: ${s.nameEn} (${s.name}) — ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`,
+  );
+  return ok({ sauces: allowed, all: sauces }, lines.length ? lines.join("\n") : "No dipping sauces compatible with dislikes.");
+}
+
+export async function listComponentFoods(
+  opts: { kind?: string; batchable?: boolean } = {},
+  root = dataDir(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const lib = planLibrary(libraryContextProfile(ctx));
+  const kind =
+    opts.kind === "protein" || opts.kind === "staple" || opts.kind === "veg"
+      ? (opts.kind as ComponentKind)
+      : undefined;
+  const rows = listCatalogFoods(lib, kind).filter((r) =>
+    opts.batchable === undefined ? true : r.batchable === opts.batchable,
+  );
+  const items = rows.map((r) => ({
+    id: r.food.id,
+    kind: r.kind,
+    batchable: r.batchable,
+    zh: r.food.zh,
+    en: r.food.en,
+    kcal: r.food.kcal,
+    protein: r.food.protein,
+    wholeGrain: !!r.food.wholeGrain,
+    deepColor: !!r.food.deepColor,
+  }));
+  const lines = items.map(
+    (i) => `- [${i.kind}][${i.batchable ? "batch" : "3m-fresh"}] ${i.id}: ${i.en || i.id} (${i.zh}) — ${i.kcal} kcal/100g, ${i.protein}g P`,
+  );
+  return ok({ count: items.length, foods: items }, lines.length ? lines.join("\n") : "No matching component foods.");
+}
+
+export async function proposeComponentDraft(
+  raw: unknown,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  if (!ctx.health || !ctx.targets || !ctx.charter) {
+    return fail({ error: "no_profile" }, "Set your health profile first before proposing a component plan.");
+  }
+  if (!isObject(raw)) return fail({ error: "invalid_json" }, "Component draft payload must be a JSON object.");
+
+  const offset = Math.min(6, Math.max(0, Math.round(Number(raw.start ?? 0)) || 0));
+  const startDate = addDays(ctx.today, offset);
+  const picks = parseComponentDraft(raw);
+
+  if (offset === 0 && picks.sessions.some((s) => s.day === PREP_DAY)) {
+    return fail(
+      { error: "prep_day_in_past" },
+      "Session is on day 0 (the day before Day 1), but start=0 means Day 1 is today. Pass start=1 to prep today and start eating tomorrow, or schedule the session on Day 1+.",
+    );
+  }
+
+  const profile = ctx.charter.profile;
+  const lib = planLibrary(profile);
+  const filled = fillComponentDraft(
+    picks,
+    {
+      profile,
+      targets: planDayTargets(ctx.targets, profile, startDate, Math.min(MAX_PLAN_DAYS, Math.max(1, picks.days.length))),
+      startWeekday: isoWeekday(startDate),
+      people: profile.people,
+      library: lib,
+    },
+    { startOffset: offset },
+  );
+
+  if (filled.problems.length || !filled.plan) {
+    return fail(
+      { problems: filled.problems.map((p) => p.message) },
+      `Component draft failed rules:\n${filled.problems.map((p) => `- ${p.message}`).join("\n")}`,
+    );
+  }
+
+  const waiting = ctx.draft && ctx.draft.phase === "proposed" ? ctx.draft : null;
+  const file: Extract<DraftFile, { mode: "component" }> = {
+    mode: "component",
+    draftId: waiting?.draftId ?? String(now),
+    version: waiting ? waiting.version + 1 : 1,
+    startDate,
+    draft: filled.draft,
+    picks,
+    ...(waiting?.mode === "component" ? { previous: waiting.draft } : {}),
+    updatedAt: now,
+    phase: "proposed",
+  };
+  await saveDraftFile(file, root);
+  return ok(
+    {
+      mode: "component",
+      draft: file,
+      notes: filled.notes,
+      totals: filled.plan.days.map((d) => d.totals),
+    },
+    formatComponentDraftText(file, filled, lib),
+  );
+}
+
+export async function autoComponentDraft(
+  opts: AutoComponentOptions & { start?: number; apply?: boolean } = {},
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  if (!ctx.health || !ctx.targets || !ctx.charter) {
+    return fail({ error: "no_profile" }, "Set your health profile first before generating a component plan.");
+  }
+  const offset = Math.min(6, Math.max(0, Math.round(Number(opts.start ?? 0)) || 0));
+  const startDate = addDays(ctx.today, offset);
+  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? 3)));
+  if (offset === 0 && opts.prepDay === PREP_DAY) {
+    return fail(
+      { error: "prep_day_in_past" },
+      "Session is on day 0 (the day before Day 1), but start=0 means Day 1 is today. Pass start=1 or schedule the session on Day 1+.",
+    );
+  }
+
+  const recentFoods = new Set<string>();
+  for (const d of ctx.planFile.plan?.days ?? []) {
+    for (const slot of ["lunch", "dinner"] as const) {
+      for (const it of d[slot].items ?? []) {
+        if (it.role === "protein") recentFoods.add(it.foodId);
+      }
+    }
+  }
+
+  const profile = ctx.charter.profile;
+  const lib = planLibrary(profile);
+  const generated = autoGenerateComponentDraft(
+    {
+      ...opts,
+      days,
+      startOffset: offset,
+      recentFoods,
+    },
+    {
+      profile,
+      targets: planDayTargets(ctx.targets, profile, startDate, days),
+      startWeekday: isoWeekday(startDate),
+      people: profile.people,
+      library: lib,
+    },
+  );
+
+  if (generated.result.problems.length || !generated.result.plan) {
+    return fail(
+      { problems: generated.result.problems.map((p) => p.message) },
+      `Auto component plan failed rules:\n${generated.result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+    );
+  }
+
+  const waiting = ctx.draft && ctx.draft.phase === "proposed" ? ctx.draft : null;
+  const file: Extract<DraftFile, { mode: "component" }> = {
+    mode: "component",
+    draftId: waiting?.draftId ?? String(now),
+    version: waiting ? waiting.version + 1 : 1,
+    startDate,
+    draft: generated.draft,
+    picks: generated.draft,
+    ...(waiting?.mode === "component" ? { previous: waiting.draft } : {}),
+    updatedAt: now,
+    phase: "proposed",
+  };
+  await saveDraftFile(file, root);
+
+  const summary = formatComponentDraftText(file, generated.result, lib);
+  if (opts.apply) {
+    const applied = await applyDraft(root, now);
+    if (!applied.ok) return applied;
+    return ok(
+      {
+        mode: "component",
+        draft: file,
+        applied: applied.data,
+        totals: generated.result.plan.days.map((d) => d.totals),
+      },
+      `${summary}\n\n${applied.text}`,
+    );
+  }
+
+  return ok(
+    {
+      mode: "component",
+      draft: file,
+      notes: [...generated.notes, ...generated.result.notes],
+      totals: generated.result.plan.days.map((d) => d.totals),
+    },
+    summary,
+  );
+}
+
 export async function showDraft(root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
   if (!ctx.draft) return ok({ draft: null }, "No draft on file.");
@@ -850,6 +1191,19 @@ export async function showDraft(root = dataDir()): Promise<OpResult> {
     return ok({ draft: ctx.draft }, `Draft v${ctx.draft.version} (${ctx.draft.phase}), start=${ctx.draft.startDate}.`);
   }
   const lib = planLibrary(ctx.charter.profile);
+  if (ctx.draft.mode === "component") {
+    const result = checkComponentDraft(ctx.draft.draft, {
+      profile: ctx.charter.profile,
+      targets: planDayTargets(ctx.targets, ctx.charter.profile, ctx.draft.startDate, ctx.draft.draft.days.length),
+      startWeekday: isoWeekday(ctx.draft.startDate),
+      people: ctx.charter.profile.people,
+      library: lib,
+    });
+    return ok(
+      { mode: "component", draft: ctx.draft, problems: result.problems },
+      formatComponentDraftText(ctx.draft, result, lib),
+    );
+  }
   const result = checkDraft(ctx.draft.draft, {
     profile: ctx.charter.profile,
     targets: planDayTargets(ctx.targets, ctx.charter.profile, ctx.draft.startDate, ctx.draft.draft.days.length),
@@ -874,6 +1228,63 @@ export async function applyDraft(root = dataDir(), now: number = Date.now()): Pr
   }
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
+
+  if (ctx.draft.mode === "component") {
+    const result = checkComponentDraft(ctx.draft.draft, {
+      profile,
+      targets: planDayTargets(ctx.targets, profile, ctx.draft.startDate, ctx.draft.draft.days.length),
+      startWeekday: isoWeekday(ctx.draft.startDate),
+      people: profile.people,
+      library: lib,
+    });
+    if (!result.plan) {
+      return fail(
+        { problems: result.problems.map((p) => p.message) },
+        `Component draft can no longer solve under your current profile:\n${result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+      );
+    }
+    const plan = weekFromComponentDraft({
+      result,
+      lib,
+      start: ctx.draft.startDate,
+      now,
+      today: ctx.today,
+      previous: ctx.planFile.plan,
+      picks: ctx.draft.picks,
+    });
+    const shopping = freshShoppingList(
+      ctx.planFile.shopping,
+      componentShoppingList(result.plan, result.draft, plan, profile.people),
+    );
+
+    const nextPrepSteps = { ...ctx.planFile.prepSteps };
+    if (result.draft.sessions.length && result.draft.batches.length) {
+      const devices = [...kitchenOf(profile)].sort();
+      const burners = kitchenFor(profile).burners;
+      const people = profile.people ?? 1;
+      const key = computeComponentPrepKey(result.plan, result.draft, result.draft.sessions[0]!.id, devices, burners, people);
+      const rawSteps = defaultComponentPrepSteps(result.draft, result.plan, devices, people);
+      if (rawSteps.length) {
+        const scheduled = schedule(rawSteps, { burners });
+        nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+      }
+    }
+
+    await savePlanFile({ ...ctx.planFile, plan, shopping, prepSteps: nextPrepSteps }, root, "apply-component-draft");
+    await saveDraftFile({ ...ctx.draft, phase: "applied", updatedAt: now }, root);
+
+    const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
+    const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
+    const warnings = result.problems.map((p) => p.message);
+    const lines = [
+      `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
+      `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
+      ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
+      ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
+    ];
+    return ok({ mode: "component", plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
+  }
+
   const result = checkDraft(ctx.draft.draft, {
     profile,
     targets: planDayTargets(ctx.targets, profile, ctx.draft.startDate, ctx.draft.draft.days.length),
@@ -1005,6 +1416,76 @@ export async function setBatchRaw(
     return fail({ error: "invalid_raw_g" }, "rawG must be a positive number in grams.");
   }
 
+  if (plan.planner.mode === "component") {
+    const profile = ctx.charter.profile;
+    const beforeDraft = parseComponentDraft(plan.planner.draft);
+    const targetBatch = beforeDraft.batches.find((b) => b.id === batchId);
+    if (!targetBatch) {
+      return fail(
+        { error: "unknown_batch", batches: beforeDraft.batches.map((b) => b.id) },
+        `Unknown batch "${batchId}". Active batches: ${beforeDraft.batches.map((b) => `${b.id} (${b.food})`).join(", ") || "none"}.`,
+      );
+    }
+    const people = profile.people ?? 1;
+    const multiProtein = beforeDraft.days.some((d) =>
+      (["lunch", "dinner"] as const).some(
+        (slot) => d[slot].proteins.length >= 2 && d[slot].proteins.some((p) => isBatchRef(p) && p.batch === batchId),
+      ),
+    );
+    const range = componentBatchRawRange(targetBatch.food, targetBatch.meals.length, people, multiProtein);
+    if (range && (rawG < range.min || rawG > range.max)) {
+      return fail(
+        { error: "pot_raw_out_of_range", range, rawG, people },
+        `Total rawG=${rawG}g for ${targetBatch.food} (${targetBatch.meals.length} meals, ${people} person(s)) is outside allowed range ${range.min}–${range.max}g.`,
+      );
+    }
+    const nextBatches: ComponentBatch[] = beforeDraft.batches.map((b) => (b.id === batchId ? { ...b, rawG } : b));
+    const nextDraft: ComponentDraft = { ...beforeDraft, batches: nextBatches };
+    const candidate: WeekPlan = {
+      ...plan,
+      planner: { ...plan.planner, draft: nextDraft },
+    };
+    const checked = checkComponentRecord(candidate, profile, ctx.targets);
+    if (!checked || !checked.result.plan) {
+      const problems = checked ? checked.result.problems.map((p) => p.message) : ["could not solve"];
+      return fail({ problems }, `Could not update raw weight:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+    }
+    const nextPlan: WeekPlan = {
+      ...resolveComponentWeek(candidate, profile, ctx.targets, {
+        draft: checked.draft,
+        lib: checked.lib,
+        solved: checked.result.plan,
+      }),
+      revision: plan.revision + 1,
+    };
+    const nextHave = { ...ctx.planFile.shopping.have };
+    if (opts.setHave) nextHave[targetBatch.food] = rawG;
+    const nextShopping = reconcileShoppingList(
+      { ...ctx.planFile.shopping, have: nextHave },
+      componentShoppingList(checked.result.plan, checked.draft, nextPlan, people, nextHave),
+    );
+    const nextPrepSteps = { ...ctx.planFile.prepSteps };
+    if (checked.draft.sessions.length && checked.draft.batches.length) {
+      const devices = [...kitchenOf(profile)].sort();
+      const burners = kitchenFor(profile).burners;
+      const key = computeComponentPrepKey(checked.result.plan, checked.draft, checked.draft.sessions[0]!.id, devices, burners, people);
+      const rawSteps = defaultComponentPrepSteps(checked.draft, checked.result.plan, devices, people);
+      if (rawSteps.length) {
+        const scheduled = schedule(rawSteps, { burners });
+        nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+      }
+    }
+    await savePlanFile(
+      { ...ctx.planFile, plan: nextPlan, shopping: nextShopping, prepSteps: nextPrepSteps },
+      root,
+      `set-raw-${batchId}`,
+    );
+    return ok(
+      { batchId, rawG, plan: nextPlan, shopping: nextShopping },
+      `Updated component batch ${batchId} (${foodById(targetBatch.food)?.en ?? targetBatch.food}) to ${rawG}g total raw weight${opts.setHave ? " and deducted from shopping list" : ""}. Re-solved portions and shopping list.`,
+    );
+  }
+
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
   const beforeDraft = parseDraft(plan.planner.draft);
@@ -1125,14 +1606,35 @@ export async function recordDeviation(
   let nextShopping = ctx.planFile.shopping;
 
   if (nextPlan.planner && ctx.charter && ctx.targets) {
-    const checked = checkPlannerRecord(nextPlan, ctx.charter.profile, ctx.targets);
-    const again = plannerSolveOf(checked);
-    if (again) {
-      nextPlan = resolvePlannerWeek(nextPlan, ctx.charter.profile, ctx.targets, again);
-      nextShopping = reconcileShoppingList(
-        nextShopping,
-        plannerShoppingList(again.solved, again.draft, nextPlan, ctx.charter.profile.people, nextShopping.have),
-      );
+    if (nextPlan.planner.mode === "component") {
+      const checked = checkComponentRecord(nextPlan, ctx.charter.profile, ctx.targets);
+      if (checked?.result.plan) {
+        nextPlan = resolveComponentWeek(nextPlan, ctx.charter.profile, ctx.targets, {
+          draft: checked.draft,
+          lib: checked.lib,
+          solved: checked.result.plan,
+        });
+        nextShopping = reconcileShoppingList(
+          nextShopping,
+          componentShoppingList(
+            checked.result.plan,
+            checked.draft,
+            nextPlan,
+            ctx.charter.profile.people,
+            nextShopping.have,
+          ),
+        );
+      }
+    } else {
+      const checked = checkPlannerRecord(nextPlan, ctx.charter.profile, ctx.targets);
+      const again = plannerSolveOf(checked);
+      if (again) {
+        nextPlan = resolvePlannerWeek(nextPlan, ctx.charter.profile, ctx.targets, again);
+        nextShopping = reconcileShoppingList(
+          nextShopping,
+          plannerShoppingList(again.solved, again.draft, nextPlan, ctx.charter.profile.people, nextShopping.have),
+        );
+      }
     }
   }
   nextPlan = { ...nextPlan, revision: nextPlan.revision + 1 };
@@ -1224,13 +1726,29 @@ export async function setHave(foodQuery: string, grams: number, root = dataDir()
 
   let nextShopping: ShoppingState = { ...ctx.planFile.shopping, have: nextHave };
   if (ctx.planFile.plan.planner && ctx.charter && ctx.targets) {
-    const checked = checkPlannerRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
-    const again = plannerSolveOf(checked);
-    if (again) {
-      nextShopping = reconcileShoppingList(
-        nextShopping,
-        plannerShoppingList(again.solved, again.draft, ctx.planFile.plan, ctx.charter.profile.people, nextHave),
-      );
+    if (ctx.planFile.plan.planner.mode === "component") {
+      const checked = checkComponentRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
+      if (checked?.result.plan) {
+        nextShopping = reconcileShoppingList(
+          nextShopping,
+          componentShoppingList(
+            checked.result.plan,
+            checked.draft,
+            ctx.planFile.plan,
+            ctx.charter.profile.people,
+            nextHave,
+          ),
+        );
+      }
+    } else {
+      const checked = checkPlannerRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
+      const again = plannerSolveOf(checked);
+      if (again) {
+        nextShopping = reconcileShoppingList(
+          nextShopping,
+          plannerShoppingList(again.solved, again.draft, ctx.planFile.plan, ctx.charter.profile.people, nextHave),
+        );
+      }
     }
   }
   await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-have");
@@ -1311,12 +1829,23 @@ export async function markShoppingDone(root = dataDir()): Promise<OpResult> {
 
 // --- Batch Prep (headless scheduler for hands-free voice cooking) ----------
 
+interface PrepPotView {
+  id: string;
+  dish: string;
+  name: string;
+  method: string;
+  equipment: Equipment[];
+  portions: number;
+  rows: { food: string; name: string; grams: number }[];
+}
+
 interface ResolvedPrepContext {
+  mode: "dish" | "component";
   plan: WeekPlan;
   profile: Profile;
   lib: PlanLibrary;
-  draft: PlanDraft;
-  solved: SolvedPlan;
+  batchIds: string[];
+  pots: PrepPotView[];
   sessionId: string;
   sessionDate: string;
   sessionPart: CookPart;
@@ -1324,6 +1853,33 @@ interface ResolvedPrepContext {
   burners: number;
   key: string;
   storage: StorageText;
+}
+
+function computeComponentPrepKey(
+  solved: SolvedComponentPlan,
+  draft: ComponentDraft,
+  sessionId: string,
+  devices: readonly Equipment[],
+  burners: number,
+  people: number,
+): string {
+  const pots = solved.batches
+    .filter((b) => b.session === sessionId)
+    .map((b) => ({
+      id: b.id,
+      food: b.food,
+      portions: b.meals.length * people,
+      grams: Math.round(b.totalGrams * people),
+    }));
+  const raw = JSON.stringify({
+    v: 1,
+    mode: "component",
+    pots,
+    devices: [...devices].sort(),
+    burners,
+    batches: draft.batches.map((b) => [b.id, b.rawG ?? null]),
+  });
+  return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
 function computePrepKey(
@@ -1356,15 +1912,71 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
   const plan = ctx.planFile.plan;
   if (!plan?.planner || !ctx.charter || !ctx.targets) return null;
   const profile = ctx.charter.profile;
+  const devices = [...kitchenOf(profile)].sort();
+  const burners = kitchenFor(profile).burners;
+  const people = profile.people ?? 1;
+  const have = ctx.planFile.shopping.have;
+
+  if (plan.planner.mode === "component") {
+    const checked = checkComponentRecord(plan, profile, ctx.targets);
+    const solved = checked?.result.plan;
+    const draft = checked?.draft;
+    const session = draft?.sessions[0];
+    if (!checked || !solved || !draft || !session) return null;
+    const sp =
+      checked.result.storage && Object.keys(have).length === 0
+        ? checked.result.storage
+        : planComponentStorage({
+            draft,
+            plan: solved,
+            shopping: componentPackList(solved, draft, people).map((line) => lessHave(line, have[line.food])),
+            profile,
+            library: checked.lib,
+            people,
+          });
+    const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+    const pots: PrepPotView[] = sessionBatches.map((b) => {
+      const sb = solved.batches.find((x) => x.id === b.id);
+      const food = foodById(b.food);
+      const route = pickMethodForFood(b.food, b.kind, checked.lib.kitchen, b.method);
+      return {
+        id: b.id,
+        dish: b.food,
+        name: food?.en || b.food,
+        method: route.en,
+        equipment: route.device === "counter" ? [] : [route.device],
+        portions: b.meals.length * people,
+        rows: [
+          {
+            food: b.food,
+            name: food?.en || b.food,
+            grams: Math.round((sb?.totalGrams ?? 0) * people),
+          },
+        ],
+      };
+    });
+    return {
+      mode: "component",
+      plan,
+      profile,
+      lib: checked.lib,
+      batchIds: sessionBatches.map((b) => b.id),
+      pots,
+      sessionId: session.id,
+      sessionDate: addDays(plan.planner.start, session.day - 1),
+      sessionPart: session.part,
+      devices,
+      burners,
+      key: computeComponentPrepKey(solved, draft, session.id, devices, burners, people),
+      storage: formatComponentStorageText(sp, draft, checked.lib),
+    };
+  }
+
   const checked = checkPlannerRecord(plan, profile, ctx.targets);
   const solved = checked?.result.plan;
   const draft = checked?.draft;
   const session = draft?.sessions[0];
   if (!checked || !solved || !draft || !session) return null;
-  const devices = [...kitchenOf(profile)].sort();
-  const burners = kitchenFor(profile).burners;
-  const people = profile.people ?? 1;
-  const have = ctx.planFile.shopping.have;
   const sp =
     checked.result.storage && Object.keys(have).length === 0
       ? checked.result.storage
@@ -1376,12 +1988,31 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
           library: checked.lib,
           people,
         });
+  const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+  const pots: PrepPotView[] = sessionBatches.map((b) => {
+    const dish = checked.lib.dish(b.dish);
+    const solvedBatch = solved.batches.find((sb) => sb.id === b.id);
+    return {
+      id: b.id,
+      dish: b.dish,
+      name: dish?.nameEn ?? b.dish,
+      method: dish?.summaryEn ?? "",
+      equipment: dish?.equipment ?? [],
+      portions: b.meals.length * people,
+      rows: (solvedBatch?.lines ?? []).map((l) => ({
+        food: l.food,
+        name: foodById(l.food)?.en ?? l.food,
+        grams: Math.round(l.grams * people),
+      })),
+    };
+  });
   return {
+    mode: "dish",
     plan,
     profile,
     lib: checked.lib,
-    draft,
-    solved,
+    batchIds: sessionBatches.map((b) => b.id),
+    pots,
     sessionId: session.id,
     sessionDate: addDays(plan.planner.start, session.day - 1),
     sessionPart: session.part,
@@ -1435,26 +2066,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now()): Prom
     return ok({ prep: null }, "No batch-prep session in the active meal plan.");
   }
 
-  const pots = prep.draft.batches
-    .filter((b) => b.session === prep.sessionId)
-    .map((b) => {
-      const dish = prep.lib.dish(b.dish);
-      const solvedBatch = prep.solved.batches.find((sb) => sb.id === b.id);
-      const people = prep.profile.people ?? 1;
-      return {
-        id: b.id,
-        dish: b.dish,
-        name: dish?.nameEn ?? b.dish,
-        method: dish?.summaryEn ?? "",
-        equipment: dish?.equipment ?? [],
-        portions: b.meals.length * people,
-        rows: (solvedBatch?.lines ?? []).map((l) => ({
-          food: l.food,
-          name: foodById(l.food)?.en ?? l.food,
-          grams: Math.round(l.grams * people),
-        })),
-      };
-    });
+  const pots = prep.pots;
 
   const steps = ctx.planFile.prepSteps[prep.key] ?? null;
   const run = runFor(prep.plan.planner?.prepRun, prep.key);
@@ -1512,7 +2124,7 @@ export async function setPrepSteps(raw: unknown, root = dataDir(), now: number =
   const prep = resolvePrepContext(ctx);
   if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
 
-  const potIds = new Set(prep.draft.batches.filter((b) => b.session === prep.sessionId).map((b) => b.id));
+  const potIds = new Set(prep.batchIds);
   if (prep.storage.rice) potIds.add(RICE_POT);
   const payload = Array.isArray(raw) ? { steps: raw } : raw;
   const parsed = readPrepSteps(payload, {

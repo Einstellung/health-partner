@@ -11,6 +11,7 @@ import type { Region } from "../nutrition/targets";
 import type { MealsState } from "../plan/types";
 import { targetsOf } from "../plan/solve-week";
 import { addDays } from "../plan/week";
+import { checkComponentRecord } from "../component/to-week";
 import { checkPlannerRecord } from "../planner/to-week";
 import { finishLanguage, foodWord } from "./finishing";
 
@@ -30,7 +31,10 @@ export function tonightNotes(state: MealsState, today: string, language: Locale,
   const targets = targetsOf(state.charter, region);
   const between = daysBetween(rec.start, today);
   if (!targets || between === null) return [];
-  const storage = checkPlannerRecord(plan, profile, targets)?.result.storage;
+  const storage =
+    rec.mode === "component"
+      ? checkComponentRecord(plan, profile, targets)?.result.storage
+      : checkPlannerRecord(plan, profile, targets)?.result.storage;
   if (!storage) return [];
   const lang = finishLanguage(language);
   const zh = lang === "zh-CN";

@@ -1,0 +1,339 @@
+import { DEFAULT_KITCHEN, type Equipment } from "../dishes/types";
+import { foodById, type Food } from "../nutrition/foods";
+import type { PlanLibrary } from "../planner/library";
+import type { ComponentCookMethod, ComponentKind } from "./types";
+
+export const BATCH_PROTEIN_IDS: readonly string[] = [
+  "chicken_breast",
+  "chicken_thigh",
+  "chicken_tender",
+  "beef_shank_raw",
+  "lean_beef",
+  "lean_pork_leg",
+  "pork_tenderloin",
+  "firm_tofu",
+  "dried_tofu",
+  "spiced_dried_tofu",
+  "egg",
+  "braised_beef_shank",
+  "ready_chicken_breast",
+  "tea_egg",
+  "canned_chickpeas",
+  "canned_black_beans",
+  "canned_kidney_beans",
+];
+
+export const FRESH_PROTEIN_IDS: readonly string[] = [
+  "frozen_shrimp",
+  "white_shrimp",
+  "salmon",
+  "cod",
+  "basa_fillet",
+  "frozen_tilapia_fillet",
+  "scallop",
+  "squid",
+  "beef_hotpot_slices",
+  "canned_tuna_water",
+  "canned_salmon",
+  "canned_sardine",
+  "canned_mackerel_tomato",
+];
+
+export const BATCH_STAPLE_IDS: readonly string[] = [
+  "potato",
+  "baby_potato",
+  "sweet_potato",
+  "purple_sweet_potato",
+  "waxy_corn_cob",
+  "sweet_corn_cob",
+  "chinese_yam",
+  "taro",
+  "brown_rice_cooked",
+  "multigrain_rice_raw",
+  "rice_cooked",
+  "millet_raw",
+  "quinoa_cooked",
+];
+
+export const FRESH_STAPLE_IDS: readonly string[] = [
+  "oats",
+  "whole_wheat_pita",
+  "whole_wheat_tortilla",
+  "whole_wheat_toast",
+  "steamed_bun",
+  "whole_wheat_bun",
+  "microwave_grain_rice",
+  "soba_fresh",
+  "whole_wheat_pasta_dry",
+];
+
+export const BATCH_VEG_IDS: readonly string[] = [
+  "carrot",
+  "pumpkin",
+  "white_radish",
+  "lotus_root",
+  "shiitake",
+  "king_oyster_mushroom",
+  "button_mushroom",
+  "zucchini",
+  "cauliflower",
+  "kelp_knot",
+];
+
+export const FRESH_VEG_IDS: readonly string[] = [
+  "frozen_broccoli",
+  "frozen_spinach",
+  "frozen_green_beans",
+  "frozen_cauliflower",
+  "frozen_edamame",
+  "frozen_peas",
+  "broccoli",
+  "bok_choy",
+  "pak_choi_white",
+  "spinach",
+  "choy_sum",
+  "gai_lan",
+  "asparagus",
+  "okra",
+  "green_beans",
+  "enoki",
+  "red_bell_pepper",
+  "yellow_bell_pepper",
+  "green_pepper",
+  "cherry_tomato",
+  "tomato",
+  "cucumber",
+  "romaine",
+  "red_cabbage",
+];
+
+const BATCH_SET: Readonly<Record<ComponentKind, ReadonlySet<string>>> = {
+  protein: new Set(BATCH_PROTEIN_IDS),
+  staple: new Set(BATCH_STAPLE_IDS),
+  veg: new Set(BATCH_VEG_IDS),
+};
+
+const ALL_SET: Readonly<Record<ComponentKind, ReadonlySet<string>>> = {
+  protein: new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS]),
+  staple: new Set([...BATCH_STAPLE_IDS, ...FRESH_STAPLE_IDS]),
+  veg: new Set([...BATCH_VEG_IDS, ...FRESH_VEG_IDS]),
+};
+
+const RICE_IDS = new Set<string>([
+  "rice_cooked",
+  "brown_rice_cooked",
+  "multigrain_rice_raw",
+  "black_rice_raw",
+  "millet_raw",
+]);
+
+const READY_TO_EAT = new Set<string>([
+  "braised_beef_shank",
+  "ready_chicken_breast",
+  "tea_egg",
+  "dried_tofu",
+  "spiced_dried_tofu",
+  "canned_chickpeas",
+  "canned_black_beans",
+  "canned_kidney_beans",
+  "canned_tuna_water",
+  "canned_salmon",
+  "canned_sardine",
+  "canned_mackerel_tomato",
+  "whole_wheat_toast",
+  "whole_wheat_pita",
+  "whole_wheat_tortilla",
+  "oats",
+  "cherry_tomato",
+  "tomato",
+  "cucumber",
+  "romaine",
+  "red_cabbage",
+]);
+
+export function isRiceFood(foodId: string): boolean {
+  return RICE_IDS.has(foodId);
+}
+
+export function canBatchFood(foodId: string, kind: ComponentKind): { ok: boolean; reason?: string } {
+  const food = foodById(foodId);
+  if (!food) return { ok: false, reason: `Unknown food "${foodId}".` };
+  if (food.proteinCategory === "seafood" || food.tags.includes("fish") || food.tags.includes("seafood")) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is fish/seafood; reheating makes it dry and fishy, so cook it fresh in 3–5 min at the meal.`,
+    };
+  }
+  if (foodId === "beef_hotpot_slices") {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is thin-sliced meat that turns tough when reheated; blanch/steam it fresh in 2–3 min at the meal.`,
+    };
+  }
+  if (BATCH_SET[kind].has(foodId)) return { ok: true };
+  if (kind === "veg" && FRESH_VEG_IDS.includes(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) turns soft or watery if stored cooked; cook or wash it fresh at the meal.`,
+    };
+  }
+  if (kind === "protein" && FRESH_PROTEIN_IDS.includes(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is best served fresh at the meal rather than batch-cooked.`,
+    };
+  }
+  if (kind === "staple" && FRESH_STAPLE_IDS.includes(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is warmed/cooked fresh in a few minutes rather than batch-cooked.`,
+    };
+  }
+  const roleOk =
+    kind === "protein"
+      ? food.roles.includes("protein")
+      : kind === "staple"
+        ? food.roles.includes("staple")
+        : food.roles.includes("veg");
+  if (!roleOk) {
+    return { ok: false, reason: `${food.zh} (${foodId}) cannot serve as a ${kind} component.` };
+  }
+  if (kind === "veg" && (food.keeps === "d1-2" || food.category === "frozen")) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) should be cooked fresh at the meal rather than batch-cooked ahead.`,
+    };
+  }
+  return { ok: true };
+}
+
+export interface MethodRoute {
+  method: ComponentCookMethod;
+  device: Equipment | "counter";
+  activeMin: number;
+  waitMin: number;
+  zh: string;
+  en: string;
+}
+
+const DEFAULT_SET: ReadonlySet<Equipment> = new Set(DEFAULT_KITCHEN);
+
+function routesForFood(foodId: string, kind: ComponentKind): MethodRoute[] {
+  const food = foodById(foodId);
+  if (READY_TO_EAT.has(foodId)) {
+    if (kind === "veg") {
+      return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "洗净切好直接拌汁", en: "wash and slice for the plate" }];
+    }
+    return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "拆袋/切块直接分装", en: "slice/portion ready-to-eat" }];
+  }
+  if (isRiceFood(foodId)) {
+    return [
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 35, zh: "淘洗加水用电饭煲煮熟", en: "rinse and cook in rice cooker" },
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 3, waitMin: 20, zh: "淘洗加水用压力锅煮熟", en: "rinse and pressure-cook" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 25, zh: "加水煮开后小火焖熟", en: "simmer covered on stove until tender" },
+    ];
+  }
+  if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
+    return [
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
+      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently until tender, chill for slicing" },
+    ];
+  }
+  if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
+    return [
+      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块少盐黑胡椒抓匀，空气炸锅 185°C 烤熟", en: "season lightly and air-fry at 185°C until cooked through" },
+      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块少盐黑胡椒抓匀，烤箱 200°C 烤熟", en: "season lightly and roast at 200°C until cooked through" },
+      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加少许料酒姜片上锅蒸熟", en: "steam over simmering water until cooked through" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅微沸焖煮 12–15 分钟至熟透", en: "poach gently at a bare simmer 12–15 min until cooked through" },
+    ];
+  }
+  if (foodId === "egg") {
+    return [
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 10, zh: "冷水下锅煮 8–9 分钟后过凉水，做水煮蛋储备", en: "boil 8–9 min and cool for ready boiled eggs" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 10, zh: "上汽蒸 9 分钟后过凉水", en: "steam 9 min and cool" },
+    ];
+  }
+  if (foodId === "firm_tofu") {
+    return [
+      { method: "steam", device: "steamer", activeMin: 3, waitMin: 10, zh: "北豆腐切大块蒸 10 分钟定型去豆腥", en: "cube firm tofu and steam 10 min" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "北豆腐切块盖盖微波 4 分钟定型", en: "cube firm tofu and microwave 4 min" },
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 6, zh: "北豆腐切块沸水焯煮 5 分钟捞出沥干", en: "blanch cubed firm tofu 5 min and drain" },
+    ];
+  }
+  if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
+    return [
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水烫/涮 2–3 分钟至断生捞出", en: "blanch in simmering water 2–3 min until just cooked" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上汽清蒸 6 分钟至熟", en: "steam 6 min until opaque and tender" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "盖盖微波高火 3 分钟蒸熟", en: "microwave covered 3 min until cooked through" },
+    ];
+  }
+  if (kind === "staple") {
+    return [
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" },
+    ];
+  }
+  if (food?.category === "frozen") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "冷冻直接加一勺水盖盖微波 3–4 分钟", en: "microwave from frozen with a splash of water 3–4 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "开水直接焯熟 3 分钟捞出沥干", en: "blanch from frozen 3 min and drain" },
+    ];
+  }
+  if (kind === "veg") {
+    return [
+      { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+      { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" },
+    ];
+  }
+  return [
+    { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "锅中煮熟后沥干冷藏", en: "cook on stove until tender and chill" },
+  ];
+}
+
+export function pickMethodForFood(
+  foodId: string,
+  kind: ComponentKind,
+  kitchen: ReadonlySet<Equipment> = DEFAULT_SET,
+  requested?: ComponentCookMethod,
+): MethodRoute {
+  const routes = routesForFood(foodId, kind);
+  const fits = (r: MethodRoute) => r.device === "counter" || kitchen.has(r.device);
+  if (requested) {
+    const exact = routes.find((r) => r.method === requested && fits(r));
+    if (exact) return exact;
+  }
+  return routes.find(fits) ?? routes[routes.length - 1]!;
+}
+
+export function freshFinishText(
+  foodId: string,
+  kind: ComponentKind,
+  kitchen: ReadonlySet<Equipment>,
+  zh: boolean,
+  requested?: ComponentCookMethod,
+): string {
+  const f = foodById(foodId);
+  const name = f ? (zh ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id) : foodId;
+  const r = pickMethodForFood(foodId, kind, kitchen, requested);
+  return zh ? `${name}（${r.zh}）` : `${name} (${r.en})`;
+}
+
+export function listCatalogFoods(
+  lib: Pick<PlanLibrary, "foodBlocked">,
+  kind?: ComponentKind,
+): { kind: ComponentKind; batchable: boolean; food: Food }[] {
+  const kinds: ComponentKind[] = kind ? [kind] : ["protein", "staple", "veg"];
+  const out: { kind: ComponentKind; batchable: boolean; food: Food }[] = [];
+  for (const k of kinds) {
+    for (const id of ALL_SET[k]) {
+      const f = foodById(id);
+      if (!f || lib.foodBlocked(id)) continue;
+      out.push({ kind: k, batchable: BATCH_SET[k].has(id), food: f });
+    }
+  }
+  return out;
+}

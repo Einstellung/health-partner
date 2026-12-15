@@ -195,6 +195,7 @@ export interface PotBox {
  * rather than the weekly solver. Absent on weeks planned before.
  */
 export interface PlannerRecord {
+  mode?: "dish" | "component";
   start: string;
   // planner/draft.ts PlanDraft, read back through parseDraft: plan/ does not
   // import the planner.

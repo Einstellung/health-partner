@@ -162,7 +162,7 @@ export interface PlannerCheck {
 
 export function checkPlannerRecord(plan: WeekPlan, profile: Profile, targets: Targets): PlannerCheck | null {
   const rec: PlannerRecord | undefined = plan.planner;
-  if (!rec) return null;
+  if (!rec || rec.mode === "component") return null;
   const draft = parseDraft(rec.draft);
   const lib = planLibrary(profile);
   const result = checkDraft(draft, {
