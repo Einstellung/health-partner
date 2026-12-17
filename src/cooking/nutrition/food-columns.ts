@@ -499,3 +499,17 @@ export const NUTRIENT_OVERRIDES: Readonly<
     source: { kind: "usda", fdcId: 171706, dataset: "SR Legacy", name: "Avocados, raw, California" },
   },
 };
+
+/** Common spoken Chinese aliases merged onto foods without modifying generated food-table.ts. */
+export const EXTRA_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  chicken_thigh: ["鸡腿", "鸡腿块", "带骨鸡腿"],
+  chicken_breast: ["鸡胸肉", "鸡胸脯", "鸡胸脯肉"],
+  beef_shank_raw: ["牛腱子", "生牛腱", "牛展"],
+  spiced_dried_tofu: ["卤豆干"],
+  frozen_shrimp: ["冷冻虾仁", "大虾仁", "鲜虾仁"],
+  salmon: ["三文鱼排", "三文鱼柳"],
+  cod: ["鳕鱼块", "鳕鱼排"],
+  brown_rice_cooked: ["糙米"],
+  rice_cooked: ["大米", "白米"],
+  quinoa_cooked: ["藜麦"],
+};

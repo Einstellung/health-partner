@@ -326,9 +326,7 @@ export function planStorage(input: StorageInput): StoragePlan {
     const food = foodById(line.food);
     if (!food) continue;
     const at = uses.get(line.food) ?? [];
-    if (((line.buy.by === "onHand" && !isRawFlesh(food)) || keptInCupboard(food)) && food.category !== "produce") {
-      (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry).push(food.id);
-    } else if (isRawFlesh(food)) {
+    if (isRawFlesh(food)) {
       const keeps = rawKeepsUntil(food, shop);
       const cold = at.filter((p) => p.day <= keeps);
       const frozen = at.filter((p) => p.day > keeps);
@@ -347,11 +345,19 @@ export function planStorage(input: StorageInput): StoragePlan {
           bagFoods.push(food.id);
         }
       }
-    } else if (line.frozen) {
+    } else if (line.frozen || food.category === "frozen") {
       if (isFlesh(food)) {
         frozenMeals.push({ kind: "frozenForMeal", food: food.id, meals: at, boughtFrozen: true });
         if (isFish(food)) for (const p of at) thaw.push({ food: food.id, meal: p, fromFrozen: true });
       } else frozenOther.push(food.id);
+    } else if (
+      (keptInCupboard(food) ||
+        food.assumedHome ||
+        (line.buy.by === "onHand" &&
+          (food.keeps === "pantry" || !!food.boughtDry || food.roles.includes("sauce") || food.roles.includes("fat")))) &&
+      food.category !== "produce"
+    ) {
+      (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry).push(food.id);
     } else if (food.pack && line.buy.by === "pack" && OPENED_CHECKED.has(food.keeps)) {
       const useBy = line.firstDay + food.pack.openDays;
       if (food.pack.kind === "loaf") openedBread.push({ kind: "opened", food: food.id, useBy, how: "bread" });

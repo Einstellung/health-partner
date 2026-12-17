@@ -13,8 +13,11 @@ import { CATEGORY_ORDER, KEEPS_ORDER, type ShoppingItem } from "../plan/types";
 import { freshFinishText, pickMethodForFood } from "./catalog";
 import { checkComponentDraft, type ComponentDraftResult } from "./checks";
 import { sauceById } from "./sauces";
-import { componentPackList, type ComponentPlanLine, type SolvedComponentPlan } from "./solve";
+import { componentPackList, roundStoredGrams, type ComponentPlanLine, type SolvedComponentPlan } from "./solve";
 import { isBatchRef, parseComponentDraft, type ComponentDraft, type ComponentPlate } from "./types";
+
+const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
+const SLOT_AT = { lunch: 0.5, dinner: 1.5 } as const;
 
 const zh = () => getLocale() === "zh-CN";
 
@@ -31,7 +34,7 @@ function items(lines: readonly ComponentPlanLine[]): SolvedItem[] {
     if (had) had.grams += l.grams;
     else out.set(key, { foodId: l.food, role: r, grams: l.grams });
   }
-  return [...out.values()].map((i) => ({ ...i, grams: Math.round(i.grams) }));
+  return [...out.values()].map((i) => ({ ...i, grams: roundStoredGrams(i.foodId, i.grams) }));
 }
 
 function foodShortName(id: string, isZh: boolean): string {
@@ -40,23 +43,38 @@ function foodShortName(id: string, isZh: boolean): string {
   return isZh ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id.replace(/_/g, " ");
 }
 
+function isEatenRightAtPrep(draft: ComponentDraft, sessionId: string, day: number, slot: "lunch" | "dinner"): boolean {
+  const s = draft.sessions.find((x) => x.id === sessionId);
+  if (!s) return false;
+  const firstAfter = (["lunch", "dinner"] as const).find((m) => SLOT_AT[m] > (PART_AT[s.part] ?? 9));
+  return !!firstAfter && s.day === day && firstAfter === slot;
+}
+
 function plateSummary(
   draft: ComponentDraft,
+  day: number,
+  slot: "lunch" | "dinner",
   plate: ComponentPlate,
   lib: PlanLibrary,
   isZh: boolean,
 ): { name: string; searchName: string; method: string; minutes: number } {
-  const batchParts: string[] = [];
+  const prepNowParts: string[] = [];
+  const reheatParts: string[] = [];
   const freshParts: string[] = [];
-  let freshMin = 0;
+  const deviceMin = new Map<string, number>();
 
   const handleRef = (ref: { batch: string } | { food: string; method?: any }, kind: "protein" | "staple" | "veg") => {
     if (isBatchRef(ref)) {
       const b = draft.batches.find((x) => x.id === ref.batch);
-      if (b) batchParts.push(foodShortName(b.food, isZh));
+      if (b) {
+        const label = foodShortName(b.food, isZh);
+        if (isEatenRightAtPrep(draft, b.session, day, slot)) prepNowParts.push(label);
+        else reheatParts.push(label);
+      }
     } else {
       const route = pickMethodForFood(ref.food, kind, lib.kitchen, ref.method);
-      freshMin = Math.max(freshMin, route.activeMin + route.waitMin);
+      const mins = route.activeMin + route.waitMin;
+      deviceMin.set(route.device, (deviceMin.get(route.device) ?? 0) + mins);
       freshParts.push(freshFinishText(ref.food, kind, lib.kitchen, isZh, ref.method));
     }
   };
@@ -64,6 +82,8 @@ function plateSummary(
   for (const p of plate.proteins) handleRef(p, "protein");
   if (plate.staple) handleRef(plate.staple, "staple");
   for (const v of plate.vegs) handleRef(v, "veg");
+
+  const freshMin = deviceMin.size ? Math.max(...deviceMin.values()) : 0;
 
   const proteinNames = plate.proteins
     .map((p) => foodShortName(isBatchRef(p) ? (draft.batches.find((b) => b.id === p.batch)?.food ?? "") : p.food, isZh))
@@ -85,11 +105,18 @@ function plateSummary(
   const name = isZh ? `${titleParts.join(" · ")}（${sauceLabel}）` : `${titleParts.join(" · ")} (${sauceLabel})`;
 
   const methodClauses: string[] = [];
-  if (batchParts.length) {
+  if (prepNowParts.length) {
     methodClauses.push(
       isZh
-        ? `冷藏取出预制组件（${batchParts.join("、")}）复热 3–4 分钟`
-        : `Reheat fridge-prepped ${batchParts.join(", ")} (3–4 min)`,
+        ? `取刚备好的预制组件（${prepNowParts.join("、")}）直接装盘`
+        : `Plate freshly prepped ${prepNowParts.join(", ")}`,
+    );
+  }
+  if (reheatParts.length) {
+    methodClauses.push(
+      isZh
+        ? `冷藏取出预制组件（${reheatParts.join("、")}）复热 3–4 分钟`
+        : `Reheat fridge-prepped ${reheatParts.join(", ")} (3–4 min)`,
     );
   }
   if (freshParts.length) {
@@ -99,7 +126,7 @@ function plateSummary(
   }
   methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
 
-  const minutes = Math.max(3, (batchParts.length ? 4 : 0) + freshMin);
+  const minutes = Math.max(3, (reheatParts.length ? 4 : 0) + freshMin);
   return {
     name,
     searchName: `${proteinEn} bowl`.toLowerCase(),
@@ -131,7 +158,7 @@ export function dayPlansFromComponentSolved(
 
     const makePlate = (slot: "lunch" | "dinner"): Meal => {
       const plate = d[slot];
-      const meta = plateSummary(draft, plate, lib, isZh);
+      const meta = plateSummary(draft, idx + 1, slot, plate, lib, isZh);
       const solvedItems = items(solved.meals[slot].lines as ComponentPlanLine[]);
       return {
         mode: "make",
@@ -180,11 +207,11 @@ export interface WeekFromComponentDraft {
 }
 
 export function weekFromComponentDraft(input: WeekFromComponentDraft): WeekPlan {
-  const { result, previous, start, today } = input;
+  const { result, previous, start } = input;
   if (!result.plan) throw new Error("weekFromComponentDraft needs a solved draft.");
   const fresh = dayPlansFromComponentSolved(result.plan, result.draft, input.lib, start);
   const first = fresh[0]?.date ?? start;
-  const cut = today < first ? today : first;
+  const cut = first;
   const ran = !!previous?.days.some((d) => d.date >= addDays(cut, -1));
   const kept = ran && previous ? previous.days.filter((d) => d.date < cut) : [];
   const days = [...kept, ...fresh];
@@ -204,26 +231,59 @@ export function weekFromComponentDraft(input: WeekFromComponentDraft): WeekPlan 
   };
 }
 
-function madeOnly(solved: SolvedComponentPlan, plan: WeekPlan, start: string): SolvedComponentPlan {
+export function madeOnlyComponentPlan(solved: SolvedComponentPlan, plan: WeekPlan, start: string): SolvedComponentPlan {
   const byDate = new Map(plan.days.map((d) => [d.date, d]));
+  const activeBatchIds = new Map<string, number>();
+  const days = solved.days.map((d) => {
+    const stored = byDate.get(addDays(start, d.day - 1));
+    const made = (k: "breakfast" | "lunch" | "dinner") => !stored || stored[k].mode === "make";
+    const lunchLines = made("lunch") ? d.meals.lunch.lines : [];
+    const dinnerLines = made("dinner") ? d.meals.dinner.lines : [];
+    for (const l of [...lunchLines, ...dinnerLines] as ComponentPlanLine[]) {
+      if (l.batchId) activeBatchIds.set(l.batchId, (activeBatchIds.get(l.batchId) ?? 0) + l.grams);
+    }
+    return {
+      ...d,
+      meals: {
+        breakfast: made("breakfast") ? d.meals.breakfast : { ...d.meals.breakfast, lines: [] },
+        lunch: made("lunch") ? d.meals.lunch : { ...d.meals.lunch, lines: [] },
+        dinner: made("dinner") ? d.meals.dinner : { ...d.meals.dinner, lines: [] },
+      },
+      fruit: !stored || stored.snack.mode === "make" ? d.fruit : [],
+      snack: !stored || stored.snack.mode === "make" ? d.snack : [],
+    };
+  });
   return {
     ...solved,
-    days: solved.days.map((d) => {
-      const stored = byDate.get(addDays(start, d.day - 1));
-      if (!stored) return d;
-      const made = (k: "breakfast" | "lunch" | "dinner") => stored[k].mode === "make";
+    days,
+    batches: solved.batches.map((b) => {
+      const totalGrams = Math.round((activeBatchIds.get(b.id) ?? 0) * 10) / 10;
+      const activeMeals = b.meals.filter((m) => {
+        const stored = byDate.get(addDays(start, m.day - 1));
+        return !stored || stored[m.slot].mode === "make";
+      });
       return {
-        ...d,
-        meals: {
-          breakfast: made("breakfast") ? d.meals.breakfast : { ...d.meals.breakfast, lines: [] },
-          lunch: made("lunch") ? d.meals.lunch : { ...d.meals.lunch, lines: [] },
-          dinner: made("dinner") ? d.meals.dinner : { ...d.meals.dinner, lines: [] },
-        },
-        fruit: stored.snack.mode === "make" ? d.fruit : [],
-        snack: stored.snack.mode === "make" ? d.snack : [],
+        ...b,
+        meals: activeMeals,
+        totalGrams,
+        gramsPerMeal: activeMeals.length ? Math.round((totalGrams / activeMeals.length) * 10) / 10 : 0,
       };
     }),
   };
+}
+
+export function madeOnlyComponentDraft(draft: ComponentDraft, plan: WeekPlan, start: string): ComponentDraft {
+  const byDate = new Map(plan.days.map((d) => [d.date, d]));
+  const batches = draft.batches
+    .map((b) => ({
+      ...b,
+      meals: b.meals.filter((m) => {
+        const stored = byDate.get(addDays(start, m.day - 1));
+        return !stored || stored[m.slot].mode === "make";
+      }),
+    }))
+    .filter((b) => b.meals.length > 0);
+  return { ...draft, batches };
 }
 
 export function componentShoppingList(
@@ -235,7 +295,7 @@ export function componentShoppingList(
 ): ShoppingItem[] {
   const start = plan.planner?.start ?? plan.startDate;
   const times = Math.max(1, Math.round(people));
-  const lines = componentPackList(madeOnly(solved, plan, start), draft, times).map((l) => lessHave(l, have[l.food]));
+  const lines = componentPackList(madeOnlyComponentPlan(solved, plan, start), draft, times).map((l) => lessHave(l, have[l.food]));
   const items = lines.flatMap((l) => packItem(l, start) ?? []);
   return items.sort(
     (a, b) =>

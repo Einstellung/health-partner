@@ -12,6 +12,7 @@ import {
   BOUGHT_DRY,
   CALCIUM_SOURCE,
   DEEP_COLOR,
+  EXTRA_ALIASES,
   KEEPS_OVERRIDES,
   NOT_FREEZABLE,
   NUTRIENT_OVERRIDES,
@@ -173,7 +174,12 @@ export const POT_PACK_G: Readonly<Record<string, number>> = {
 };
 
 function withColumns(f: Food): Food {
-  const out: Food = { ...f, ...NUTRIENT_OVERRIDES[f.id] };
+  const extraAliases = EXTRA_ALIASES[f.id];
+  const out: Food = {
+    ...f,
+    ...NUTRIENT_OVERRIDES[f.id],
+    ...(extraAliases?.length ? { aliases: [...new Set([...f.aliases, ...extraAliases])] } : {}),
+  };
   const keeps = KEEPS_OVERRIDES[f.id];
   if (keeps) out.keeps = keeps;
   if (WHOLE_GRAIN.has(f.id)) out.wholeGrain = true;
@@ -339,10 +345,25 @@ export function foodsNamed(word: string): readonly Food[] {
   return foods;
 }
 
+const ZH_DISLIKE_TAGS: Readonly<Record<string, FoodTag>> = {
+  海鲜: "seafood",
+  水产: "seafood",
+  鱼类: "fish",
+  辣: "spicy",
+  辛辣: "spicy",
+  乳制品: "dairy",
+  奶制品: "dairy",
+  坚果: "nuts",
+  麸质: "gluten",
+  豆制品: "soy",
+  禽肉: "poultry",
+};
+
 /** The tag a dislike names (fish, pork, ...), or null. */
 export function dislikeTag(word: string): FoodTag | null {
   const k = word.trim().toLowerCase();
-  return (FOOD_TAGS as readonly string[]).includes(k) ? (k as FoodTag) : null;
+  if ((FOOD_TAGS as readonly string[]).includes(k)) return k as FoodTag;
+  return ZH_DISLIKE_TAGS[word.trim()] ?? null;
 }
 
 /** Whether the program can check a dislike: it names a tag or at least one food. */

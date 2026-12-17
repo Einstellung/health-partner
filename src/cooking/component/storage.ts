@@ -21,7 +21,7 @@ import {
 } from "../planner/storage";
 import { getLocale, t } from "../messages";
 import type { PrepStep } from "../timeline/steps";
-import { isRiceFood, pickMethodForFood } from "./catalog";
+import { isRiceFood, pickMethodForFood, prepMeasureGrams } from "./catalog";
 import { sauceById } from "./sauces";
 import type { ComponentPlanLine, SolvedComponentPlan } from "./solve";
 import { isBatchRef, type ComponentCookMethod, type ComponentDraft } from "./types";
@@ -126,6 +126,27 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
     });
   }
 
+  // Track unique batch-backed meal slots for accurate box stats regardless of `boxes` setting.
+  const batchMealSlots = new Map<string, boolean>();
+  draft.days.forEach((d, idx) => {
+    const day = idx + 1;
+    for (const slot of ["lunch", "dinner"] as const) {
+      const plate = d[slot];
+      const refs = [
+        ...plate.proteins.filter(isBatchRef),
+        ...(plate.staple && isBatchRef(plate.staple) ? [plate.staple] : []),
+        ...plate.vegs.filter(isBatchRef),
+      ];
+      if (!refs.length) continue;
+      const eatenNow = refs.some((r) => {
+        const b = draft.batches.find((x) => x.id === r.batch);
+        const now = b ? prepMealForSession(draft, b.session) : null;
+        return !!now && now.day === day && now.slot === slot;
+      });
+      batchMealSlots.set(`${day}:${slot}`, eatenNow);
+    }
+  });
+
   // Track uses for raw/frozen shopping placement.
   const uses = new Map<string, PlanTime[]>();
   const addUse = (food: string, at: PlanTime) => {
@@ -166,9 +187,7 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
     const food = foodById(line.food);
     if (!food) continue;
     const at = uses.get(line.food) ?? [];
-    if (((line.buy.by === "onHand" && !isRawFlesh(food)) || keptInCupboard(food)) && food.category !== "produce") {
-      (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry).push(food.id);
-    } else if (isRawFlesh(food)) {
+    if (isRawFlesh(food)) {
       const keeps = rawKeepsUntil(food, shop);
       const cold = at.filter((p) => p.day <= keeps);
       const frozen = at.filter((p) => p.day > keeps);
@@ -187,11 +206,19 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
           bagFoods.push(food.id);
         }
       }
-    } else if (line.frozen) {
+    } else if (line.frozen || food.category === "frozen") {
       if (isFlesh(food)) {
         frozenMeals.push({ kind: "frozenForMeal", food: food.id, meals: at, boughtFrozen: true });
         if (isFish(food)) for (const p of at) thaw.push({ food: food.id, meal: p, fromFrozen: true });
       } else frozenOther.push(food.id);
+    } else if (
+      (keptInCupboard(food) ||
+        food.assumedHome ||
+        (line.buy.by === "onHand" &&
+          (food.keeps === "pantry" || !!food.boughtDry || food.roles.includes("sauce") || food.roles.includes("fat")))) &&
+      food.category !== "produce"
+    ) {
+      (CHILL_AFTER_OPENING.has(food.id) ? jars : pantry).push(food.id);
     } else if (food.pack && line.buy.by === "pack" && OPENED_CHECKED.has(food.keeps)) {
       const useBy = line.firstDay + food.pack.openDays;
       if (food.pack.kind === "loaf") openedBread.push({ kind: "opened", food: food.id, useBy, how: "bread" });
@@ -220,7 +247,9 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
 
   const containers: Container[] = [];
   const boxCount = boxes.reduce((s, b) => s + b.count, 0);
-  if (boxed && boxCount) containers.push({ kind: "box", count: boxCount, potMeals, eatenAtPrep });
+  const slotTotal = batchMealSlots.size * people;
+  const slotEatenAtPrep = [...batchMealSlots.values()].filter(Boolean).length * people;
+  if (boxed && boxCount) containers.push({ kind: "box", count: boxCount, potMeals: slotTotal, eatenAtPrep: slotEatenAtPrep });
   if (!boxed && leftContainers.length) containers.push({ kind: "potContainer", count: leftContainers.length, batches: leftContainers });
   if (bagFoods.length) containers.push({ kind: "freezerBag", count: bagFoods.length, foods: [...new Set(bagFoods)] });
 
@@ -385,9 +414,15 @@ export function defaultComponentPrepSteps(
 
   for (const b of sortedBatches) {
     const sb = solved.batches.find((x) => x.id === b.id);
-    const grams = Math.round((sb?.totalGrams ?? 0) * people);
+    const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
     const food = foodById(b.food);
-    const label = food ? `${food.en || b.food}${grams ? ` (${grams}g)` : ""}` : b.food;
+    const weightNote =
+      measured.prepGrams > 0
+        ? measured.basis === "dry_for_cooked"
+          ? ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)`
+          : ` (${measured.prepGrams}g)`
+        : "";
+    const label = food ? `${food.en || b.food}${weightNote}` : b.food;
     const route = pickMethodForFood(b.food, b.kind, kitchen, b.method);
     const prepId = String(idx++);
     if (route.device === "counter" || route.waitMin === 0) {

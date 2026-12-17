@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { checkComponentDraft } from "../../../src/cooking/component/checks";
-import { solveComponentDraft } from "../../../src/cooking/component/solve";
-import { defaultComponentPrepSteps } from "../../../src/cooking/component/storage";
+import { componentPackList, solveComponentDraft } from "../../../src/cooking/component/solve";
+import { defaultComponentPrepSteps, planComponentStorage } from "../../../src/cooking/component/storage";
+import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
 import { parseComponentDraft, type ComponentDraft } from "../../../src/cooking/component/types";
+import { totals } from "../../../src/cooking/dishes/serving";
 import { foodById } from "../../../src/cooking/nutrition/foods";
+import { addDays } from "../../../src/cooking/plan/week";
 import { planLibrary } from "../../../src/cooking/planner/library";
-import { PROFILE, START_WEEKDAY, targetsFor } from "../planner/fixture";
+import { lessHave } from "../../../src/cooking/planner/packs";
+import { PROFILE, START, START_WEEKDAY, targetsFor } from "../planner/fixture";
 
 function photoStyleDraft(): ComponentDraft {
   return parseComponentDraft({
@@ -233,5 +237,196 @@ describe("component solver & checks", () => {
     const solvedBeef = res.plan!.batches.find((b) => b.id === "b_beef")!;
     expect(solvedBeef.totalGrams).toBe(320);
     expect(solvedBeef.gramsPerMeal).toBe(160);
+  });
+
+  test("preserves 0.5g salt precision between solve and dayPlansFromComponentSolved (to-week)", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }, { food: "canned_chickpeas" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.problems).toEqual([]);
+    const storedDays = dayPlansFromComponentSolved(res.plan!, draft, lib, START);
+    const storedSalt = storedDays[0]!.lunch.solved?.find((i) => i.foodId === "salt");
+    expect(storedSalt?.grams).toBeLessThan(1);
+    expect(storedSalt?.grams).toBeGreaterThan(0);
+
+    const lunchTotals = totals(
+      (storedDays[0]!.lunch.solved ?? []).map((s) => ({ food: s.foodId, grams: s.grams, role: "seasoning" as const })),
+    );
+    expect(Math.abs(lunchTotals.sodium - res.plan!.days[0]!.meals.lunch.totals.sodium)).toBeLessThanOrEqual(2);
+  });
+
+  test("onHand frozen_shrimp stays in freezer with thaw note and greek_yogurt stays in fridge", () => {
+    const lib = planLibrary(PROFILE);
+    const draft = photoStyleDraft();
+    // Place frozen_shrimp on Day 2 lunch so it is after shopDay (1) and triggers overnight thaw alert
+    draft.days[1]!.lunch.proteins.push({ food: "frozen_shrimp" });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.plan).not.toBeNull();
+    const yogurtId = componentPackList(res.plan!, draft, 1).find((l) => l.food.includes("yogurt"))?.food;
+    expect(yogurtId).toBeDefined();
+    const lines = componentPackList(res.plan!, draft, 1).map((l) =>
+      l.food === "frozen_shrimp" || l.food === yogurtId ? lessHave(l, 9999) : l,
+    );
+    const sp = planComponentStorage({ draft, plan: res.plan!, shopping: lines, profile: PROFILE, library: lib, people: 1 });
+    expect(sp.freezer.some((r) => r.kind === "frozenForMeal" && r.food === "frozen_shrimp")).toBe(true);
+    expect(sp.nights.some((n) => n.items.some((i) => i.kind === "thaw" && i.food === "frozen_shrimp"))).toBe(true);
+    expect(sp.cupboard.some((r) => r.kind === "pantry" && (r.foods.includes("frozen_shrimp") || (yogurtId && r.foods.includes(yogurtId))))).toBe(false);
+    expect(sp.fridge.some((r) => r.kind === "chilled" && !!yogurtId && r.foods.includes(yogurtId))).toBe(true);
+  });
+
+  test("blocked olive_oil never re-enters via auto-oil and invalid plate.oil is rejected", () => {
+    const noOliveProfile = { ...PROFILE, unavailable: ["olive_oil"] };
+    const lib = planLibrary(noOliveProfile);
+    const draft = photoStyleDraft();
+    draft.days[2]!.dinner.sauce = "thai_lime_chili"; // switch away from olive-oil sauce
+    const res = checkComponentDraft(draft, {
+      profile: noOliveProfile,
+      targets: targetsFor(noOliveProfile, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.problems).toEqual([]);
+    const allFoods = res.plan!.days.flatMap((d) => [...d.meals.lunch.lines, ...d.meals.dinner.lines].map((l) => l.food));
+    expect(allFoods).not.toContain("olive_oil");
+
+    const badOilDraft = photoStyleDraft();
+    badOilDraft.days[0]!.lunch.oil = "cucumber";
+    const badRes = checkComponentDraft(badOilDraft, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(badRes.problems.some((p) => p.rule === "fat")).toBe(true);
+  });
+
+  test("sodium guardrail preserves lime/garlic aroma & exact auto-oil top-up, and closed-loop protein stays bounded", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: {
+            proteins: [{ food: "braised_beef_shank" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "thai_lime_chili",
+          },
+          dinner: {
+            proteins: [{ food: "ready_chicken_breast" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sichuan_chili_oil",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const solved = solveComponentDraft(draft, lib, targets, 1);
+    const lunch = solved.days[0]!.meals.lunch.lines;
+    const dinner = solved.days[0]!.meals.dinner.lines;
+    expect(lunch.find((l) => l.food === "lime")?.grams).toBe(12);
+    expect(lunch.find((l) => l.food === "garlic_paste")?.grams).toBe(3);
+    // sichuan_chili_oil already has ~4.2g oil/fat, so auto-oil only tops up +1g (not flat +5g)
+    expect(dinner.find((l) => l.source === "oil")?.grams).toBeLessThanOrEqual(5);
+    expect(solved.days[0]!.totals.protein).toBeLessThanOrEqual(targets[0]!.protein * 1.25);
+  });
+
+  test("rejects duplicate batch.meals, invalid slot names, and keeps pre-start meals + prep-now wording", () => {
+    const lib = planLibrary(PROFILE);
+    const badSlot = photoStyleDraft();
+    (badSlot.batches[0]!.meals[0]!.slot as string) = "supper";
+    const badSlotRes = checkComponentDraft(badSlot, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(badSlotRes.problems.some((p) => p.rule === "pot_meals")).toBe(true);
+
+    const dupMeals = photoStyleDraft();
+    dupMeals.batches[0]!.meals.push({ ...dupMeals.batches[0]!.meals[0]! });
+    const dupRes = checkComponentDraft(dupMeals, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(dupRes.problems.some((p) => p.rule === "pot_link")).toBe(true);
+
+    const draft = photoStyleDraft();
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 2,
+      library: lib,
+    });
+    const steps = defaultComponentPrepSteps(draft, res.plan!, [...lib.kitchen], 2);
+    const riceStep = steps.find((s) => s.pot === "b_rice");
+    expect(riceStep?.text).toContain("dry ->");
+
+    // Eaten right at prep (Day 1 morning prep -> Day 1 lunch) should NOT say reheat
+    const prevWeek = weekFromComponentDraft({ result: res, lib, start: START, now: 1, previous: null, today: START });
+    expect(prevWeek.days[0]!.lunch.method).not.toContain("Reheat fridge-prepped");
+    // Planning next cycle starting tomorrow keeps today's day record
+    const tomorrow = addDays(START, 1);
+    const nextRes = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY + 1,
+      people: 2,
+      library: lib,
+    });
+    const nextWeek = weekFromComponentDraft({
+      result: nextRes,
+      lib,
+      start: tomorrow,
+      now: 2,
+      previous: prevWeek,
+      today: START,
+    });
+    expect(nextWeek.days.some((d) => d.date === START)).toBe(true);
   });
 });

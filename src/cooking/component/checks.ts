@@ -1,6 +1,7 @@
 import { FRIDGE_DAYS_AFTER_COOK } from "../dishes/methods";
 import { isFishOrSeafood } from "../dishes/check";
 import { foodById, type Food } from "../nutrition/foods";
+import { isCookingOil } from "../nutrition/targets";
 import { DAY_KCAL_FLOOR } from "../plan/checks";
 import {
   calciumSources,
@@ -21,7 +22,7 @@ import { planLibrary, type PlanLibrary } from "../planner/library";
 import { leftoverMatters, shownName, type PackLine } from "../planner/packs";
 import type { PlanLine, SolvedDay } from "../planner/solve";
 import type { StoragePlan } from "../planner/storage";
-import { canBatchFood, isRiceFood } from "./catalog";
+import { canBatchFood, canUseComponentFood, isRiceFood } from "./catalog";
 import { sauceBlocked, sauceById } from "./sauces";
 import { componentBatchRawRange, componentPackList, solveComponentDraft, type SolvedComponentPlan } from "./solve";
 import { planComponentStorage } from "./storage";
@@ -34,16 +35,22 @@ export type ComponentRule =
   | "plate_veg"
   | "sauce"
   | "sauce_blocked"
-  | "fat";
+  | "fat"
+  | "protein_high";
 
 export interface ComponentProblem {
   rule: ComponentRule;
+  severity?: "error" | "warning";
   message: string;
   day?: number;
   slot?: PlanSlot;
   batch?: string;
   food?: string;
   over?: number;
+}
+
+export function hardComponentProblems(problems: readonly ComponentProblem[]): ComponentProblem[] {
+  return problems.filter((p) => p.severity !== "warning");
 }
 
 export interface ComponentDraftResult {
@@ -99,7 +106,16 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     });
   }
 
+  const sessionIds = new Set<string>();
   for (const s of draft.sessions) {
+    if (!s.id || sessionIds.has(s.id)) {
+      out.push({
+        rule: "session",
+        message: `Duplicate or empty prep session id "${s.id}".`,
+      });
+      continue;
+    }
+    sessionIds.add(s.id);
     if (!(s.day >= PREP_DAY && s.day <= n) || !(s.part in PART_AT)) {
       out.push({
         rule: "session",
@@ -117,7 +133,14 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     }
   }
 
-  const batchById = new Map(draft.batches.map((b) => [b.id, b]));
+  const batchById = new Map<string, ComponentDraft["batches"][number]>();
+  for (const b of draft.batches) {
+    if (!b.id || batchById.has(b.id)) {
+      out.push({ rule: "pot", batch: b.id, message: `Duplicate or empty batch id "${b.id}".` });
+    } else {
+      batchById.set(b.id, b);
+    }
+  }
   const batchMultiProtein = new Set<string>();
   for (const d of draft.days) {
     for (const slot of ["lunch", "dinner"] as const) {
@@ -151,6 +174,51 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
           : "batch_kind";
       out.push({ rule, batch: b.id, food: b.food, message: `Batch ${b.id}: ${batchCheck.reason}` });
     }
+    if (b.rawG !== undefined && b.kind !== "protein") {
+      out.push({
+        rule: "pot",
+        batch: b.id,
+        food: b.food,
+        message: `Batch ${b.id} (${b.food}) is ${b.kind}; rawG overrides are only supported for protein batches.`,
+      });
+    }
+    const seenMeals = new Set<string>();
+    const validMeals: { day: number; slot: MainSlot }[] = [];
+    for (const m of b.meals) {
+      if (!Number.isInteger(m.day) || m.day < 1 || m.day > n || (m.slot !== "lunch" && m.slot !== "dinner")) {
+        out.push({
+          rule: "pot_meals",
+          batch: b.id,
+          message: `Batch ${b.id}: invalid meal reference day=${String(m.day)} slot="${String(m.slot)}" (must be day 1..${n} and lunch or dinner).`,
+        });
+        continue;
+      }
+      const key = `${m.day}:${m.slot}`;
+      if (seenMeals.has(key)) {
+        out.push({
+          rule: "pot_link",
+          batch: b.id,
+          day: m.day,
+          slot: m.slot,
+          message: `Batch ${b.id}: duplicate meal entry ${mealWord(m.day, m.slot)}.`,
+        });
+        continue;
+      }
+      seenMeals.add(key);
+      const plate = draft.days[m.day - 1]?.[m.slot];
+      const refs = plate ? [...plate.proteins, ...(plate.staple ? [plate.staple] : []), ...plate.vegs] : [];
+      if (!refs.some((ref) => isBatchRef(ref) && ref.batch === b.id)) {
+        out.push({
+          rule: "pot_link",
+          batch: b.id,
+          day: m.day,
+          slot: m.slot,
+          message: `Batch ${b.id} lists ${mealWord(m.day, m.slot)}, but that plate does not reference batch ${b.id}.`,
+        });
+      } else {
+        validMeals.push(m);
+      }
+    }
     if (!b.meals.length) {
       out.push({ rule: "pot_meals", batch: b.id, message: `Batch ${b.id} (${b.food}) has no meals assigned.` });
     } else if (b.rawG !== undefined) {
@@ -171,7 +239,7 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     if (!session) {
       out.push({ rule: "session", batch: b.id, message: `Batch ${b.id} references unknown session "${b.session}".` });
     } else if (session.part in PART_AT) {
-      for (const m of b.meals) {
+      for (const m of validMeals) {
         const after = m.day - session.day;
         if (after < 0 || (after === 0 && SLOT_AT[m.slot] < PART_AT[session.part])) {
           out.push({
@@ -220,29 +288,50 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     if (lib.foodBlocked(ref.food)) {
       out.push({ rule: "dish_blocked", day, slot, food: ref.food, message: `${at}: ${f.zh} (${ref.food}) is blocked.` });
     }
-    const okRole =
-      expectedKind === "protein"
-        ? f.roles.includes("protein")
-        : expectedKind === "staple"
-          ? f.roles.includes("staple")
-          : f.roles.includes("veg");
-    if (!okRole) {
-      out.push({ rule: "dish_role", day, slot, food: ref.food, message: `${at}: ${ref.food} cannot be used as ${expectedKind}.` });
+    const freshCheck = canUseComponentFood(ref.food, expectedKind, "fresh");
+    if (!freshCheck.ok) {
+      out.push({
+        rule: f.roles.includes(expectedKind === "protein" ? "protein" : expectedKind === "staple" ? "staple" : "veg")
+          ? "batch_kind"
+          : "dish_role",
+        day,
+        slot,
+        food: ref.food,
+        message: `${at}: ${freshCheck.reason}`,
+      });
     }
     if (expectedKind === "staple" && isRiceFood(ref.food)) riceUsed.add(ref.food);
   };
+
+  const refKey = (r: ComponentRef) => (isBatchRef(r) ? `batch:${r.batch}` : `food:${r.food}`);
 
   const checkPlate = (day: number, slot: MainSlot, plate: ComponentPlate) => {
     const at = mealWord(day, slot);
     if (plate.proteins.length < 1 || plate.proteins.length > 2) {
       out.push({ rule: "plate_protein", day, slot, message: `${at}: needs 1 to 2 proteins (got ${plate.proteins.length}).` });
     }
-    for (const p of plate.proteins) checkRef(p, "protein", day, slot);
+    const pKeys = new Set<string>();
+    for (const p of plate.proteins) {
+      const k = refKey(p);
+      if (pKeys.has(k)) {
+        out.push({ rule: "plate_protein", day, slot, message: `${at}: duplicate protein reference ${k}.` });
+      }
+      pKeys.add(k);
+      checkRef(p, "protein", day, slot);
+    }
     if (plate.staple) checkRef(plate.staple, "staple", day, slot);
     if (plate.vegs.length < 1 || plate.vegs.length > 3) {
       out.push({ rule: "plate_veg", day, slot, message: `${at}: needs 1 to 3 vegetables (got ${plate.vegs.length}).` });
     }
-    for (const v of plate.vegs) checkRef(v, "veg", day, slot);
+    const vKeys = new Set<string>();
+    for (const v of plate.vegs) {
+      const k = refKey(v);
+      if (vKeys.has(k)) {
+        out.push({ rule: "plate_veg", day, slot, message: `${at}: duplicate vegetable reference ${k}.` });
+      }
+      vKeys.add(k);
+      checkRef(v, "veg", day, slot);
+    }
     const sauce = sauceById(plate.sauce);
     if (!sauce) {
       out.push({ rule: "sauce", day, slot, message: `${at}: unknown dipping sauce "${plate.sauce}".` });
@@ -258,8 +347,19 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
         });
       }
     }
-    if (plate.oil && lib.foodBlocked(plate.oil)) {
-      out.push({ rule: "dish_blocked", day, slot, food: plate.oil, message: `${at}: oil ${plate.oil} is blocked.` });
+    if (plate.oil) {
+      const oilFood = foodById(plate.oil);
+      if (!oilFood || !oilFood.roles.includes("fat") || (!isCookingOil(plate.oil) && plate.oil !== "sesame_oil")) {
+        out.push({
+          rule: "fat",
+          day,
+          slot,
+          food: plate.oil,
+          message: `${at}: invalid oil "${plate.oil}". Use a cooking oil (olive_oil, canola_oil, peanut_oil, or sesame_oil).`,
+        });
+      } else if (lib.foodBlocked(plate.oil)) {
+        out.push({ rule: "dish_blocked", day, slot, food: plate.oil, message: `${at}: oil ${plate.oil} is blocked.` });
+      }
     }
   };
 
@@ -356,6 +456,26 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
 
   const allVegKinds = new Set<string>();
   for (const d of plan.days) {
+    // Post-solve audit: verify every emitted ingredient exists and is not blocked.
+    for (const slot of ["breakfast", "lunch", "dinner"] as const) {
+      for (const l of d.meals[slot].lines) {
+        const f = foodById(l.food);
+        if (!f) {
+          out.push({ rule: "dish", day: d.day, slot, food: l.food, message: `${mealWord(d.day, slot)}: solver emitted unknown food "${l.food}".` });
+        } else if (lib.foodBlocked(l.food)) {
+          out.push({ rule: "dish_blocked", day: d.day, slot, food: l.food, message: `${mealWord(d.day, slot)}: blocked food "${l.food}" cannot appear in solved plan.` });
+        }
+      }
+    }
+    for (const l of [...d.fruit, ...d.snack]) {
+      const f = foodById(l.food);
+      if (!f) {
+        out.push({ rule: "dish", day: d.day, food: l.food, message: `Day ${d.day}: solver emitted unknown food "${l.food}".` });
+      } else if (lib.foodBlocked(l.food)) {
+        out.push({ rule: "dish_blocked", day: d.day, food: l.food, message: `Day ${d.day}: blocked food "${l.food}" cannot appear in snack/fruit.` });
+      }
+    }
+
     const v = vegOf(mainLines(d));
     if (vegShort(v)) {
       out.push({
@@ -398,6 +518,18 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
         day: d.day,
         over: DAY_PROTEIN_FLOOR * d.target.protein - d.totals.protein,
         message: `Day ${d.day} protein ${g(d.totals.protein)}g is below 90% of ${g(d.target.protein)}g.`,
+      });
+    }
+    const maxProtein = Math.max(
+      d.target.protein * 1.32,
+      (d.target.proteinCap ?? d.target.protein * 1.32) + 5,
+    );
+    if (d.totals.protein > maxProtein) {
+      out.push({
+        rule: "protein_high",
+        day: d.day,
+        over: d.totals.protein - maxProtein,
+        message: `Day ${d.day} protein ${g(d.totals.protein)}g exceeds upper limit ${g(maxProtein)}g (target ${g(d.target.protein)}g).`,
       });
     }
     if (d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {

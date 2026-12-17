@@ -11,8 +11,12 @@ import type { Region } from "../nutrition/targets";
 import type { MealsState } from "../plan/types";
 import { targetsOf } from "../plan/solve-week";
 import { addDays } from "../plan/week";
-import { checkComponentRecord } from "../component/to-week";
+import { checkComponentRecord, madeOnlyComponentPlan } from "../component/to-week";
+import { componentPackList } from "../component/solve";
+import { planComponentStorage } from "../component/storage";
 import { checkPlannerRecord } from "../planner/to-week";
+import { lessHave, packList } from "../planner/packs";
+import { planStorage } from "../planner/storage";
 import { finishLanguage, foodWord } from "./finishing";
 
 /**
@@ -31,10 +35,23 @@ export function tonightNotes(state: MealsState, today: string, language: Locale,
   const targets = targetsOf(state.charter, region);
   const between = daysBetween(rec.start, today);
   if (!targets || between === null) return [];
-  const storage =
-    rec.mode === "component"
-      ? checkComponentRecord(plan, profile, targets)?.result.storage
-      : checkPlannerRecord(plan, profile, targets)?.result.storage;
+  const people = profile.people ?? 1;
+  const have = state.shopping?.have ?? {};
+  let storage = null;
+  if (rec.mode === "component") {
+    const c = checkComponentRecord(plan, profile, targets);
+    if (c?.result.plan) {
+      const activePlan = madeOnlyComponentPlan(c.result.plan, plan, rec.start);
+      const shopping = componentPackList(activePlan, c.draft, people).map((line) => lessHave(line, have[line.food]));
+      storage = planComponentStorage({ draft: c.draft, plan: activePlan, shopping, profile, library: c.lib, people });
+    }
+  } else {
+    const c = checkPlannerRecord(plan, profile, targets);
+    if (c?.result.plan) {
+      const shopping = packList(c.result.plan, c.draft, people).map((line) => lessHave(line, have[line.food]));
+      storage = planStorage({ draft: c.draft, plan: c.result.plan, shopping, profile, library: c.lib, people });
+    }
+  }
   if (!storage) return [];
   const lang = finishLanguage(language);
   const zh = lang === "zh-CN";

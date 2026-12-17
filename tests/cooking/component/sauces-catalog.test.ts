@@ -4,15 +4,17 @@ import {
   BATCH_STAPLE_IDS,
   BATCH_VEG_IDS,
   canBatchFood,
+  canUseComponentFood,
   FRESH_PROTEIN_IDS,
   FRESH_STAPLE_IDS,
   FRESH_VEG_IDS,
   listCatalogFoods,
   pickMethodForFood,
+  prepMeasureGrams,
 } from "../../../src/cooking/component/catalog";
 import { DIPPING_SAUCES, sauceBlocked, sauceById, sauceTotals } from "../../../src/cooking/component/sauces";
 import { DEFAULT_KITCHEN } from "../../../src/cooking/dishes/types";
-import { foodById } from "../../../src/cooking/nutrition/foods";
+import { dislikeKnown, dislikeTag, foodById, foodsNamed } from "../../../src/cooking/nutrition/foods";
 import { planLibrary } from "../../../src/cooking/planner/library";
 import { PROFILE } from "../planner/fixture";
 
@@ -77,5 +79,26 @@ describe("component dipping sauces & catalog", () => {
     expect(rows.some((r) => r.food.id === "frozen_shrimp")).toBe(false);
     expect(rows.some((r) => r.food.id === "beef_shank_raw")).toBe(false);
     expect(rows.some((r) => r.food.id === "chicken_thigh")).toBe(true);
+  });
+
+  test("strict catalog rejects uncataloged foods (milk, dry kidney beans) in both batch and fresh modes", () => {
+    expect(canBatchFood("low_fat_milk", "protein").ok).toBe(false);
+    expect(canUseComponentFood("low_fat_milk", "protein", "fresh").ok).toBe(false);
+    expect(canBatchFood("soybean_dry", "protein").ok).toBe(false);
+    expect(canUseComponentFood("soybean_dry", "protein", "fresh").ok).toBe(false);
+  });
+
+  test("prepMeasureGrams converts cooked rice target into dry grain prep weight", () => {
+    const m = prepMeasureGrams("brown_rice_cooked", 1560);
+    expect(m.basis).toBe("dry_for_cooked");
+    expect(m.prepGrams).toBe(520);
+    expect(m.cookedGrams).toBe(1560);
+  });
+
+  test("Chinese spoken aliases resolve dislikes properly (鸡腿, 海鲜)", () => {
+    expect(dislikeKnown("鸡腿")).toBe(true);
+    expect(foodsNamed("鸡腿").some((f) => f.id === "chicken_thigh")).toBe(true);
+    expect(dislikeTag("海鲜")).toBe("seafood");
+    expect(dislikeKnown("海鲜")).toBe(true);
   });
 });

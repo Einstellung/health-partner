@@ -13,10 +13,13 @@ export type ComponentCookMethod =
   | "boil"
   | "raw";
 
+export type SauceFlavor = "salinity" | "acid" | "aroma" | "heat" | "fat" | "texture" | "sweetness";
+
 export interface SauceLine {
   food: string;
   grams: number;
   role: "oil" | "seasoning" | "topping";
+  flavor?: SauceFlavor;
 }
 
 export interface DippingSauce {

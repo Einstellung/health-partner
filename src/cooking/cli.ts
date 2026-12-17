@@ -47,6 +47,19 @@ export interface ParsedArgs {
   dir: string;
 }
 
+const BOOLEAN_FLAGS = new Set<string>([
+  "json",
+  "all",
+  "apply",
+  "dry-run",
+  "dryRun",
+  "have",
+  "today",
+  "batch",
+  "fresh",
+  "help",
+]);
+
 export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const positional: string[] = [];
   const flags: Record<string, string | boolean> = {};
@@ -63,18 +76,31 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
       dir = argv[++i]!;
       continue;
     }
+    if (tok.startsWith("--no-")) {
+      const k = tok.slice(5);
+      if (k === "json") json = false;
+      else if (k) flags[k] = false;
+      continue;
+    }
     if (tok.startsWith("--")) {
       const eq = tok.indexOf("=");
       if (eq !== -1) {
         const k = tok.slice(2, eq);
         const v = tok.slice(eq + 1);
-        if (k === "json") json = v !== "false";
+        if (k === "json") json = v !== "false" && v !== "0";
         else if (k === "dir") dir = v;
         else flags[k] = v;
       } else {
         const k = tok.slice(2);
         const next = argv[i + 1];
-        if (next !== undefined && !next.startsWith("--")) {
+        if (BOOLEAN_FLAGS.has(k)) {
+          if (next === "true" || next === "false") {
+            flags[k] = next;
+            i++;
+          } else {
+            flags[k] = true;
+          }
+        } else if (next !== undefined && !next.startsWith("--")) {
           flags[k] = next;
           i++;
         } else {
@@ -86,6 +112,33 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
     positional.push(tok);
   }
   return { positional, flags, json, dir };
+}
+
+function boolFlag(flags: Record<string, string | boolean>, name: string): { present: boolean; value: boolean; invalid?: string } {
+  const v = flags[name];
+  if (v === undefined) return { present: false, value: false };
+  if (v === true || v === "true" || v === "1" || v === "yes") return { present: true, value: true };
+  if (v === false || v === "false" || v === "0" || v === "no") return { present: true, value: false };
+  return { present: true, value: false, invalid: `Invalid boolean value "${String(v)}" for --${name} (expected true or false).` };
+}
+
+function rejectUnknownFlags(
+  flags: Record<string, string | boolean>,
+  allowed: readonly string[],
+  json: boolean,
+  cmdLabel: string,
+): boolean {
+  const allowSet = new Set(allowed);
+  const unknown = Object.keys(flags).filter((k) => !allowSet.has(k));
+  if (unknown.length) {
+    failOutput(
+      json,
+      `Unknown flag(s) for \`${cmdLabel}\`: ${unknown.map((k) => `--${k}`).join(", ")}. Allowed: ${allowed.map((k) => `--${k}`).join(", ") || "none"}.`,
+      { error: "unknown_flags", unknown, allowed },
+    );
+    return true;
+  }
+  return false;
 }
 
 function readInputText(flags: Record<string, string | boolean>, inlineArg?: string): string {
@@ -205,7 +258,7 @@ export const PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`
   --kitchen <comma list: stove,microwave,rice_cooker,pressure_cooker,steamer,soy_milk_maker,oven,air_fryer,slow_cooker,kettle,toaster,thermometer>
   --burners <count>
   --boxes true|false
-  --cook-slots "0:evening,4:afternoon"
+  --cook-slots "7:evening,4:afternoon"   (Mon=1..Sun=7)
   --dislikes <comma list>
   --unavailable <comma list>
   --oil <cooking oil foodId or none>
@@ -215,7 +268,7 @@ export const PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`
 `;
 
 export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
-  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "0:evening"]
+  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "7:evening"]
   foods search <query>
   dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
@@ -224,10 +277,10 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   dishes rate <dishId> up|down [--note "..."]
   draft propose --file <draft.json> | -
   draft show
-  draft apply
-  component auto [--days 1..3] [--start 0|1] [--prep-day N] [--prep-part morning|afternoon|evening] [--proteins ...] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
+  draft apply [--draft-id <id>]
+  component auto [--days 1..3] [--start 0|1] [--prep-day N] [--prep-part morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
   component propose --file <component-draft.json> | -
-  component apply
+  component apply [--draft-id <id>]
   component sauces
   component foods [--kind protein|staple|veg] [--batch|--fresh]
   plan show [--day YYYY-MM-DD]
@@ -250,6 +303,21 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   usda search|portions|analyze|day|shop|targets ... (offline USDA FoodData Central engine; pass --help after subcommand)
 `;
 
+const PROFILE_SET_FLAGS = [
+  "sex", "age", "height", "heightCm", "weight", "weightKg", "bf", "bodyFatPct", "waist", "waistCm",
+  "work", "goal", "training-days", "trainingDays", "training-time", "trainingTime", "people",
+  "burners", "boxes", "effort", "region", "oil", "cookingOil", "kitchen", "dislikes", "unavailable",
+  "shops", "cook-slots", "cookSlots", "notes", "file", "help",
+] as const;
+
+const COMPONENT_AUTO_FLAGS = [
+  "days", "start", "prep-day", "prepDay", "prep-part", "prepPart",
+  "proteins", "exclude", "only-proteins", "onlyProteins", "prefer-proteins", "preferProteins",
+  "require-proteins", "requireProteins", "max-consecutive", "maxConsecutive",
+  "max-per-protein", "maxPerProtein", "max-batch-proteins", "maxBatchProteins",
+  "top", "dry-run", "dryRun", "staples", "vegs", "sauces", "raw", "apply", "help",
+] as const;
+
 export async function runProfileCommand(args: ParsedArgs): Promise<void> {
   const [sub, ...rest] = args.positional;
   if (args.flags.help || sub === "help") {
@@ -257,10 +325,12 @@ export async function runProfileCommand(args: ParsedArgs): Promise<void> {
     return;
   }
   if (!sub || sub === "show") {
+    if (rejectUnknownFlags(args.flags, ["help"], args.json, "profile show")) return;
     emit(await showProfile(args.dir), args.json);
     return;
   }
   if (sub === "set") {
+    if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "profile set")) return;
     const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
     const patch = hasJsonInput
       ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
@@ -272,6 +342,7 @@ export async function runProfileCommand(args: ParsedArgs): Promise<void> {
     return;
   }
   if (sub === "weight") {
+    if (rejectUnknownFlags(args.flags, ["kg", "note", "help"], args.json, "profile weight")) return;
     const kg = Number(rest[0] ?? numFlag(args.flags, "kg"));
     const note = strFlag(args.flags, "note");
     emit(await logWeight(kg, note, args.dir), args.json);
@@ -293,8 +364,12 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
         printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
         return;
       }
-      if (!sub || sub === "show") return emit(await showProfile(args.dir), args.json);
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking profile show")) return;
+        return emit(await showProfile(args.dir), args.json);
+      }
       if (sub === "set") {
+        if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "cooking profile set")) return;
         const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
         const patch = hasJsonInput
           ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
@@ -308,19 +383,25 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
     }
 
     case "foods": {
-      if (sub === "search") return emit(await searchFoods(rest.join(" "), args.dir), args.json);
+      if (sub === "search") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods search")) return;
+        return emit(await searchFoods(rest.join(" "), args.dir), args.json);
+      }
       return failOutput(args.json, `Unknown foods subcommand "${sub}". Use: search <query>.`);
     }
 
     case "dishes": {
       if (!sub || sub === "list") {
+        if (rejectUnknownFlags(args.flags, ["role", "cuisine", "query", "all", "help"], args.json, "cooking dishes list")) return;
+        const allFlag = boolFlag(args.flags, "all");
+        if (allFlag.invalid) return failOutput(args.json, allFlag.invalid);
         return emit(
           await listDishes(
             {
               role: strFlag(args.flags, "role"),
               cuisine: strFlag(args.flags, "cuisine"),
               query: strFlag(args.flags, "query"),
-              all: Boolean(args.flags.all),
+              all: allFlag.value,
             },
             args.dir,
           ),
@@ -328,17 +409,21 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
         );
       }
       if (sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking dishes show")) return;
         if (!rest[0]) return failOutput(args.json, "Usage: cooking dishes show <dishId>");
         return emit(await showDish(rest[0], args.dir), args.json);
       }
       if (sub === "add") {
+        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking dishes add")) return;
         return emit(await addUserDish(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
       }
       if (sub === "remove") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking dishes remove")) return;
         if (!rest[0]) return failOutput(args.json, "Usage: cooking dishes remove <dishId>");
         return emit(await removeUserDishById(rest[0], args.dir), args.json);
       }
       if (sub === "rate") {
+        if (rejectUnknownFlags(args.flags, ["note", "help"], args.json, "cooking dishes rate")) return;
         const [dishId, vote] = rest;
         if (!dishId || (vote !== "up" && vote !== "down")) {
           return failOutput(args.json, "Usage: cooking dishes rate <dishId> up|down [--note \"...\"]");
@@ -350,22 +435,45 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
 
     case "draft": {
       if (sub === "propose") {
+        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking draft propose")) return;
         return emit(await proposeDraft(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
       }
-      if (!sub || sub === "show") return emit(await showDraft(args.dir), args.json);
-      if (sub === "apply") return emit(await applyDraft(args.dir), args.json);
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking draft show")) return;
+        return emit(await showDraft(args.dir), args.json);
+      }
+      if (sub === "apply") {
+        if (rejectUnknownFlags(args.flags, ["draft-id", "draftId", "help"], args.json, "cooking draft apply")) return;
+        return emit(
+          await applyDraft(args.dir, Date.now(), {
+            expectedMode: "dish",
+            draftId: strFlag(args.flags, "draft-id") ?? strFlag(args.flags, "draftId"),
+          }),
+          args.json,
+        );
+      }
       return failOutput(args.json, `Unknown draft subcommand "${sub}".`);
     }
 
     case "plan": {
-      if (!sub || sub === "show") return emit(await showPlan({ day: strFlag(args.flags, "day") }, args.dir), args.json);
-      if (sub === "tonight") return emit(await tonightReminders(args.dir), args.json);
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["day", "help"], args.json, "cooking plan show")) return;
+        return emit(await showPlan({ day: strFlag(args.flags, "day") }, args.dir), args.json);
+      }
+      if (sub === "tonight") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking plan tonight")) return;
+        return emit(await tonightReminders(args.dir), args.json);
+      }
       if (sub === "set-raw") {
+        if (rejectUnknownFlags(args.flags, ["have", "help"], args.json, "cooking plan set-raw")) return;
+        const haveFlag = boolFlag(args.flags, "have");
+        if (haveFlag.invalid) return failOutput(args.json, haveFlag.invalid);
         const [batchId, gramsStr] = rest;
         if (!batchId || !gramsStr) return failOutput(args.json, "Usage: cooking plan set-raw <batchId> <grams> [--have]");
-        return emit(await setBatchRaw(batchId, Number(gramsStr), { setHave: Boolean(args.flags.have) }, args.dir), args.json);
+        return emit(await setBatchRaw(batchId, Number(gramsStr), { setHave: haveFlag.value }, args.dir), args.json);
       }
       if (sub === "deviate") {
+        if (rejectUnknownFlags(args.flags, ["day", "meal", "became", "place", "said", "help"], args.json, "cooking plan deviate")) return;
         const day = strFlag(args.flags, "day") ?? rest[0] ?? "";
         const meal = strFlag(args.flags, "meal") ?? rest[1] ?? "";
         const became = strFlag(args.flags, "became") ?? rest[2] ?? "";
@@ -373,18 +481,28 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
         const said = strFlag(args.flags, "said") ?? "";
         return emit(await recordDeviation({ day, meal, became, place, said }, args.dir), args.json);
       }
-      if (sub === "undo") return emit(await undoPlan(args.dir), args.json);
+      if (sub === "undo") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking plan undo")) return;
+        return emit(await undoPlan(args.dir), args.json);
+      }
       return failOutput(args.json, `Unknown plan subcommand "${sub}".`);
     }
 
     case "shopping": {
-      if (!sub || sub === "show") return emit(await showShopping(args.dir), args.json);
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking shopping show")) return;
+        return emit(await showShopping(args.dir), args.json);
+      }
       if (sub === "have") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking shopping have")) return;
         const [food, grams] = rest;
         if (!food || grams === undefined) return failOutput(args.json, "Usage: cooking shopping have <foodIdOrName> <grams>");
         return emit(await setHave(food, Number(grams), args.dir), args.json);
       }
       if (sub === "add") {
+        if (rejectUnknownFlags(args.flags, ["name", "qty", "category", "keeps", "today", "help"], args.json, "cooking shopping add")) return;
+        const todayFlag = boolFlag(args.flags, "today");
+        if (todayFlag.invalid) return failOutput(args.json, todayFlag.invalid);
         const name = rest.join(" ") || strFlag(args.flags, "name") || "";
         if (!name) return failOutput(args.json, "Usage: cooking shopping add <name> [--qty ...] [--category ...] [--keeps ...] [--today]");
         return emit(
@@ -394,7 +512,7 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
               qty: strFlag(args.flags, "qty"),
               category: strFlag(args.flags, "category"),
               keeps: strFlag(args.flags, "keeps"),
-              today: Boolean(args.flags.today),
+              today: todayFlag.value,
             },
             args.dir,
           ),
@@ -402,55 +520,94 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
         );
       }
       if (sub === "remove") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking shopping remove")) return;
         const name = rest.join(" ");
         if (!name) return failOutput(args.json, "Usage: cooking shopping remove <name>");
         return emit(await removeShoppingItem(name, args.dir), args.json);
       }
       if (sub === "replace") {
+        if (rejectUnknownFlags(args.flags, ["qty", "help"], args.json, "cooking shopping replace")) return;
         const [from, to] = rest;
         if (!from || !to) return failOutput(args.json, "Usage: cooking shopping replace <from> <to> [--qty ...]");
         return emit(await replaceShoppingItem(from, to, strFlag(args.flags, "qty") ?? "", args.dir), args.json);
       }
-      if (sub === "done") return emit(await markShoppingDone(args.dir), args.json);
+      if (sub === "done") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking shopping done")) return;
+        return emit(await markShoppingDone(args.dir), args.json);
+      }
       return failOutput(args.json, `Unknown shopping subcommand "${sub}".`);
     }
 
     case "prep": {
-      if (!sub || sub === "show") return emit(await showPrep(args.dir), args.json);
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep show")) return;
+        return emit(await showPrep(args.dir), args.json);
+      }
       if (sub === "set-steps") {
+        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking prep set-steps")) return;
         return emit(await setPrepSteps(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
       }
-      if (sub === "start") return emit(await startPrep(args.dir), args.json);
+      if (sub === "start") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep start")) return;
+        return emit(await startPrep(args.dir), args.json);
+      }
       if (sub === "event") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep event")) return;
         const [stepRef, kind, mins] = rest;
         if (!stepRef || (kind !== "started" && kind !== "done" && kind !== "more")) {
           return failOutput(args.json, "Usage: cooking prep event <stepNumOrId> started|done|more [minutes]");
         }
         return emit(await prepEvent(stepRef, kind, mins !== undefined ? Number(mins) : undefined, args.dir), args.json);
       }
-      if (sub === "status") return emit(await prepStatus(args.dir), args.json);
-      if (sub === "done") return emit(await finishPrep(args.dir), args.json);
+      if (sub === "status") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep status")) return;
+        return emit(await prepStatus(args.dir), args.json);
+      }
+      if (sub === "done") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep done")) return;
+        return emit(await finishPrep(args.dir), args.json);
+      }
       return failOutput(args.json, `Unknown prep subcommand "${sub}".`);
     }
 
     case "component": {
       if (sub === "sauces") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking component sauces")) return;
         return emit(await listComponentSauces(args.dir), args.json);
       }
       if (sub === "foods") {
-        const batchable = args.flags.batch ? true : args.flags.fresh ? false : undefined;
+        if (rejectUnknownFlags(args.flags, ["kind", "batch", "fresh", "help"], args.json, "cooking component foods")) return;
+        const bFlag = boolFlag(args.flags, "batch");
+        const fFlag = boolFlag(args.flags, "fresh");
+        if (bFlag.invalid) return failOutput(args.json, bFlag.invalid);
+        if (fFlag.invalid) return failOutput(args.json, fFlag.invalid);
+        const batchable = bFlag.value ? true : fFlag.value ? false : undefined;
         return emit(
           await listComponentFoods({ kind: strFlag(args.flags, "kind"), batchable }, args.dir),
           args.json,
         );
       }
       if (sub === "propose") {
+        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking component propose")) return;
         return emit(await proposeComponentDraft(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
       }
       if (sub === "apply") {
-        return emit(await applyDraft(args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["draft-id", "draftId", "help"], args.json, "cooking component apply")) return;
+        return emit(
+          await applyDraft(args.dir, Date.now(), {
+            expectedMode: "component",
+            draftId: strFlag(args.flags, "draft-id") ?? strFlag(args.flags, "draftId"),
+          }),
+          args.json,
+        );
       }
       if (!sub || sub === "auto") {
+        if (rejectUnknownFlags(args.flags, COMPONENT_AUTO_FLAGS, args.json, "cooking component auto")) return;
+        const applyFlag = boolFlag(args.flags, "apply");
+        const dryRunFlag = args.flags["dry-run"] !== undefined ? boolFlag(args.flags, "dry-run") : boolFlag(args.flags, "dryRun");
+        if (applyFlag.invalid) return failOutput(args.json, applyFlag.invalid);
+        if (dryRunFlag.invalid) return failOutput(args.json, dryRunFlag.invalid);
+
         const rawPairs = listFlag(args.flags, "raw");
         const raw: Record<string, number> = {};
         for (const pair of rawPairs ?? []) {
@@ -467,11 +624,20 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
               prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
               ...(prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {}),
               proteins: listFlag(args.flags, "proteins"),
+              exclude: listFlag(args.flags, "exclude"),
+              onlyProteins: listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins"),
+              preferProteins: listFlag(args.flags, "prefer-proteins") ?? listFlag(args.flags, "preferProteins"),
+              requireProteins: listFlag(args.flags, "require-proteins") ?? listFlag(args.flags, "requireProteins"),
+              maxConsecutive: numFlag(args.flags, "max-consecutive") ?? numFlag(args.flags, "maxConsecutive"),
+              maxPerProtein: numFlag(args.flags, "max-per-protein") ?? numFlag(args.flags, "maxPerProtein"),
+              maxBatchProteins: numFlag(args.flags, "max-batch-proteins") ?? numFlag(args.flags, "maxBatchProteins"),
+              top: numFlag(args.flags, "top"),
+              dryRun: dryRunFlag.value,
               staples: listFlag(args.flags, "staples"),
               vegs: listFlag(args.flags, "vegs"),
               sauces: listFlag(args.flags, "sauces"),
               ...(Object.keys(raw).length ? { raw } : {}),
-              apply: Boolean(args.flags.apply),
+              apply: applyFlag.value,
             },
             args.dir,
           ),

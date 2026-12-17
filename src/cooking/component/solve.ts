@@ -29,7 +29,8 @@ import {
   type SolvedDay,
   type SolvedMeal,
 } from "../planner/solve";
-import { sauceById, sauceOilGrams } from "./sauces";
+import { prepMeasureGrams } from "./catalog";
+import { isSalinityLine, sauceById, sauceOilGrams } from "./sauces";
 import {
   isBatchRef,
   type ComponentBatch,
@@ -51,6 +52,7 @@ export interface SolvedComponentBatch {
   meals: MealAt[];
   gramsPerMeal: number;
   totalGrams: number;
+  prepInputGrams: number;
 }
 
 export interface SolvedPlateMeta {
@@ -74,10 +76,52 @@ const FAT_BUMP_FOOD = "olive_oil";
 const TARGET_REAL_VEG_PER_MEAL = 175;
 const MIN_PLATE_OIL_G = 5;
 const MULTI_PROTEIN_MIN_SHARE = 0.5;
+const SOFT_SODIUM_TARGET_MG = 1800;
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 const round5 = (n: number) => Math.max(5, Math.round(n / 5) * 5);
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/**
+ * Rounds grams consistently between the solver and stored WeekPlan items:
+ * preserves 0.1g resolution for small amounts and high-sodium seasonings so salt never doubles on save.
+ */
+export function roundStoredGrams(foodId: string, grams: number): number {
+  if (!Number.isFinite(grams) || grams <= 0) return 0;
+  const f = foodById(foodId);
+  if (grams < 10 || (f?.sodium ?? 0) >= 1000) {
+    return Math.max(0.1, r1(grams));
+  }
+  return Math.round(grams);
+}
+
+function quantizedTotals(lines: readonly ComponentPlanLine[]) {
+  const merged = new Map<string, { food: string; role: IngredientRole; grams: number }>();
+  for (const l of lines) {
+    const mappedRole: IngredientRole =
+      l.role === "protein" || l.role === "staple" ? l.role : l.role === "oil" ? "oil" : "topping";
+    const key = `${l.food}\u0000${mappedRole}`;
+    const had = merged.get(key);
+    if (had) had.grams += l.grams;
+    else merged.set(key, { food: l.food, role: l.role, grams: l.grams });
+  }
+  const quantized = [...merged.values()].map((m) => ({
+    food: m.food,
+    grams: roundStoredGrams(m.food, m.grams),
+    role: m.role,
+  }));
+  return totals(quantized);
+}
+
+function pickAllowedOil(requested: string | undefined, lib: PlanLibrary): string | null {
+  const candidates = [requested, lib.houseOil, FAT_BUMP_FOOD, "canola_oil", "peanut_oil", "sesame_oil"];
+  for (const id of candidates) {
+    if (!id) continue;
+    const f = foodById(id);
+    if (f && f.roles.includes("fat") && !lib.foodBlocked(id)) return id;
+  }
+  return null;
+}
 
 function roundPortion(food: Food, g: number, minG = food.minG): number {
   const clamped = clamp(g, minG, food.maxG);
@@ -242,10 +286,10 @@ export function solveComponentDraft(
     return { template: breakfast, breakfast: bfLines, fruit };
   });
 
-  // Main protein target per lunch/dinner after subtracting breakfast and fruit protein.
+  // Main protein target per lunch/dinner after subtracting breakfast, fruit, and typical background protein.
   const mainProteinTarget = fixed.map((f, i) => {
     const around = totals([...f.breakfast, ...f.fruit]).protein;
-    return Math.max(25, (targets[i]!.protein - around) / 2);
+    return Math.max(18, (targets[i]!.protein - around - 14) / 2);
   });
 
   // Base grams per protein occurrence (or batch).
@@ -273,7 +317,7 @@ export function solveComponentDraft(
 
   // Precompute per-batch grams for protein & veg batches.
   const solveMealProteins = (day: number, slot: MainSlot, plate: ComponentPlate): ComponentPlanLine[] => {
-    const targetP = mainProteinTarget[day - 1] ?? 30;
+    const targetP = mainProteinTarget[day - 1] ?? 25;
     const refs = plate.proteins;
     if (!refs.length) return [];
     const multi = refs.length >= 2;
@@ -294,7 +338,7 @@ export function solveComponentDraft(
     });
 
     const unheldIdx = refs.map((_, i) => i).filter((i) => !fixedG.has(i));
-    const remP = Math.max(10 * unheldIdx.length, targetP - usedProtein);
+    const remP = Math.max(8 * unheldIdx.length, targetP - usedProtein);
     const weights = unheldIdx.map((_, pos) => {
       if (unheldIdx.length === 1) return 1;
       return pos === 0 ? 0.6 : 0.4;
@@ -356,39 +400,42 @@ export function solveComponentDraft(
     const sScale = sauceSeasonScale.get(day) ?? 1;
     if (sauce) {
       for (const l of sauce.lines) {
-        const g = l.role === "seasoning" ? r1(l.grams * sScale) : l.grams;
+        const g = isSalinityLine(l) ? Math.max(0.1, r1(l.grams * sScale)) : l.grams;
         if (g > 0) {
-          out.push({ food: l.food, grams: g, role: l.role, source: "main" });
+          out.push({ food: l.food, grams: roundStoredGrams(l.food, g), role: l.role, source: "main" });
         }
       }
     }
     const baseOil = sauce ? sauceOilGrams(sauce) : 0;
-    const autoOil = baseOil < MIN_PLATE_OIL_G ? MIN_PLATE_OIL_G : 0;
+    const autoOil = baseOil < MIN_PLATE_OIL_G ? Math.ceil(MIN_PLATE_OIL_G - baseOil) : 0;
     const totalAddedOil = autoOil + bumpG;
     if (totalAddedOil > 0) {
-      const oilId = plate.oil && !lib.foodBlocked(plate.oil) ? plate.oil : (lib.houseOil ?? FAT_BUMP_FOOD);
-      out.push({ food: oilId, grams: totalAddedOil, role: "oil", source: "oil" });
+      const oilId = pickAllowedOil(plate.oil, lib);
+      if (oilId) {
+        out.push({ food: oilId, grams: totalAddedOil, role: "oil", source: "oil" });
+      }
     }
     return out;
   };
 
   const solveAll = () => {
-    const rawMeals = draft.days.map((d) => ({
+    const rawMeals = draft.days.map((d, dIdx) => ({
       lunch: {
-        proteins: solveMealProteins(draft.days.indexOf(d) + 1, "lunch", d.lunch),
+        proteins: solveMealProteins(dIdx + 1, "lunch", d.lunch),
         vegs: solveMealVegs(d.lunch),
         stapleRef: d.lunch.staple,
         plate: d.lunch,
       },
       dinner: {
-        proteins: solveMealProteins(draft.days.indexOf(d) + 1, "dinner", d.dinner),
+        proteins: solveMealProteins(dIdx + 1, "dinner", d.dinner),
         vegs: solveMealVegs(d.dinner),
         stapleRef: d.dinner.staple,
         plate: d.dinner,
       },
     }));
 
-    // Equalize unheld protein batches across their meals and snap to whole retail packs within POT_PACK_SNAP.
+    // Equalize unheld protein batches across their meals and snap to whole retail packs within POT_PACK_SNAP
+    // as long as snapping does not push daily protein past headroom.
     for (const b of draft.batches) {
       if (b.kind !== "protein" || heldBatch.has(b.id)) continue;
       const food = foodById(b.food);
@@ -405,7 +452,14 @@ export function solveComponentDraft(
         const packs = Math.round(totalForPeople / pack);
         if (packs >= 1 && Math.abs(packs * pack - totalForPeople) <= POT_PACK_SNAP * totalForPeople) {
           const snapped = (packs * pack) / (b.meals.length * people);
-          if (snapped >= food.minG * 0.85 && snapped <= food.maxG) {
+          const extraPPerMeal = ((snapped - perMeal) * food.protein) / 100;
+          const minDayTargetP = Math.min(...b.meals.map((m) => targets[m.day - 1]?.protein ?? 100));
+          const maxMealsPerDay = Math.max(
+            1,
+            ...[...new Set(b.meals.map((m) => m.day))].map((dayNum) => b.meals.filter((m) => m.day === dayNum).length),
+          );
+          const upwardOk = extraPPerMeal <= 0 || extraPPerMeal * maxMealsPerDay <= 0.14 * minDayTargetP;
+          if (snapped >= food.minG * 0.85 && snapped <= food.maxG && upwardOk) {
             perMeal = r1(snapped);
           }
         }
@@ -465,7 +519,7 @@ export function solveComponentDraft(
               }
             }
             const lines = [...p.base, ...sLines];
-            return [p.slot, { day, slot: p.slot, lines, totals: totals(lines) }];
+            return [p.slot, { day, slot: p.slot, lines, totals: quantizedTotals(lines) }];
           }),
         ) as Record<MainSlot, SolvedMeal>;
 
@@ -490,8 +544,9 @@ export function solveComponentDraft(
             bfLines = grown;
           }
         }
-        const breakfast: SolvedMeal = { day, slot: "breakfast", lines: bfLines, totals: totals(bfLines) };
-        return { meals: { breakfast, ...meals }, snack, totals: totals([...bfLines, ...rest, ...snack]) };
+        const breakfast: SolvedMeal = { day, slot: "breakfast", lines: bfLines, totals: quantizedTotals(bfLines) };
+        const dayTotals = quantizedTotals([...bfLines, ...rest, ...snack]);
+        return { meals: { breakfast, ...meals }, snack, totals: dayTotals };
       };
 
       let bump = 0;
@@ -503,6 +558,14 @@ export function solveComponentDraft(
       }
       for (let step = 0; step < 10 && out.totals.carbs < target.carbFloor; step++) {
         boost += 0.1;
+        out = solveDay(bump, boost);
+      }
+      for (
+        let step = 0;
+        step < 3 && out.totals.kcal < DAY_KCAL_FLOOR * target.kcal && out.totals.fat + 10 <= target.fatCap;
+        step++
+      ) {
+        bump += FAT_BUMP_STEP;
         out = solveDay(bump, boost);
       }
       return {
@@ -519,24 +582,75 @@ export function solveComponentDraft(
     return days;
   };
 
+  // Closed-loop protein convergence: account for protein coming from vegs, staples, sauces, and snacks.
   let days = solveAll();
+  for (let pass = 0; pass < 4; pass++) {
+    let anyAdjusted = false;
+    for (let i = 0; i < days.length; i++) {
+      const d = days[i]!;
+      const delta = d.target.protein - d.totals.protein;
+      if (Math.abs(delta) <= 2.5) continue;
+      const cur = mainProteinTarget[i]!;
+      const next = clamp(cur + (delta / 2) * 0.65, 14, d.target.protein * 0.7);
+      if (Math.abs(next - cur) >= 0.4) {
+        mainProteinTarget[i] = next;
+        anyAdjusted = true;
+      }
+    }
+    if (!anyAdjusted) break;
+    days = solveAll();
+  }
 
-  // Sodium guardrail 1: scale dipping sauce seasonings down on days over DAY_SODIUM_MG.
+  // Sodium guardrail 1: scale dipping sauce salinity ingredients down on days over DAY_SODIUM_MG.
   for (const d of days) {
     if (d.totals.sodium <= DAY_SODIUM_MG) continue;
-    for (const scale of [0.85, 0.7, 0.55, 0.5]) {
+    for (const scale of [0.85, 0.7, 0.55, 0.45]) {
       sauceSeasonScale.set(d.day, scale);
       days = solveAll();
       if ((days[d.day - 1]?.totals.sodium ?? 0) <= DAY_SODIUM_MG) break;
     }
   }
 
-  // Sodium guardrail 2: if still over DAY_SODIUM_MG, step down unheld protein scale while preserving protein & kcal floors.
+  // Sodium guardrail 2: if still over DAY_SODIUM_MG, step down both unheld proteinBatchScale and freshProteinScale
+  // while preserving protein & kcal floors across all affected days.
   for (let round = 0; round < 5; round++) {
     const overDays = days.filter((d) => d.totals.sodium > DAY_SODIUM_MG);
     if (!overDays.length) break;
     let moved = false;
     for (const d of overDays) {
+      // Collect candidate unheld batches and fresh slots on this over-sodium day, highest Na density first.
+      const batchCandidates = draft.batches
+        .filter(
+          (b) =>
+            b.kind === "protein" &&
+            !heldBatch.has(b.id) &&
+            b.meals.some((m) => m.day === d.day) &&
+            (proteinBatchScale.get(b.id) ?? 1) > 0.65,
+        )
+        .sort((a, b) => (foodById(b.food)?.sodium ?? 0) - (foodById(a.food)?.sodium ?? 0));
+
+      for (const b of batchCandidates) {
+        const cur = proteinBatchScale.get(b.id) ?? 1;
+        proteinBatchScale.set(b.id, Math.max(0.65, r1(cur - 0.1)));
+        const trial = solveAll();
+        const okAllDays = b.meals.every((m) => {
+          const prevDay = days[m.day - 1]!;
+          const td = trial[m.day - 1]!;
+          return (
+            td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein &&
+            td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * td.target.kcal, prevDay.totals.kcal)
+          );
+        });
+        if (okAllDays) {
+          days = trial;
+          moved = true;
+          if ((days[d.day - 1]?.totals.sodium ?? 0) <= DAY_SODIUM_MG) break;
+        } else {
+          proteinBatchScale.set(b.id, cur);
+        }
+      }
+      if ((days[d.day - 1]?.totals.sodium ?? 0) <= DAY_SODIUM_MG) continue;
+
       for (const slot of ["lunch", "dinner"] as const) {
         const key = `${d.day}:${slot}`;
         const cur = freshProteinScale.get(key) ?? 1;
@@ -558,6 +672,29 @@ export function solveComponentDraft(
     if (!moved) break;
   }
 
+  // Soft sodium headroom: gently pull days between 1800..2000mg toward <= 1800mg without starving flavor aromatics/acid.
+  for (const d of days) {
+    if (d.totals.sodium <= SOFT_SODIUM_TARGET_MG || d.totals.sodium > DAY_SODIUM_MG) continue;
+    const prevScale = sauceSeasonScale.get(d.day) ?? 1;
+    for (const scale of [0.85, 0.75]) {
+      if (scale >= prevScale) continue;
+      sauceSeasonScale.set(d.day, scale);
+      const trial = solveAll();
+      const td = trial[d.day - 1]!;
+      if (
+        td.totals.sodium < d.totals.sodium &&
+        td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein &&
+        td.totals.kcal >= DAY_KCAL_FLOOR * td.target.kcal &&
+        td.totals.fat >= td.target.fatFloor - 1
+      ) {
+        days = trial;
+        if (td.totals.sodium <= SOFT_SODIUM_TARGET_MG) break;
+      } else {
+        sauceSeasonScale.set(d.day, prevScale);
+      }
+    }
+  }
+
   // Perishable packFit pass.
   const fitted = computeComponentPackFit(days, draft, people, heldFoods);
   if (fitted.scale.size || fitted.extra.size) {
@@ -575,6 +712,7 @@ export function solveComponentDraft(
       }
     }
     const count = Math.max(1, b.meals.length);
+    const totalGrams = r1(sum);
     return {
       id: b.id,
       kind: b.kind,
@@ -582,7 +720,8 @@ export function solveComponentDraft(
       session: b.session,
       meals: b.meals.map((m) => ({ ...m })),
       gramsPerMeal: r1(sum / count),
-      totalGrams: r1(sum),
+      totalGrams,
+      prepInputGrams: prepMeasureGrams(b.food, totalGrams).prepGrams,
     };
   });
 

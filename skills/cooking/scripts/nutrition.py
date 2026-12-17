@@ -1661,6 +1661,7 @@ def cmd_targets(args, db=None):
         print("Note: target hit the %d kcal floor; go slower or add activity rather than eating less." % floor)
     if args.out:
         print("Saved to %s (use with: day --targets %s)" % (args.out, args.out))
+    print("Note: standalone FDA/USDA reference calculator; Health Partner meal plans read authoritative targets from `health-partner profile show`.")
 
 
 def main(argv=None):

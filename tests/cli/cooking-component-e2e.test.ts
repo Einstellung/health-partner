@@ -200,3 +200,108 @@ test("end-to-end component cooking lifecycle via standalone dist/cli.mjs", () =>
   // chicken_breast repeated across lunch & dinner is auto-batched!
   expect(propJson.draft.draft.batches.some((b: { food: string }) => b.food === "chicken_breast")).toBe(true);
 });
+
+test("regression guards: CLI strict flags, set-raw gatekeeping, no fake health profile, dry-run, state sync", () => {
+  // 1. profile set --boxes false on a fresh dir must NOT fabricate a fake male health profile
+  const prefsOnly = runCli(["--json", "profile", "set", "--boxes", "false"]);
+  expect(prefsOnly.status).toBe(0);
+  const prefsOnlyJson = JSON.parse(prefsOnly.stdout);
+  expect(prefsOnlyJson.health).toBeNull();
+  const profShowEmpty = runCli(["--json", "profile", "show"]);
+  expect(JSON.parse(profShowEmpty.stdout).profile).toBeNull();
+
+  // 2. Setup real health profile and verify clear target floor/guide display
+  const prof = runCli([
+    "--json",
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "178",
+    "--weight",
+    "76",
+    "--goal",
+    "cut",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,3,5",
+    "--training-time",
+    "evening",
+  ]);
+  expect(prof.status).toBe(0);
+  const profText = runCli(["profile", "show"]);
+  expect(profText.stdout).toContain("guide");
+  expect(profText.stdout).toContain("floor");
+  expect(profText.stdout).toContain("Sodium limit");
+
+  // 3. Unknown flags fail loudly, --apply=false does NOT apply, --top 2 --dry-run does NOT save draft.json
+  const bogus = runCli(["cooking", "component", "auto", "--bogus-flag", "1"]);
+  expect(bogus.status).toBe(1);
+
+  const preview = runCli([
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "2",
+    "--top",
+    "2",
+    "--dry-run",
+    "--exclude",
+    "鸡腿",
+  ]);
+  expect(preview.status).toBe(0);
+  const previewJson = JSON.parse(preview.stdout);
+  expect(previewJson.saved).toBe(false);
+  expect(previewJson.candidates.length).toBeGreaterThanOrEqual(1);
+
+  const autoNoApply = runCli([
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "2",
+    "--only-proteins",
+    "chicken_breast,beef_shank_raw,spiced_dried_tofu",
+    "--exclude",
+    "鸡腿",
+    "--apply=false",
+  ]);
+  expect(autoNoApply.status).toBe(0);
+  const noPlanYet = runCli(["--json", "cooking", "plan", "show"]);
+  expect(JSON.parse(noPlanYet.stdout).plan).toBeNull();
+
+  // 4. Draft id mismatch & dish/component mode mismatch checks on apply
+  const wrongMode = runCli(["cooking", "draft", "apply"]);
+  expect(wrongMode.status).toBe(1);
+  const wrongId = runCli(["cooking", "component", "apply", "--draft-id", "wrong-id"]);
+  expect(wrongId.status).toBe(1);
+
+  const draftId = JSON.parse(autoNoApply.stdout).draftId as string;
+  const goodApply = runCli(["--json", "cooking", "component", "apply", "--draft-id", draftId]);
+  expect(goodApply.status).toBe(0);
+
+  // 5. set-raw gatekeeping rejects non-protein batch & profile update preserves prep steps
+  const prepBefore = JSON.parse(runCli(["--json", "cooking", "prep", "show"]).stdout);
+  const nonProteinBatch = prepBefore.pots.find((p: { id: string }) => !p.id.startsWith("p"));
+  if (nonProteinBatch) {
+    const badRaw = runCli(["--json", "cooking", "plan", "set-raw", nonProteinBatch.id, "300"]);
+    expect(badRaw.status).toBe(1);
+  }
+  const startRes = runCli(["--json", "cooking", "prep", "start"]);
+  expect(startRes.status).toBe(0);
+  const donePrep = runCli(["--json", "cooking", "prep", "done"]);
+  expect(donePrep.status).toBe(0);
+
+  const profBump = runCli(["--json", "profile", "set", "--weight", "77"]);
+  expect(profBump.status).toBe(0);
+  const prepAfterUpdate = runCli(["--json", "cooking", "prep", "show"]);
+  expect(prepAfterUpdate.status).toBe(0);
+  expect(JSON.parse(prepAfterUpdate.stdout).steps.length).toBeGreaterThan(0);
+});

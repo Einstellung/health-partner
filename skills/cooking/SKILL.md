@@ -38,7 +38,7 @@ Before the first meal plan, run `health-partner profile show`. If no profile exi
 1. Biometrics & goal: sex, age, height (cm), weight (kg), goal (`cut`, `gain`, `maintain`), work activity (`sedentary`, `standing`, `physical`), training days (`1..7`, Mon=1) and time (`morning`, `midday`, `evening`, `none`).
 2. Kitchen & household: people eating (`--people`), extra equipment beyond stove + microwave (`--kitchen`), burners (`--burners`), whether they pack meal-prep boxes (`--boxes`), standing cook slots (`--cook-slots`), dislikes (`--dislikes`), unavailable foods (`--unavailable`), cooking oil (`--oil`).
 
-Save with `health-partner profile set ...` (or `health-partner cooking profile set ...`). Always show the returned arithmetic (`BMR -> TDEE -> target`) and state assumptions once.
+Save with `health-partner profile set ...` (or `health-partner cooking profile set ...`). Always show the returned arithmetic (`BMR -> TDEE -> target`, noting the difference between macro guides and hard floors/caps, plus `<= 2000 mg/day` sodium limit). `health-partner profile show` (`targets.ts`) is the authoritative source of truth for meal planning targets; `cooking usda targets` is a standalone FDA/USDA reference calculator.
 
 **Clinical scope limits:** Do not generate a weight-loss or therapeutic diet plan if the user is under 18, pregnant or breastfeeding, or reports clinical conditions requiring medical nutrition therapy (eating disorders, diabetes on medication, kidney/liver disease, celiac, recent bariatric surgery). Explain briefly, state non-medical disclaimer once when setting targets, and recommend a physician or registered dietitian.
 
@@ -78,12 +78,14 @@ Plans cover **1 to 3 days** (`MAX_PLAN_DAYS = 3`), one shopping trip, and at mos
 
 When the user wants ultra-simple **ingredient-slot semi-batch cooking** (steamed/boiled/air-fried whole foods + dipping sauces, e.g. prepping proteins/roots/grains ahead for the fridge and cooking seafood/greens fresh in 3–5 minutes):
 
-1. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`).
-2. Generate automatically (zero manual JSON needed) or propose a custom plate layout:
-   - Auto: `health-partner cooking component auto --days 3 [--proteins chicken_thigh,beef_shank_raw] [--staples brown_rice_cooked,potato] [--sauces chopped_chili_soy,sesame_soy] [--raw beef_shank_raw:600]`
-   - Custom: `health-partner cooking component propose --file -`
-   The solver enforces `>= 5g` added healthy oil/fat per plate (+ day fat floor), scales dipping sauce seasonings for `<= 2000mg` daily sodium, rejects seafood/leafy greens from fridge batches, and solves retail packs.
-3. Confirm with the user, then run `health-partner cooking component apply` (or pass `--apply` on `auto`). Applying automatically generates a parallel `prep` timeline so `cooking prep show` and `cooking prep start` work immediately.
+1. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and verified component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`). Only foods in this verified catalog can be placed on component plates.
+2. **Primary path when the user already has specific meal preferences — agree per-meal protein slots with the user first, then let the CLI solve exact grams & packs**:
+   - `health-partner cooking component propose --file -`
+3. **Candidate generator path when exploring options**:
+   - `health-partner cooking component auto --days 3 --top 3 --dry-run [--prefer-proteins chicken_thigh,beef_shank_raw] [--exclude 鸡腿] [--only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp] [--require-proteins frozen_shrimp] [--max-consecutive 1] [--staples brown_rice_cooked,potato] [--sauces chopped_chili_soy,sesame_soy] [--raw beef_shank_raw:400]`
+   - Use explicit intent flags rather than overloading hints: `--only-proteins` is a strict whitelist (infeasible requests fail with conflicts instead of sneaking excluded meats back in), `--exclude` blocks foods/tags completely, `--prefer-proteins` nudges ranking, and `--max-consecutive 1` prevents back-to-back repeats.
+   - The solver uses closed-loop protein convergence (capped by `proteinCap`), scales only salinity/high-sodium sauce lines while preserving lime/vinegar/aromatics for `<= 2000mg` Na (soft target `<= 1800mg`), enforces `>= 5g` added healthy fat/oil per plate + day fat floor, and uses dry grain weights (`520g dry -> ~1560g cooked`) in prep timelines.
+4. Confirm with the user, then run `health-partner cooking component apply [--draft-id <id>]` (or omit `--dry-run` and pass `--apply` on `auto`). Applying automatically generates a parallel `prep` timeline so `cooking prep show` and `cooking prep start` work immediately.
 
 ## 3. Conversational Grocery Shopping (No Checklists)
 

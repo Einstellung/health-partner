@@ -44,7 +44,14 @@ export function items(lines: readonly PlanLine[]): SolvedItem[] {
     if (had) had.grams += l.grams;
     else out.set(key, { foodId: l.food, role: r, grams: l.grams });
   }
-  return [...out.values()].map((i) => ({ ...i, grams: Math.round(i.grams) }));
+  return [...out.values()].map((i) => {
+    const f = foodById(i.foodId);
+    const grams =
+      i.grams > 0 && (f?.sodium ?? 0) >= 1000 && i.grams < 10
+        ? Math.max(0.1, Math.round(i.grams * 10) / 10)
+        : Math.round(i.grams);
+    return { ...i, grams };
+  });
 }
 
 function made(name: string, searchName: string, method: string, minutes: number, lines: readonly PlanLine[]): Meal {

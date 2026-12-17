@@ -12,9 +12,9 @@ import {
   type WorkActivity,
 } from "../shared/profile";
 import { dataDir } from "../shared/store";
-import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentOptions } from "./component/auto";
-import { listCatalogFoods, pickMethodForFood } from "./component/catalog";
-import { checkComponentDraft, type ComponentDraftResult } from "./component/checks";
+import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentCandidate, type AutoComponentOptions } from "./component/auto";
+import { listCatalogFoods, pickMethodForFood, prepMeasureGrams } from "./component/catalog";
+import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./component/checks";
 import { DIPPING_SAUCES, sauceBlocked, sauceTotals } from "./component/sauces";
 import { componentBatchRawRange, componentPackList, type SolvedComponentPlan } from "./component/solve";
 import {
@@ -25,6 +25,8 @@ import {
 import {
   checkComponentRecord,
   componentShoppingList,
+  madeOnlyComponentDraft,
+  madeOnlyComponentPlan,
   resolveComponentWeek,
   weekFromComponentDraft,
 } from "./component/to-week";
@@ -171,11 +173,17 @@ function targetsArithmetic(targets: Targets): string {
   const tdee = Math.round(targets.tdeeAverage);
   const week = Math.round(targets.weekAverageKcal);
   const method = targets.bmrFormula === "cunningham" ? "Cunningham" : "Mifflin-St Jeor";
+  const pFloor = Math.round(0.9 * targets.protein);
+  const pCap = Number.isFinite(targets.proteinCap) ? Math.round(targets.proteinCap) : Math.round(targets.protein * 1.32);
+  const trFatFloor = Math.round(targets.training.fatFloor);
+  const trCarbFloor = Math.round(targets.training.carbFloor);
+  const rsFatFloor = Math.round(targets.rest.fatFloor);
+  const rsCarbFloor = Math.round(targets.rest.carbFloor);
   return (
-    `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg ` +
-    `(training ${targets.training.kcal} kcal / ${targets.training.protein}g P, ` +
-    `rest ${targets.rest.kcal} kcal / ${targets.rest.protein}g P; ` +
-    `min fat ${targets.training.fat}g / min carbs ${targets.training.carbs}g)`
+    `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg\n` +
+    `  Training: ${targets.training.kcal} kcal | P ${targets.training.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.training.fat}g (floor ${trFatFloor}g) | C guide ${targets.training.carbs}g (floor ${trCarbFloor}g)\n` +
+    `  Rest: ${targets.rest.kcal} kcal | P ${targets.rest.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.rest.fat}g (floor ${rsFatFloor}g) | C guide ${targets.rest.carbs}g (floor ${rsCarbFloor}g)\n` +
+    `  Sodium limit: <= 2000 mg/day (soft target <= 1800 mg)`
   );
 }
 
@@ -185,7 +193,7 @@ export async function showProfile(root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
   if (!ctx.health) {
     return ok(
-      { profile: null, prefs: ctx.prefs, targets: null },
+      { profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 },
       "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.",
     );
   }
@@ -209,7 +217,7 @@ export async function showProfile(root = dataDir()): Promise<OpResult> {
     ...(ctx.targets ? [`Targets: ${targetsArithmetic(ctx.targets)}`] : []),
     ...(summary?.warning ? [`Note: ${summary.warning}`] : []),
   ];
-  return ok({ health: ctx.health, prefs: ctx.prefs, targets: ctx.targets, summary }, lines.join("\n"));
+  return ok({ health: ctx.health, prefs: ctx.prefs, targets: ctx.targets, summary, sodiumMaxMg: 2000 }, lines.join("\n"));
 }
 
 export interface ProfilePatchInput {
@@ -315,7 +323,7 @@ export async function updateProfile(
     updatedAt: new Date(now).toISOString(),
   };
 
-  let healthTouched = !ctx.health;
+  let healthTouched = false;
   const nextHealth: HealthProfile = { ...prevHealth, updatedAt: new Date(now).toISOString() };
   if (patch.sex === "m" || patch.sex === "f") {
     nextHealth.sex = patch.sex;
@@ -448,6 +456,15 @@ export async function updateProfile(
   }
   if (!nextPrefs.consentedAt) nextPrefs.consentedAt = new Date(now).toISOString();
 
+  if (!ctx.health && !healthTouched) {
+    await saveCookingPrefs(nextPrefs, root);
+    const lines = [
+      "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
+      ...warnings,
+    ];
+    return ok({ health: null, prefs: nextPrefs, targets: null, notes: warnings }, lines.join("\n"));
+  }
+
   if (healthTouched) {
     await saveProfilePair(nextHealth, nextPrefs, root);
   } else {
@@ -532,17 +549,48 @@ export async function updateProfile(
         people: legacy.people,
         library: nextLib,
       });
-      if (!filled.problems.length && filled.plan) {
+      if (!hardComponentProblems(filled.problems).length && filled.plan) {
         const solved = filled.plan;
+        const devices = [...kitchenOf(legacy)].sort();
+        const burners = kitchenFor(legacy).burners;
+        const people = legacy.people ?? 1;
+        const nextPrepSteps = { ...ctx.planFile.prepSteps };
+        let nextKey = rec.prepRun?.key;
+        if (filled.draft.sessions.length && filled.draft.batches.length) {
+          const activeSolved = rec.preppedAt ? solved : madeOnlyComponentPlan(solved, plan, rec.start);
+          const activeDraft = rec.preppedAt ? filled.draft : madeOnlyComponentDraft(filled.draft, plan, rec.start);
+          if (activeDraft.sessions.length && activeDraft.batches.length) {
+            nextKey = computeComponentPrepKey(activeSolved, activeDraft, activeDraft.sessions[0]!.id, devices, burners, people);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people);
+            if (rawSteps.length) {
+              const scheduled = schedule(rawSteps, { burners });
+              nextPrepSteps[nextKey] = renumber(rawSteps, scheduled.order);
+            }
+          }
+        }
         updatedPlan = {
           ...resolveComponentWeek(plan, legacy, targets, { draft: filled.draft, lib: nextLib, solved }),
-          planner: { mode: "component", start: rec.start, draft: filled.draft, picks: rec.picks },
+          planner: {
+            mode: "component",
+            start: rec.start,
+            draft: filled.draft,
+            picks: rec.picks,
+            ...(rec.preppedAt ? { preppedAt: rec.preppedAt } : {}),
+            ...(rec.prepRun && rec.prepRun.key === nextKey ? { prepRun: rec.prepRun } : {}),
+          },
           revision: plan.revision + 1,
         };
         updatedShopping = reconcileShoppingList(
           ctx.planFile.shopping,
-          componentShoppingList(solved, filled.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
+          componentShoppingList(solved, filled.draft, updatedPlan, people, ctx.planFile.shopping.have),
         );
+        await savePlanFile(
+          { ...ctx.planFile, plan: updatedPlan, shopping: updatedShopping, prepSteps: nextPrepSteps },
+          root,
+          "profile-update",
+        );
+        updatedPlan = null;
+        updatedShopping = null;
         notes.push("Active component plan updated and re-solved for updated profile.");
       } else {
         notes.push(
@@ -1007,21 +1055,79 @@ export async function listComponentFoods(
   const rows = listCatalogFoods(lib, kind).filter((r) =>
     opts.batchable === undefined ? true : r.batchable === opts.batchable,
   );
-  const items = rows.map((r) => ({
-    id: r.food.id,
-    kind: r.kind,
-    batchable: r.batchable,
-    zh: r.food.zh,
-    en: r.food.en,
-    kcal: r.food.kcal,
-    protein: r.food.protein,
-    wholeGrain: !!r.food.wholeGrain,
-    deepColor: !!r.food.deepColor,
-  }));
+  const items = rows.map((r) => {
+    const route = pickMethodForFood(r.food.id, r.kind, lib.kitchen);
+    return {
+      id: r.food.id,
+      kind: r.kind,
+      batchable: r.batchable,
+      estMinutes: route.activeMin + route.waitMin,
+      zh: r.food.zh,
+      en: r.food.en,
+      kcal: r.food.kcal,
+      protein: r.food.protein,
+      wholeGrain: !!r.food.wholeGrain,
+      deepColor: !!r.food.deepColor,
+    };
+  });
   const lines = items.map(
-    (i) => `- [${i.kind}][${i.batchable ? "batch" : "3m-fresh"}] ${i.id}: ${i.en || i.id} (${i.zh}) — ${i.kcal} kcal/100g, ${i.protein}g P`,
+    (i) => `- [${i.kind}][${i.batchable ? "batch" : `fresh ~${i.estMinutes}m`}] ${i.id}: ${i.en || i.id} (${i.zh}) — ${i.kcal} kcal/100g, ${i.protein}g P`,
   );
   return ok({ count: items.length, foods: items }, lines.length ? lines.join("\n") : "No matching component foods.");
+}
+
+function staleDraftNote(draft: DraftFile | null): string | null {
+  if (!draft || draft.phase !== "proposed") return null;
+  return `Note: your previous pending ${draft.mode ?? "dish"} draft (draftId=${draft.draftId}, v${draft.version}) remains unchanged on file.`;
+}
+
+function formatCandidateListText(
+  candidates: readonly AutoComponentCandidate[],
+  lib: PlanLibrary,
+  startDate: string,
+): string {
+  const lines: string[] = [
+    `Generated ${candidates.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`,
+  ];
+  candidates.forEach((cand, idx) => {
+    const sc = cand.score;
+    const summaryDays = cand.result.plan?.days ?? [];
+    const avgP = summaryDays.length
+      ? Math.round(summaryDays.reduce((s, d) => s + d.totals.protein, 0) / summaryDays.length)
+      : 0;
+    const avgK = summaryDays.length
+      ? Math.round(summaryDays.reduce((s, d) => s + d.totals.kcal, 0) / summaryDays.length)
+      : 0;
+    const seq = cand.draft.days
+      .map((d) => {
+        const mealNames = (["lunch", "dinner"] as const).map((sl) =>
+          d[sl].proteins
+            .map((r) => {
+              const fid = isBatchRef(r) ? (cand.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food;
+              return foodById(fid)?.en || fid;
+            })
+            .join("+"),
+        );
+        return `D${cand.draft.days.indexOf(d) + 1}: ${mealNames.join(" / ")}`;
+      })
+      .join(" | ");
+    lines.push(
+      `\n#${idx + 1} [score=${sc.total}] avg ${avgK} kcal, ${avgP}g P (diff ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g), max Na ${sc.maxSodiumMg}mg`,
+    );
+    lines.push(`  Proteins: ${seq}`);
+    const dummyFile: Extract<DraftFile, { mode: "component" }> = {
+      mode: "component",
+      draftId: "preview",
+      version: idx + 1,
+      startDate,
+      draft: cand.draft,
+      updatedAt: 0,
+      phase: "proposed",
+    };
+    const detailLines = formatComponentDraftText(dummyFile, cand.result, lib).split("\n").slice(1);
+    for (const dl of detailLines) lines.push(`  ${dl}`);
+  });
+  return lines.join("\n");
 }
 
 export async function proposeComponentDraft(
@@ -1060,10 +1166,15 @@ export async function proposeComponentDraft(
     { startOffset: offset },
   );
 
-  if (filled.problems.length || !filled.plan) {
+  const hard = hardComponentProblems(filled.problems);
+  if (hard.length || !filled.plan) {
+    const stale = staleDraftNote(ctx.draft);
     return fail(
-      { problems: filled.problems.map((p) => p.message) },
-      `Component draft failed rules:\n${filled.problems.map((p) => `- ${p.message}`).join("\n")}`,
+      {
+        problems: filled.problems.map((p) => p.message),
+        ...(stale ? { existingDraft: { mode: ctx.draft!.mode ?? "dish", draftId: ctx.draft!.draftId, version: ctx.draft!.version } } : {}),
+      },
+      `Component draft failed rules:\n${filled.problems.map((p) => `- ${p.message}`).join("\n")}${stale ? `\n${stale}` : ""}`,
     );
   }
 
@@ -1083,6 +1194,7 @@ export async function proposeComponentDraft(
   return ok(
     {
       mode: "component",
+      draftId: file.draftId,
       draft: file,
       notes: filled.notes,
       totals: filled.plan.days.map((d) => d.totals),
@@ -1099,6 +1211,9 @@ export async function autoComponentDraft(
   const ctx = await loadContext(root, now);
   if (!ctx.health || !ctx.targets || !ctx.charter) {
     return fail({ error: "no_profile" }, "Set your health profile first before generating a component plan.");
+  }
+  if (opts.dryRun && opts.apply) {
+    return fail({ error: "invalid_flags" }, "Cannot combine --dry-run with --apply.");
   }
   const offset = Math.min(6, Math.max(0, Math.round(Number(opts.start ?? 0)) || 0));
   const startDate = addDays(ctx.today, offset);
@@ -1137,10 +1252,45 @@ export async function autoComponentDraft(
     },
   );
 
-  if (generated.result.problems.length || !generated.result.plan) {
+  const hard = hardComponentProblems(generated.result.problems);
+  if (!generated.ok || hard.length || !generated.result.plan) {
+    const stale = staleDraftNote(ctx.draft);
+    const conflictLines = generated.conflicts?.map((c) => `- [${c.code}] ${c.message}`) ?? [];
+    const problemLines = generated.result.problems.map((p) => `- ${p.message}`);
+    const detailLines = conflictLines.length ? conflictLines : problemLines;
+    const suggestionLines = generated.suggestions?.length
+      ? [`Suggestions:\n${generated.suggestions.map((s) => `  * ${s}`).join("\n")}`]
+      : [];
     return fail(
-      { problems: generated.result.problems.map((p) => p.message) },
-      `Auto component plan failed rules:\n${generated.result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+      {
+        error: "infeasible",
+        conflicts: generated.conflicts ?? [],
+        suggestions: generated.suggestions ?? [],
+        problems: generated.result.problems.map((p) => p.message),
+        ...(stale ? { existingDraft: { mode: ctx.draft!.mode ?? "dish", draftId: ctx.draft!.draftId, version: ctx.draft!.version } } : {}),
+      },
+      `Auto component plan failed:\n${detailLines.join("\n")}${suggestionLines.length ? `\n${suggestionLines.join("\n")}` : ""}${stale ? `\n${stale}` : ""}`,
+    );
+  }
+
+  const isPreviewOnly = Boolean(opts.dryRun) || (opts.top ?? 1) > 1;
+  if (isPreviewOnly) {
+    return ok(
+      {
+        mode: "component",
+        dryRun: true,
+        saved: false,
+        startDate,
+        candidates: generated.candidates.map((c, idx) => ({
+          rank: idx + 1,
+          score: c.score,
+          draft: c.draft,
+          totals: c.result.plan?.days.map((d) => d.totals) ?? [],
+          notes: [...generated.notes, ...c.result.notes],
+        })),
+        notes: [...generated.notes, ...generated.result.notes],
+      },
+      formatCandidateListText(generated.candidates, lib, startDate),
     );
   }
 
@@ -1160,13 +1310,15 @@ export async function autoComponentDraft(
 
   const summary = formatComponentDraftText(file, generated.result, lib);
   if (opts.apply) {
-    const applied = await applyDraft(root, now);
+    const applied = await applyDraft(root, now, { expectedMode: "component", draftId: file.draftId });
     if (!applied.ok) return applied;
     return ok(
       {
         mode: "component",
+        draftId: file.draftId,
         draft: file,
         applied: applied.data,
+        score: generated.candidates[0]?.score,
         totals: generated.result.plan.days.map((d) => d.totals),
       },
       `${summary}\n\n${applied.text}`,
@@ -1176,7 +1328,9 @@ export async function autoComponentDraft(
   return ok(
     {
       mode: "component",
+      draftId: file.draftId,
       draft: file,
+      score: generated.candidates[0]?.score,
       notes: [...generated.notes, ...generated.result.notes],
       totals: generated.result.plan.days.map((d) => d.totals),
     },
@@ -1218,10 +1372,27 @@ export async function showDraft(root = dataDir()): Promise<OpResult> {
   );
 }
 
-export async function applyDraft(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function applyDraft(
+  root = dataDir(),
+  now: number = Date.now(),
+  opts: { expectedMode?: "component" | "dish"; draftId?: string } = {},
+): Promise<OpResult> {
   const ctx = await loadContext(root, now);
   if (!ctx.draft || ctx.draft.phase !== "proposed") {
     return fail({ error: "no_pending_draft" }, "No pending draft to apply. Propose a draft first.");
+  }
+  const actualMode: "component" | "dish" = ctx.draft.mode === "component" ? "component" : "dish";
+  if (opts.expectedMode && actualMode !== opts.expectedMode) {
+    return fail(
+      { error: "draft_mode_mismatch", expectedMode: opts.expectedMode, actualMode },
+      `Pending draft is mode "${actualMode}", not "${opts.expectedMode}". Use \`cooking ${actualMode === "component" ? "component" : "draft"} apply\` instead.`,
+    );
+  }
+  if (opts.draftId && ctx.draft.draftId !== opts.draftId) {
+    return fail(
+      { error: "draft_id_mismatch", expectedDraftId: opts.draftId, actualDraftId: ctx.draft.draftId },
+      `Pending draftId is "${ctx.draft.draftId}", which does not match --draft-id "${opts.draftId}".`,
+    );
   }
   if (!ctx.charter || !ctx.targets) {
     return fail({ error: "no_profile" }, "Profile with targets is required before applying a draft.");
@@ -1237,10 +1408,11 @@ export async function applyDraft(root = dataDir(), now: number = Date.now()): Pr
       people: profile.people,
       library: lib,
     });
-    if (!result.plan) {
+    const hard = hardComponentProblems(result.problems);
+    if (!result.plan || hard.length > 0) {
       return fail(
-        { problems: result.problems.map((p) => p.message) },
-        `Component draft can no longer solve under your current profile:\n${result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+        { error: "draft_failed_checks", problems: hard.map((p) => p.message) },
+        `Component draft failed nutrition/safety checks and cannot be applied:\n${hard.map((p) => `- ${p.message}`).join("\n")}`,
       );
     }
     const plan = weekFromComponentDraft({
@@ -1275,14 +1447,14 @@ export async function applyDraft(root = dataDir(), now: number = Date.now()): Pr
 
     const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
     const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
-    const warnings = result.problems.map((p) => p.message);
+    const warnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
     const lines = [
       `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
       `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
       ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
       ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
     ];
-    return ok({ mode: "component", plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
+    return ok({ mode: "component", draftId: ctx.draft.draftId, plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
   }
 
   const result = checkDraft(ctx.draft.draft, {
@@ -1293,10 +1465,10 @@ export async function applyDraft(root = dataDir(), now: number = Date.now()): Pr
     people: profile.people,
     library: lib,
   });
-  if (!result.plan) {
+  if (!result.plan || result.problems.length > 0) {
     return fail(
-      { problems: result.problems.map((p) => p.message) },
-      `Draft can no longer solve under your current profile:\n${result.problems.map((p) => `- ${p.message}`).join("\n")}`,
+      { error: "draft_failed_checks", problems: result.problems.map((p) => p.message) },
+      `Draft failed checks under your current profile and cannot be applied:\n${result.problems.map((p) => `- ${p.message}`).join("\n")}`,
     );
   }
   const plan = weekFromDraft({
@@ -1426,6 +1598,12 @@ export async function setBatchRaw(
         `Unknown batch "${batchId}". Active batches: ${beforeDraft.batches.map((b) => `${b.id} (${b.food})`).join(", ") || "none"}.`,
       );
     }
+    if (targetBatch.kind !== "protein") {
+      return fail(
+        { error: "set_raw_non_protein", batchId, kind: targetBatch.kind },
+        `Batch "${batchId}" (${targetBatch.food}) has kind "${targetBatch.kind}". \`plan set-raw\` is only supported on protein batches.`,
+      );
+    }
     const people = profile.people ?? 1;
     const multiProtein = beforeDraft.days.some((d) =>
       (["lunch", "dinner"] as const).some(
@@ -1446,9 +1624,14 @@ export async function setBatchRaw(
       planner: { ...plan.planner, draft: nextDraft },
     };
     const checked = checkComponentRecord(candidate, profile, ctx.targets);
-    if (!checked || !checked.result.plan) {
-      const problems = checked ? checked.result.problems.map((p) => p.message) : ["could not solve"];
-      return fail({ problems }, `Could not update raw weight:\n${problems.map((p) => `- ${p}`).join("\n")}`);
+    const hard = checked ? hardComponentProblems(checked.result.problems) : [];
+    if (!checked || !checked.result.plan || hard.length > 0) {
+      const problems = hard.length
+        ? hard.map((p) => p.message)
+        : checked
+          ? checked.result.problems.map((p) => p.message)
+          : ["could not solve"];
+      return fail({ error: "set_raw_failed_checks", problems }, `Could not update raw weight:\n${problems.map((p) => `- ${p}`).join("\n")}`);
     }
     const nextPlan: WeekPlan = {
       ...resolveComponentWeek(candidate, profile, ctx.targets, {
@@ -1604,6 +1787,7 @@ export async function recordDeviation(
   const moved = applyDeviation(plan, deviation, ctx.charter?.profile ?? null, ctx.today);
   let nextPlan = moved.plan;
   let nextShopping = ctx.planFile.shopping;
+  let nextPrepSteps = ctx.planFile.prepSteps;
 
   if (nextPlan.planner && ctx.charter && ctx.targets) {
     if (nextPlan.planner.mode === "component") {
@@ -1624,6 +1808,21 @@ export async function recordDeviation(
             nextShopping.have,
           ),
         );
+        if (!nextPlan.planner?.preppedAt) {
+          const activePlan = madeOnlyComponentPlan(checked.result.plan, nextPlan, nextPlan.planner!.start);
+          const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, nextPlan.planner!.start);
+          if (activeDraft.sessions.length && activeDraft.batches.length) {
+            const devices = [...kitchenOf(ctx.charter.profile)].sort();
+            const burners = kitchenFor(ctx.charter.profile).burners;
+            const people = ctx.charter.profile.people ?? 1;
+            const key = computeComponentPrepKey(activePlan, activeDraft, activeDraft.sessions[0]!.id, devices, burners, people);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people);
+            if (rawSteps.length) {
+              const scheduled = schedule(rawSteps, { burners });
+              nextPrepSteps = { ...nextPrepSteps, [key]: renumber(rawSteps, scheduled.order) };
+            }
+          }
+        }
       }
     } else {
       const checked = checkPlannerRecord(nextPlan, ctx.charter.profile, ctx.targets);
@@ -1649,6 +1848,7 @@ export async function recordDeviation(
       ...ctx.planFile,
       plan: nextPlan,
       shopping: nextShopping,
+      prepSteps: nextPrepSteps,
       deviations: [...ctx.planFile.deviations, storedDev],
     },
     root,
@@ -1836,7 +2036,7 @@ interface PrepPotView {
   method: string;
   equipment: Equipment[];
   portions: number;
-  rows: { food: string; name: string; grams: number }[];
+  rows: { food: string; name: string; grams: number; weightBasis?: "dry_for_cooked" | "as_planned"; cookedGrams?: number }[];
 }
 
 interface ResolvedPrepContext {
@@ -1919,26 +2119,27 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
 
   if (plan.planner.mode === "component") {
     const checked = checkComponentRecord(plan, profile, ctx.targets);
-    const solved = checked?.result.plan;
-    const draft = checked?.draft;
-    const session = draft?.sessions[0];
-    if (!checked || !solved || !draft || !session) return null;
-    const sp =
-      checked.result.storage && Object.keys(have).length === 0
-        ? checked.result.storage
-        : planComponentStorage({
-            draft,
-            plan: solved,
-            shopping: componentPackList(solved, draft, people).map((line) => lessHave(line, have[line.food])),
-            profile,
-            library: checked.lib,
-            people,
-          });
+    const baseSolved = checked?.result.plan;
+    const baseDraft = checked?.draft;
+    if (!checked || !baseSolved || !baseDraft) return null;
+    const solved = plan.planner.preppedAt ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
+    const draft = plan.planner.preppedAt ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
+    const session = draft.sessions[0];
+    if (!session) return null;
+    const sp = planComponentStorage({
+      draft,
+      plan: solved,
+      shopping: componentPackList(solved, draft, people).map((line) => lessHave(line, have[line.food])),
+      profile,
+      library: checked.lib,
+      people,
+    });
     const sessionBatches = draft.batches.filter((b) => b.session === session.id);
     const pots: PrepPotView[] = sessionBatches.map((b) => {
       const sb = solved.batches.find((x) => x.id === b.id);
       const food = foodById(b.food);
       const route = pickMethodForFood(b.food, b.kind, checked.lib.kitchen, b.method);
+      const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
       return {
         id: b.id,
         dish: b.food,
@@ -1950,7 +2151,10 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
           {
             food: b.food,
             name: food?.en || b.food,
-            grams: Math.round((sb?.totalGrams ?? 0) * people),
+            grams: measured.prepGrams,
+            ...(measured.basis === "dry_for_cooked"
+              ? { weightBasis: measured.basis, cookedGrams: measured.cookedGrams }
+              : {}),
           },
         ],
       };
@@ -2087,7 +2291,11 @@ export async function showPrep(root = dataDir(), now: number = Date.now()): Prom
     ...pots.map(
       (p) =>
         `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}\n    Ingredients: ${p.rows
-          .map((r) => `${r.name} ${r.grams}g`)
+          .map((r) =>
+            r.weightBasis === "dry_for_cooked" && r.cookedGrams
+              ? `${r.name} ${r.grams}g dry (~${r.cookedGrams}g cooked)`
+              : `${r.name} ${r.grams}g`,
+          )
           .join(", ")}`,
     ),
     ...(prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : []),

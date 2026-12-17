@@ -113,6 +113,12 @@ const BATCH_SET: Readonly<Record<ComponentKind, ReadonlySet<string>>> = {
   veg: new Set(BATCH_VEG_IDS),
 };
 
+const FRESH_SET: Readonly<Record<ComponentKind, ReadonlySet<string>>> = {
+  protein: new Set(FRESH_PROTEIN_IDS),
+  staple: new Set(FRESH_STAPLE_IDS),
+  veg: new Set(FRESH_VEG_IDS),
+};
+
 const ALL_SET: Readonly<Record<ComponentKind, ReadonlySet<string>>> = {
   protein: new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS]),
   staple: new Set([...BATCH_STAPLE_IDS, ...FRESH_STAPLE_IDS]),
@@ -155,9 +161,68 @@ export function isRiceFood(foodId: string): boolean {
   return RICE_IDS.has(foodId);
 }
 
-export function canBatchFood(foodId: string, kind: ComponentKind): { ok: boolean; reason?: string } {
+export function isCatalogFood(foodId: string, kind: ComponentKind): boolean {
+  return ALL_SET[kind].has(foodId);
+}
+
+export interface PrepMeasure {
+  basis: "dry_for_cooked" | "as_planned";
+  prepGrams: number;
+  cookedGrams: number;
+  label: string;
+}
+
+/**
+ * Converts planned (nutritional) grams into actual kitchen prep measure grams.
+ * For dry grains stored cooked in FOOD_TABLE (e.g. brown_rice_cooked), derives dry rinse weight from pack yield.
+ */
+export function prepMeasureGrams(foodId: string, plannedTotalGrams: number): PrepMeasure {
+  const cookedGrams = Math.max(0, Math.round(plannedTotalGrams));
+  const food = foodById(foodId);
+  if (food?.boughtDry && food.pack?.labelG && food.pack.grams > 0 && cookedGrams > 0) {
+    const dryYield = food.pack.grams / food.pack.labelG;
+    const rawDry = cookedGrams / dryYield;
+    const prepGrams = rawDry < 20 ? Math.max(1, Math.round(rawDry)) : Math.max(10, Math.round(rawDry / 5) * 5);
+    return {
+      basis: "dry_for_cooked",
+      prepGrams,
+      cookedGrams,
+      label: `${prepGrams}g dry -> ~${cookedGrams}g cooked`,
+    };
+  }
+  return {
+    basis: "as_planned",
+    prepGrams: cookedGrams,
+    cookedGrams,
+    label: `${cookedGrams}g`,
+  };
+}
+
+export function canUseComponentFood(
+  foodId: string,
+  kind: ComponentKind,
+  mode: "batch" | "fresh",
+): { ok: boolean; reason?: string } {
   const food = foodById(foodId);
   if (!food) return { ok: false, reason: `Unknown food "${foodId}".` };
+  const roleOk =
+    kind === "protein"
+      ? food.roles.includes("protein")
+      : kind === "staple"
+        ? food.roles.includes("staple")
+        : food.roles.includes("veg");
+  if (!roleOk) {
+    return { ok: false, reason: `${food.zh} (${foodId}) cannot serve as a ${kind} component.` };
+  }
+  if (!ALL_SET[kind].has(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is not in the verified component ${kind} catalog (run \`cooking component foods --kind ${kind}\`).`,
+    };
+  }
+  if (mode === "fresh") {
+    return { ok: true };
+  }
   if (food.proteinCategory === "seafood" || food.tags.includes("fish") || food.tags.includes("seafood")) {
     return {
       ok: false,
@@ -171,40 +236,29 @@ export function canBatchFood(foodId: string, kind: ComponentKind): { ok: boolean
     };
   }
   if (BATCH_SET[kind].has(foodId)) return { ok: true };
-  if (kind === "veg" && FRESH_VEG_IDS.includes(foodId)) {
+  if (kind === "veg" && FRESH_SET.veg.has(foodId)) {
     return {
       ok: false,
       reason: `${food.zh} (${foodId}) turns soft or watery if stored cooked; cook or wash it fresh at the meal.`,
     };
   }
-  if (kind === "protein" && FRESH_PROTEIN_IDS.includes(foodId)) {
+  if (kind === "protein" && FRESH_SET.protein.has(foodId)) {
     return {
       ok: false,
       reason: `${food.zh} (${foodId}) is best served fresh at the meal rather than batch-cooked.`,
     };
   }
-  if (kind === "staple" && FRESH_STAPLE_IDS.includes(foodId)) {
+  if (kind === "staple" && FRESH_SET.staple.has(foodId)) {
     return {
       ok: false,
       reason: `${food.zh} (${foodId}) is warmed/cooked fresh in a few minutes rather than batch-cooked.`,
     };
   }
-  const roleOk =
-    kind === "protein"
-      ? food.roles.includes("protein")
-      : kind === "staple"
-        ? food.roles.includes("staple")
-        : food.roles.includes("veg");
-  if (!roleOk) {
-    return { ok: false, reason: `${food.zh} (${foodId}) cannot serve as a ${kind} component.` };
-  }
-  if (kind === "veg" && (food.keeps === "d1-2" || food.category === "frozen")) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) should be cooked fresh at the meal rather than batch-cooked ahead.`,
-    };
-  }
-  return { ok: true };
+  return { ok: false, reason: `${food.zh} (${foodId}) cannot be batch-prepped as ${kind}.` };
+}
+
+export function canBatchFood(foodId: string, kind: ComponentKind): { ok: boolean; reason?: string } {
+  return canUseComponentFood(foodId, kind, "batch");
 }
 
 export interface MethodRoute {
@@ -220,6 +274,42 @@ const DEFAULT_SET: ReadonlySet<Equipment> = new Set(DEFAULT_KITCHEN);
 
 function routesForFood(foodId: string, kind: ComponentKind): MethodRoute[] {
   const food = foodById(foodId);
+  if (foodId === "quinoa_cooked") {
+    return [
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 20, zh: "藜麦淘洗加水用电饭煲煮熟", en: "rinse and cook quinoa in rice cooker" },
+      { method: "simmer", device: "stove", activeMin: 3, waitMin: 15, zh: "藜麦淘洗加 2 倍水加盖小火焖煮 15 分钟", en: "simmer rinsed quinoa covered 15 min until tender" },
+    ];
+  }
+  if (foodId === "oats") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "燕麦片加热水或牛奶微波 2 分钟", en: "microwave oats with hot water for 2 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "燕麦片加沸水小火煮 3 分钟", en: "simmer oats 3 min until soft" },
+    ];
+  }
+  if (foodId === "microwave_grain_rice" || foodId === "steamed_bun" || foodId === "whole_wheat_bun") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "微波炉高火加热 2 分钟", en: "microwave 2 min until steaming hot" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上锅蒸 5–6 分钟热透", en: "steam 5–6 min until heated through" },
+      { method: "steam", device: "stove", activeMin: 2, waitMin: 6, zh: "加蒸笼热锅蒸 6 分钟", en: "steam over simmering water 6 min" },
+    ];
+  }
+  if (foodId === "soba_fresh" || foodId === "whole_wheat_pasta_dry") {
+    return [
+      {
+        method: "boil",
+        device: "stove",
+        activeMin: 3,
+        waitMin: foodId === "whole_wheat_pasta_dry" ? 9 : 4,
+        zh: foodId === "whole_wheat_pasta_dry" ? "沸水下全麦意面煮 9 分钟捞出沥干" : "沸水下鲜荞麦面煮 3–4 分钟捞出过水",
+        en: foodId === "whole_wheat_pasta_dry" ? "boil whole-wheat pasta 9 min until al dente, drain" : "boil fresh soba 3–4 min and drain",
+      },
+    ];
+  }
+  if (foodId === "kelp_knot") {
+    return [
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" },
+    ];
+  }
   if (READY_TO_EAT.has(foodId)) {
     if (kind === "veg") {
       return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "洗净切好直接拌汁", en: "wash and slice for the plate" }];

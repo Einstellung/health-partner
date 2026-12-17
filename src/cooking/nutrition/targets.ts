@@ -102,6 +102,7 @@ export interface DayTargets {
   tdee: number;
   kcal: number;
   protein: number;
+  proteinCap?: number;
   fat: number;
   carbs: number;
   /** max(0.5 g/kg, 20% of kcal), unrounded: the solver's fat check. */
@@ -329,6 +330,7 @@ export function computeTargets(profile: Profile, region: Region): Targets {
       tdee: bmr * pal,
       kcal,
       protein,
+      ...(Number.isFinite(proteinCap) ? { proteinCap: Math.round(proteinCap * 10) / 10 } : {}),
       fat,
       carbs: r5(carbs),
       fatFloor,

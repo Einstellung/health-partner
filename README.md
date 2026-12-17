@@ -40,7 +40,9 @@ health-partner cooking dishes list --role main
 health-partner cooking draft propose --file draft.json
 health-partner cooking draft apply
 # Or Component Cooking Mode (成分做饭法):
-health-partner cooking component auto --days 3 --apply
+health-partner cooking component auto --days 3 --top 3 --dry-run --prefer-proteins chicken_thigh,frozen_shrimp
+health-partner cooking component auto --days 3 --only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp --apply
+health-partner cooking component propose --file component-draft.json && health-partner cooking component apply
 
 # 4. Conversational shopping & on-hand deductions
 health-partner cooking shopping show
