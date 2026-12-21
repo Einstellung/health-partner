@@ -6,7 +6,7 @@ description: >-
   health-partner CLI. Use for anything about what to eat, weekly/1-3 day meal plans, macros,
   grocery lists, hands-free cooking guidance, fridge improvisation, custom recipes, or rescuing a
   dish mid-cook.
-license: MIT
+license: LicenseRef-MITNC-1.0
 compatibility: Node.js 20+ (or Bun) for health-partner CLI; Python 3.8+ (stdlib only) for offline USDA queries.
 metadata:
   author: Xinyuan

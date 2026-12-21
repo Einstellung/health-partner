@@ -2,7 +2,7 @@
   "name": "health-partner",
   "version": "0.1.0",
   "description": "Deterministic personal health and cooking harness for AI agents (CLI + Agent Skills).",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "Xinyuan (https://github.com/Einstellung)",
   "type": "module",
   "bin": {
