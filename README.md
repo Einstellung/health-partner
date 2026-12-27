@@ -7,7 +7,7 @@ Health Partner separates **judgment and voice** (handled by your AI assistant su
 ## Modules
 
 - `profile` — Shared biometrics, training schedule, goals, BMR/TDEE targets, and weight trend log (`~/.health-partner/profile.json`).
-- `cooking` — 1–3 day macro- and pack-aligned batch meal planning, 120+ multi-cuisine seed dishes, US/CN ingredient swap groups, conversational grocery lists, hands-free voice batch-prep scheduler, and an offline USDA FoodData Central nutrition & retention engine (`skills/cooking/`).
+- `cooking` — Flexible 1–7 day macro- and pack-aligned batch meal planning with 1–2 prep sessions (twice-a-week recommended default; 1–3 day single-session cycles fully supported), 120+ multi-cuisine seed dishes, US/CN ingredient swap groups, conversational grocery lists, hands-free voice batch-prep scheduler, and an offline USDA FoodData Central nutrition & retention engine (`skills/cooking/`).
 
 ## Installation (Linux / macOS / Cloud VM)
 
@@ -36,24 +36,31 @@ health-partner profile set --sex m --age 30 --height 178 --weight 75 --goal cut 
 # 2. Browse kitchen-compatible dishes
 health-partner cooking dishes list --role main
 
-# 3. Propose and apply a 1–3 day batch plan (or auto-generate Component Cooking Mode)
-health-partner cooking draft propose --file draft.json
+# 3. Propose and apply a 1–7 day plan with 1–2 prep sessions (MAX_PLAN_DAYS=7, MAX_PREP_SESSIONS=2)
+# Recommended default: twice a week (7 days, 2 prep sessions, e.g. Sunday evening + Wednesday/Thursday)
+health-partner cooking draft propose --file draft.json   # sessions: [{ id: "s1", ... }, { id: "s2", ... }]
 health-partner cooking draft apply
-# Or Component Cooking Mode (成分做饭法):
-health-partner cooking component auto --days 3 --top 3 --dry-run --prefer-proteins chicken_thigh,frozen_shrimp
+# Or Component Cooking Mode (成分做饭法; --days defaults to 7, accepts 1..7):
+health-partner cooking component auto --days 7 --sessions 2 --prep-day 0 --prep-part evening --prep-day-2 4 --prep-part-2 morning --top 3 --dry-run --prefer-proteins chicken_thigh,frozen_shrimp
+# Shorter 1–3 day single-session cycles remain fully supported:
 health-partner cooking component auto --days 3 --only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp --apply
 health-partner cooking component propose --file component-draft.json && health-partner cooking component apply
 
-# 4. Conversational shopping & on-hand deductions
-health-partner cooking shopping show
+# 4. Conversational shopping, on-hand deductions & thaw reminders
+health-partner cooking shopping show        # single weekly trip; Session 2 meats flagged freeze-on-arrival
 health-partner cooking plan set-raw p1 600 --have
+health-partner cooking plan tonight         # evening-before thaw reminders for Session 2
 
 # 5. Hands-free voice cooking scheduler
+# show|set-steps|start|event|status|done accept [--session <id>] (e.g. s1, s2);
+# omit --session to auto-select the next pending session.
 health-partner cooking prep show
-health-partner cooking prep set-steps --file steps.json
+health-partner cooking prep show --session s2
+health-partner cooking prep set-steps --file steps.json --session s1
 health-partner cooking prep start
 health-partner cooking prep event 1 done
 health-partner cooking prep status
+health-partner cooking prep done
 
 # 6. Offline USDA nutrition & cooking-yield analysis
 health-partner cooking usda search "chicken thigh"
