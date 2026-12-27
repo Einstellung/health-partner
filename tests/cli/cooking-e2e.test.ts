@@ -254,3 +254,136 @@ test("end-to-end cooking lifecycle via standalone dist/cli.mjs", () => {
   expect(shopAfter.stdout).not.toMatch(/brown rice:.*1–2 days/);
   expect(shopAfter.stdout).not.toContain("减盐酱油");
 });
+
+test("7-day 2-session Dish Mode prep scoping via standalone dist/cli.mjs", () => {
+  const prof = runCli([
+    "--json",
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "178",
+    "--weight",
+    "76",
+    "--goal",
+    "cut",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,3,5",
+    "--training-time",
+    "evening",
+    "--people",
+    "1",
+    "--boxes",
+    "true",
+    "--burners",
+    "2",
+    "--kitchen",
+    "stove,microwave,pressure_cooker",
+  ]);
+  expect(prof.status).toBe(0);
+
+  // s1 cooks brown_rice for Day 1 lunch & Day 2 dinner; s2 has NO rice (sweet potato / potato / quinoa only)
+  const draft = {
+    start: 1,
+    days: [
+      { lunch: { main: { dish: "kung_pao_chicken", staple: "brown_rice" } }, dinner: { main: { batch: "chili1", way: 1 } } },
+      { lunch: { main: { batch: "chili1", way: 3 } }, dinner: { main: { dish: "salmon_broccoli_skillet", staple: "brown_rice" } } },
+      { lunch: { main: { dish: "green_pepper_pork_strips", staple: "steamed_sweet_potato" } }, dinner: { main: { batch: "chili1", way: 2 } } },
+      { lunch: { main: { batch: "chili2", way: 2 } }, dinner: { main: { dish: "cajun_shrimp_zucchini", staple: "steamed_sweet_potato" } } },
+      { lunch: { main: { batch: "chili2", way: 3 } }, dinner: { main: { dish: "lemon_seared_cod", staple: "quinoa" } } },
+      { lunch: { main: { dish: "cajun_shrimp_zucchini", staple: "steamed_baby_potatoes" } }, dinner: { main: { dish: "salmon_broccoli_skillet", staple: "steamed_sweet_potato" } } },
+      { lunch: { main: { dish: "pork_pepper_medallions", staple: "steamed_baby_potatoes" } }, dinner: { main: { dish: "lemon_seared_cod", staple: "steamed_sweet_potato" } } },
+    ],
+    batches: [
+      {
+        id: "chili1",
+        dish: "chicken_bean_chili",
+        session: "s1",
+        meals: [
+          { day: 1, slot: "dinner" },
+          { day: 2, slot: "lunch" },
+          { day: 3, slot: "dinner" },
+        ],
+      },
+      {
+        id: "chili2",
+        dish: "chicken_bean_chili",
+        session: "s2",
+        meals: [
+          { day: 4, slot: "lunch" },
+          { day: 5, slot: "lunch" },
+        ],
+      },
+    ],
+    sessions: [
+      { id: "s1", day: 0, part: "evening" },
+      { id: "s2", day: 4, part: "morning" },
+    ],
+  };
+
+  const proposed = runCli(["--json", "cooking", "draft", "propose", "--file", "-"], JSON.stringify(draft));
+  expect(proposed.status).toBe(0);
+  const applied = runCli(["--json", "cooking", "draft", "apply"]);
+  expect(applied.status).toBe(0);
+
+  // s1 auto-selected, has its own session-scoped rice batch
+  const showS1 = runCli(["--json", "cooking", "prep", "show"]);
+  expect(showS1.status).toBe(0);
+  const s1Json = JSON.parse(showS1.stdout);
+  expect(s1Json.sessionId).toBe("s1");
+  expect(s1Json.sessions.length).toBe(2);
+  expect(s1Json.pots.map((p: { id: string }) => p.id)).toEqual(["chili1"]);
+  expect(s1Json.storage.rice).not.toBeNull();
+  expect(s1Json.storage.rice.detail).toContain("Prep day");
+  expect(s1Json.storage.rice.detail).not.toContain("Day 4 prep");
+  expect(s1Json.storage.rices.length).toBe(2);
+
+  // Set steps for s1 including pot: "rice", start, complete s1
+  const s1Steps = [
+    { id: "1", text: "Dice chicken for chili1", device: "counter", pot: "chili1", active: 8, wait: 0, after: [] },
+    { id: "2", text: "Simmer chili1", device: "stove", pot: "chili1", active: 5, wait: 20, after: ["1"] },
+    { id: "3", text: "Cook brown rice", device: "stove", pot: "rice", active: 3, wait: 35, after: [] },
+  ];
+  expect(runCli(["--json", "cooking", "prep", "set-steps", "--file", "-"], JSON.stringify(s1Steps)).status).toBe(0);
+  expect(runCli(["--json", "cooking", "prep", "start"]).status).toBe(0);
+  const done1 = runCli(["--json", "cooking", "prep", "done"]);
+  expect(done1.status).toBe(0);
+  const done1Json = JSON.parse(done1.stdout);
+  expect(done1Json.sessionId).toBe("s1");
+  expect(done1Json.allDone).toBe(false);
+  expect(done1Json.nextPending.id).toBe("s2");
+
+  // s2 auto-selected, has ONLY chili2 and its OWN session-scoped rice batch
+  const showS2 = runCli(["--json", "cooking", "prep", "show"]);
+  expect(showS2.status).toBe(0);
+  const s2Json = JSON.parse(showS2.stdout);
+  expect(s2Json.sessionId).toBe("s2");
+  expect(s2Json.pots.map((p: { id: string }) => p.id)).toEqual(["chili2"]);
+  expect(s2Json.storage.rice).not.toBeNull();
+  expect(s2Json.storage.rice.detail).toContain("Day 4 prep");
+  expect(s2Json.storage.rice.detail).not.toContain("Prep day");
+
+  // Reject chili1 on s2 (strict session pot scoping), accept chili2 + s2 rice, start & finish s2
+  const badS2Steps = [
+    { id: "1", text: "Wrong pot", device: "stove", pot: "chili1", active: 5, wait: 20, after: [] },
+  ];
+  expect(runCli(["--json", "cooking", "prep", "set-steps", "--file", "-"], JSON.stringify(badS2Steps)).status).toBe(1);
+
+  const s2Steps = [
+    { id: "1", text: "Dice chicken for chili2", device: "counter", pot: "chili2", active: 8, wait: 0, after: [] },
+    { id: "2", text: "Simmer chili2", device: "stove", pot: "chili2", active: 5, wait: 20, after: ["1"] },
+    { id: "3", text: "Cook brown rice for s2", device: "stove", pot: "rice", active: 3, wait: 35, after: [] },
+  ];
+  expect(runCli(["--json", "cooking", "prep", "set-steps", "--file", "-"], JSON.stringify(s2Steps)).status).toBe(0);
+  expect(runCli(["--json", "cooking", "prep", "start"]).status).toBe(0);
+  const done2 = runCli(["--json", "cooking", "prep", "done"]);
+  expect(done2.status).toBe(0);
+  const done2Json = JSON.parse(done2.stdout);
+  expect(done2Json.sessionId).toBe("s2");
+  expect(done2Json.allDone).toBe(true);
+});

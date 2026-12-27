@@ -305,3 +305,205 @@ test("regression guards: CLI strict flags, set-raw gatekeeping, no fake health p
   expect(prepAfterUpdate.status).toBe(0);
   expect(JSON.parse(prepAfterUpdate.stdout).steps.length).toBeGreaterThan(0);
 });
+
+test("twice-a-week default 7-day 2-session component lifecycle and flexible short spans", () => {
+  const prof = runCli([
+    "--json",
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "178",
+    "--weight",
+    "76",
+    "--goal",
+    "cut",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,3,5",
+    "--training-time",
+    "evening",
+    "--people",
+    "1",
+    "--boxes",
+    "false",
+    "--burners",
+    "2",
+    "--kitchen",
+    "stove,microwave,pressure_cooker,air_fryer",
+  ]);
+  expect(prof.status).toBe(0);
+
+  // 1. Default `component auto` (no --days flag) -> 7 days & 2 sessions (s1, s2)
+  const auto7 = runCli(["--json", "cooking", "component", "auto"]);
+  expect(auto7.status).toBe(0);
+  const auto7Json = JSON.parse(auto7.stdout);
+  expect(auto7Json.mode).toBe("component");
+  expect(auto7Json.draft.draft.days.length).toBe(7);
+  expect(auto7Json.draft.draft.sessions.map((s: { id: string }) => s.id)).toEqual(["s1", "s2"]);
+
+  const applied = runCli(["--json", "cooking", "component", "apply"]);
+  expect(applied.status).toBe(0);
+  expect(JSON.parse(applied.stdout).shoppingCount).toBeGreaterThan(0);
+
+  // 2. Single weekly shopping list
+  const shop = runCli(["--json", "cooking", "shopping", "show"]);
+  expect(shop.status).toBe(0);
+  const shopJson = JSON.parse(shop.stdout);
+  expect(shopJson.toBuy.length).toBeGreaterThan(0);
+
+  // 3. Prep auto-selects s1 and lists both sessions with auto-generated steps
+  const prepS1 = runCli(["--json", "cooking", "prep", "show"]);
+  expect(prepS1.status).toBe(0);
+  const prepS1Json = JSON.parse(prepS1.stdout);
+  expect(prepS1Json.sessionId).toBe("s1");
+  expect(prepS1Json.sessions.length).toBe(2);
+  expect(prepS1Json.sessions[0].prepped).toBe(false);
+  expect(prepS1Json.sessions[1].prepped).toBe(false);
+  expect(prepS1Json.steps.length).toBeGreaterThan(0);
+
+  // Start & finish s1 -> reports s2 as next pending
+  const startS1 = runCli(["--json", "cooking", "prep", "start"]);
+  expect(startS1.status).toBe(0);
+  expect(JSON.parse(startS1.stdout).sessionId).toBe("s1");
+
+  const doneS1 = runCli(["--json", "cooking", "prep", "done"]);
+  expect(doneS1.status).toBe(0);
+  const doneS1Json = JSON.parse(doneS1.stdout);
+  expect(doneS1Json.sessionId).toBe("s1");
+  expect(doneS1Json.allDone).toBe(false);
+  expect(doneS1Json.nextPending.id).toBe("s2");
+
+  // Deviation on Day 6 should leave s1 completed & still inspectable while s2 stays pending
+  const devS2 = runCli([
+    "--json",
+    "cooking",
+    "plan",
+    "deviate",
+    "--day",
+    "6",
+    "--meal",
+    "dinner",
+    "--became",
+    "out",
+    "--place",
+    "bistro",
+    "--said",
+    "dinner out on day 6",
+  ]);
+  expect(devS2.status).toBe(0);
+
+  // 4. Prep auto-advances to s2; --session s1 still inspects s1; --session bogus fails cleanly
+  const prepS2 = runCli(["--json", "cooking", "prep", "show"]);
+  expect(prepS2.status).toBe(0);
+  const prepS2Json = JSON.parse(prepS2.stdout);
+  expect(prepS2Json.sessionId).toBe("s2");
+  expect(prepS2Json.sessions[0].prepped).toBe(true);
+  expect(prepS2Json.sessions[1].prepped).toBe(false);
+  expect(prepS2Json.steps.length).toBeGreaterThan(0);
+
+  const inspectS1 = runCli(["--json", "cooking", "prep", "show", "--session", "s1"]);
+  expect(inspectS1.status).toBe(0);
+  expect(JSON.parse(inspectS1.stdout).sessionId).toBe("s1");
+
+  const inspectBogus = runCli(["--json", "cooking", "prep", "show", "--session", "bogus"]);
+  expect(inspectBogus.status).toBe(1);
+  expect(inspectBogus.stderr + inspectBogus.stdout).toContain("s1");
+  expect(inspectBogus.stderr + inspectBogus.stdout).toContain("s2");
+
+  // Start & complete s2 -> allDone=true
+  const startS2 = runCli(["--json", "cooking", "prep", "start"]);
+  expect(startS2.status).toBe(0);
+  expect(JSON.parse(startS2.stdout).sessionId).toBe("s2");
+
+  const doneS2 = runCli(["--json", "cooking", "prep", "done"]);
+  expect(doneS2.status).toBe(0);
+  const doneS2Json = JSON.parse(doneS2.stdout);
+  expect(doneS2Json.sessionId).toBe("s2");
+  expect(doneS2Json.allDone).toBe(true);
+  expect(doneS2Json.nextPending).toBeNull();
+
+  // 5 & 6. Fresh dir checks for explicit 2-session override and flexible short span (--days 2)
+  const freshDir = mkdtempSync(join(tmpdir(), "hp-comp-flags-"));
+  try {
+    const runFresh = (args: string[]) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", freshDir, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: freshDir },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    expect(
+      runFresh([
+        "--json",
+        "profile",
+        "set",
+        "--sex",
+        "m",
+        "--age",
+        "30",
+        "--height",
+        "178",
+        "--weight",
+        "76",
+        "--goal",
+        "cut",
+        "--work",
+        "sedentary",
+        "--training-days",
+        "1,3,5",
+        "--training-time",
+        "evening",
+        "--people",
+        "1",
+        "--boxes",
+        "false",
+        "--burners",
+        "2",
+        "--kitchen",
+        "stove,microwave,pressure_cooker,air_fryer",
+      ]).status,
+    ).toBe(0);
+
+    const custom2s = runFresh([
+      "--json",
+      "cooking",
+      "component",
+      "auto",
+      "--days",
+      "7",
+      "--prep-day",
+      "1",
+      "--prep-part",
+      "morning",
+      "--prep-day-2",
+      "4",
+      "--prep-part-2",
+      "evening",
+      "--dry-run",
+    ]);
+    expect(custom2s.status).toBe(0);
+    const custom2sJson = JSON.parse(custom2s.stdout);
+    expect(custom2sJson.candidates[0].draft.sessions).toEqual([
+      { id: "s1", day: 1, part: "morning" },
+      { id: "s2", day: 4, part: "evening" },
+    ]);
+
+    const short2 = runFresh(["--json", "cooking", "component", "auto", "--days", "2", "--dry-run"]);
+    expect(short2.status).toBe(0);
+    const short2Json = JSON.parse(short2.stdout);
+    expect(short2Json.candidates[0].draft.days.length).toBe(2);
+    expect(short2Json.candidates[0].draft.sessions.length).toBe(1);
+  } finally {
+    rmSync(freshDir, { recursive: true, force: true });
+  }
+});

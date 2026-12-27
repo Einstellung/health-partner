@@ -76,6 +76,7 @@ import {
   type KeepsClass,
   type MealKey,
   type MealMode,
+  type PlannerRecord,
   type PrepRun,
   type ShoppingItem,
   type ShoppingState,
@@ -84,11 +85,13 @@ import {
 import { applyDeviation } from "./plan/week";
 import { checkDraft, type DraftResult } from "./planner/checks";
 import {
+  DEFAULT_PLAN_DAYS,
   MAX_DRAFT_ROUNDS,
   MAX_PLAN_DAYS,
   PREP_DAY,
   isBatchMain,
   parseDraft,
+  sortSessions,
   type DraftBatch,
   type PlanDraft,
 } from "./planner/draft";
@@ -157,6 +160,15 @@ export interface OpResult<T = Record<string, unknown>> {
 
 const ok = <T>(data: T, text: string): OpResult<T> => ({ ok: true, data, text });
 const fail = <T>(data: T, text: string): OpResult<T> => ({ ok: false, data, text });
+
+function isSessionPrepped(rec: PlannerRecord, sessionId: string, isFirst: boolean): boolean {
+  return Boolean(rec.preppedBySession?.[sessionId] ?? (isFirst ? rec.preppedAt : undefined));
+}
+
+function getSessionPrepRun(rec: PlannerRecord | undefined, sessionId: string, isFirst: boolean): PrepRun | undefined {
+  if (!rec) return undefined;
+  return rec.prepRuns?.[sessionId] ?? (isFirst ? rec.prepRun : undefined);
+}
 
 function libraryContextProfile(ctx: LoadedCookingContext): Pick<Profile, "kitchen" | "dislikes" | "unavailable" | "cookingOil"> {
   if (ctx.health) return toLegacyProfile(ctx.health, ctx.prefs);
@@ -555,19 +567,41 @@ export async function updateProfile(
         const burners = kitchenFor(legacy).burners;
         const people = legacy.people ?? 1;
         const nextPrepSteps = { ...ctx.planFile.prepSteps };
-        let nextKey = rec.prepRun?.key;
-        if (filled.draft.sessions.length && filled.draft.batches.length) {
-          const activeSolved = rec.preppedAt ? solved : madeOnlyComponentPlan(solved, plan, rec.start);
-          const activeDraft = rec.preppedAt ? filled.draft : madeOnlyComponentDraft(filled.draft, plan, rec.start);
-          if (activeDraft.sessions.length && activeDraft.batches.length) {
-            nextKey = computeComponentPrepKey(activeSolved, activeDraft, activeDraft.sessions[0]!.id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people);
+        const sortedSessions = sortSessions(filled.draft.sessions);
+        const nextKeyBySession: Record<string, string> = {};
+        if (sortedSessions.length && filled.draft.batches.length) {
+          for (let i = 0; i < sortedSessions.length; i++) {
+            const session = sortedSessions[i]!;
+            const isFirst = i === 0;
+            const sessionPrepped = isSessionPrepped(rec, session.id, isFirst);
+            const activeSolved = sessionPrepped ? solved : madeOnlyComponentPlan(solved, plan, rec.start);
+            const activeDraft = sessionPrepped ? filled.draft : madeOnlyComponentDraft(filled.draft, plan, rec.start);
+            if (!activeDraft.batches.some((b) => b.session === session.id)) continue;
+            const sKey = computeComponentPrepKey(activeSolved, activeDraft, session.id, devices, burners, people);
+            nextKeyBySession[session.id] = sKey;
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
-              nextPrepSteps[nextKey] = renumber(rawSteps, scheduled.order);
+              nextPrepSteps[sKey] = renumber(rawSteps, scheduled.order);
             }
           }
         }
+        const firstSessionId = sortedSessions[0]?.id;
+        const nextPrepRuns: Record<string, PrepRun> = {};
+        for (const [sid, run] of Object.entries(rec.prepRuns ?? {})) {
+          if (nextKeyBySession[sid] && run.key === nextKeyBySession[sid]) nextPrepRuns[sid] = run;
+        }
+        if (
+          rec.prepRun &&
+          firstSessionId &&
+          !nextPrepRuns[firstSessionId] &&
+          nextKeyBySession[firstSessionId] &&
+          rec.prepRun.key === nextKeyBySession[firstSessionId]
+        ) {
+          nextPrepRuns[firstSessionId] = rec.prepRun;
+        }
+        const keepLegacyRun =
+          Boolean(rec.prepRun && firstSessionId && nextKeyBySession[firstSessionId] && rec.prepRun.key === nextKeyBySession[firstSessionId]);
         updatedPlan = {
           ...resolveComponentWeek(plan, legacy, targets, { draft: filled.draft, lib: nextLib, solved }),
           planner: {
@@ -576,7 +610,11 @@ export async function updateProfile(
             draft: filled.draft,
             picks: rec.picks,
             ...(rec.preppedAt ? { preppedAt: rec.preppedAt } : {}),
-            ...(rec.prepRun && rec.prepRun.key === nextKey ? { prepRun: rec.prepRun } : {}),
+            ...(rec.preppedBySession && Object.keys(rec.preppedBySession).length
+              ? { preppedBySession: { ...rec.preppedBySession } }
+              : {}),
+            ...(keepLegacyRun ? { prepRun: rec.prepRun } : {}),
+            ...(Object.keys(nextPrepRuns).length ? { prepRuns: nextPrepRuns } : {}),
           },
           revision: plan.revision + 1,
         };
@@ -1217,8 +1255,8 @@ export async function autoComponentDraft(
   }
   const offset = Math.min(6, Math.max(0, Math.round(Number(opts.start ?? 0)) || 0));
   const startDate = addDays(ctx.today, offset);
-  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? 3)));
-  if (offset === 0 && opts.prepDay === PREP_DAY) {
+  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? DEFAULT_PLAN_DAYS)));
+  if (offset === 0 && (opts.prepDay === PREP_DAY || opts.prepDay2 === PREP_DAY)) {
     return fail(
       { error: "prep_day_in_past" },
       "Session is on day 0 (the day before Day 1), but start=0 means Day 1 is today. Pass start=1 or schedule the session on Day 1+.",
@@ -1434,11 +1472,14 @@ export async function applyDraft(
       const devices = [...kitchenOf(profile)].sort();
       const burners = kitchenFor(profile).burners;
       const people = profile.people ?? 1;
-      const key = computeComponentPrepKey(result.plan, result.draft, result.draft.sessions[0]!.id, devices, burners, people);
-      const rawSteps = defaultComponentPrepSteps(result.draft, result.plan, devices, people);
-      if (rawSteps.length) {
-        const scheduled = schedule(rawSteps, { burners });
-        nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+      for (const session of sortSessions(result.draft.sessions)) {
+        if (!result.draft.batches.some((b) => b.session === session.id)) continue;
+        const key = computeComponentPrepKey(result.plan, result.draft, session.id, devices, burners, people);
+        const rawSteps = defaultComponentPrepSteps(result.draft, result.plan, devices, people, session.id);
+        if (rawSteps.length) {
+          const scheduled = schedule(rawSteps, { burners });
+          nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+        }
       }
     }
 
@@ -1651,11 +1692,14 @@ export async function setBatchRaw(
     if (checked.draft.sessions.length && checked.draft.batches.length) {
       const devices = [...kitchenOf(profile)].sort();
       const burners = kitchenFor(profile).burners;
-      const key = computeComponentPrepKey(checked.result.plan, checked.draft, checked.draft.sessions[0]!.id, devices, burners, people);
-      const rawSteps = defaultComponentPrepSteps(checked.draft, checked.result.plan, devices, people);
-      if (rawSteps.length) {
-        const scheduled = schedule(rawSteps, { burners });
-        nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+      for (const session of sortSessions(checked.draft.sessions)) {
+        if (!checked.draft.batches.some((b) => b.session === session.id)) continue;
+        const key = computeComponentPrepKey(checked.result.plan, checked.draft, session.id, devices, burners, people);
+        const rawSteps = defaultComponentPrepSteps(checked.draft, checked.result.plan, devices, people, session.id);
+        if (rawSteps.length) {
+          const scheduled = schedule(rawSteps, { burners });
+          nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
+        }
       }
     }
     await savePlanFile(
@@ -1808,15 +1852,21 @@ export async function recordDeviation(
             nextShopping.have,
           ),
         );
-        if (!nextPlan.planner?.preppedAt) {
-          const activePlan = madeOnlyComponentPlan(checked.result.plan, nextPlan, nextPlan.planner!.start);
-          const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, nextPlan.planner!.start);
-          if (activeDraft.sessions.length && activeDraft.batches.length) {
-            const devices = [...kitchenOf(ctx.charter.profile)].sort();
-            const burners = kitchenFor(ctx.charter.profile).burners;
-            const people = ctx.charter.profile.people ?? 1;
-            const key = computeComponentPrepKey(activePlan, activeDraft, activeDraft.sessions[0]!.id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people);
+        const rec = nextPlan.planner;
+        if (rec) {
+          const sortedSessions = sortSessions(checked.draft.sessions);
+          const devices = [...kitchenOf(ctx.charter.profile)].sort();
+          const burners = kitchenFor(ctx.charter.profile).burners;
+          const people = ctx.charter.profile.people ?? 1;
+          for (let i = 0; i < sortedSessions.length; i++) {
+            const session = sortedSessions[i]!;
+            const isFirst = i === 0;
+            if (isSessionPrepped(rec, session.id, isFirst)) continue;
+            const activePlan = madeOnlyComponentPlan(checked.result.plan, nextPlan, rec.start);
+            const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, rec.start);
+            if (!activeDraft.batches.some((b) => b.session === session.id)) continue;
+            const key = computeComponentPrepKey(activePlan, activeDraft, session.id, devices, burners, people);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps = { ...nextPrepSteps, [key]: renumber(rawSteps, scheduled.order) };
@@ -2039,6 +2089,14 @@ interface PrepPotView {
   rows: { food: string; name: string; grams: number; weightBasis?: "dry_for_cooked" | "as_planned"; cookedGrams?: number }[];
 }
 
+interface PrepSessionSummary {
+  id: string;
+  day: number;
+  date: string;
+  part: CookPart;
+  prepped: boolean;
+}
+
 interface ResolvedPrepContext {
   mode: "dish" | "component";
   plan: WeekPlan;
@@ -2049,11 +2107,17 @@ interface ResolvedPrepContext {
   sessionId: string;
   sessionDate: string;
   sessionPart: CookPart;
+  isFirstSession: boolean;
+  sessions: PrepSessionSummary[];
   devices: Equipment[];
   burners: number;
   key: string;
   storage: StorageText;
 }
+
+type PrepContextResult =
+  | { ok: true; prep: ResolvedPrepContext }
+  | { ok: false; error: "no_prep" | "unknown_session"; message: string; availableSessions?: string[] };
 
 function computeComponentPrepKey(
   solved: SolvedComponentPlan,
@@ -2077,7 +2141,9 @@ function computeComponentPrepKey(
     pots,
     devices: [...devices].sort(),
     burners,
-    batches: draft.batches.map((b) => [b.id, b.rawG ?? null]),
+    batches: draft.batches
+      .filter((b) => b.session === sessionId)
+      .map((b) => [b.id, b.rawG ?? null]),
   });
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
@@ -2103,14 +2169,55 @@ function computePrepKey(
     pots,
     devices: [...devices].sort(),
     burners,
-    batches: draft.batches.map((b) => [b.id, b.rawG ?? null]),
+    batches: draft.batches
+      .filter((b) => b.session === sessionId)
+      .map((b) => [b.id, b.rawG ?? null]),
   });
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
 
-function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | null {
+function selectSession(
+  rec: PlannerRecord,
+  rawSessions: Parameters<typeof sortSessions>[0],
+  requestedSessionId?: string,
+):
+  | { ok: true; session: ReturnType<typeof sortSessions>[number]; isFirst: boolean; summaries: PrepSessionSummary[] }
+  | { ok: false; error: "no_prep" | "unknown_session"; message: string; availableSessions?: string[] } {
+  const sorted = sortSessions(rawSessions);
+  if (!sorted.length) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
+  const summaries: PrepSessionSummary[] = sorted.map((s, idx) => ({
+    id: s.id,
+    day: s.day,
+    date: addDays(rec.start, s.day - 1),
+    part: s.part,
+    prepped: isSessionPrepped(rec, s.id, idx === 0),
+  }));
+  if (requestedSessionId !== undefined && requestedSessionId.trim() !== "") {
+    const target = requestedSessionId.trim();
+    const idx = sorted.findIndex((s) => s.id === target);
+    if (idx === -1) {
+      const ids = sorted.map((s) => s.id);
+      return {
+        ok: false,
+        error: "unknown_session",
+        message: `Unknown prep session "${target}". Available session(s): ${ids.join(", ")}.`,
+        availableSessions: ids,
+      };
+    }
+    return { ok: true, session: sorted[idx]!, isFirst: idx === 0, summaries };
+  }
+  const nextPendingIdx = summaries.findIndex((s) => !s.prepped);
+  const pickIdx = nextPendingIdx !== -1 ? nextPendingIdx : sorted.length - 1;
+  return { ok: true, session: sorted[pickIdx]!, isFirst: pickIdx === 0, summaries };
+}
+
+function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: string): PrepContextResult {
   const plan = ctx.planFile.plan;
-  if (!plan?.planner || !ctx.charter || !ctx.targets) return null;
+  if (!plan?.planner || !ctx.charter || !ctx.targets) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
   const profile = ctx.charter.profile;
   const devices = [...kitchenOf(profile)].sort();
   const burners = kitchenFor(profile).burners;
@@ -2121,11 +2228,15 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
     const checked = checkComponentRecord(plan, profile, ctx.targets);
     const baseSolved = checked?.result.plan;
     const baseDraft = checked?.draft;
-    if (!checked || !baseSolved || !baseDraft) return null;
-    const solved = plan.planner.preppedAt ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
-    const draft = plan.planner.preppedAt ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
-    const session = draft.sessions[0];
-    if (!session) return null;
+    if (!checked || !baseSolved || !baseDraft) {
+      return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+    }
+    const sel = selectSession(plan.planner, baseDraft.sessions, requestedSessionId);
+    if (!sel.ok) return sel;
+    const session = sel.session;
+    const sessionPrepped = isSessionPrepped(plan.planner, session.id, sel.isFirst);
+    const solved = sessionPrepped ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
+    const draft = sessionPrepped ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
     const sp = planComponentStorage({
       draft,
       plan: solved,
@@ -2160,27 +2271,36 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
       };
     });
     return {
-      mode: "component",
-      plan,
-      profile,
-      lib: checked.lib,
-      batchIds: sessionBatches.map((b) => b.id),
-      pots,
-      sessionId: session.id,
-      sessionDate: addDays(plan.planner.start, session.day - 1),
-      sessionPart: session.part,
-      devices,
-      burners,
-      key: computeComponentPrepKey(solved, draft, session.id, devices, burners, people),
-      storage: formatComponentStorageText(sp, draft, checked.lib),
+      ok: true,
+      prep: {
+        mode: "component",
+        plan,
+        profile,
+        lib: checked.lib,
+        batchIds: sessionBatches.map((b) => b.id),
+        pots,
+        sessionId: session.id,
+        sessionDate: addDays(plan.planner.start, session.day - 1),
+        sessionPart: session.part,
+        isFirstSession: sel.isFirst,
+        sessions: sel.summaries,
+        devices,
+        burners,
+        key: computeComponentPrepKey(solved, draft, session.id, devices, burners, people),
+        storage: formatComponentStorageText(sp, draft, checked.lib),
+      },
     };
   }
 
   const checked = checkPlannerRecord(plan, profile, ctx.targets);
   const solved = checked?.result.plan;
   const draft = checked?.draft;
-  const session = draft?.sessions[0];
-  if (!checked || !solved || !draft || !session) return null;
+  if (!checked || !solved || !draft) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
+  const sel = selectSession(plan.planner, draft.sessions, requestedSessionId);
+  if (!sel.ok) return sel;
+  const session = sel.session;
   const sp =
     checked.result.storage && Object.keys(have).length === 0
       ? checked.result.storage
@@ -2192,6 +2312,12 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
           library: checked.lib,
           people,
         });
+  const formatted = storageText(sp, checked.lib);
+  const hasRiceBatches = (sp.riceBatches?.length ?? 0) > 0 || (formatted.rices?.length ?? 0) > 0;
+  const sessionRice = formatted.rices?.find((r) => r.sessionId === session.id) ?? null;
+  const storage: StorageText = hasRiceBatches
+    ? { ...formatted, rice: sessionRice ? { name: sessionRice.name, detail: sessionRice.detail } : null }
+    : formatted;
   const sessionBatches = draft.batches.filter((b) => b.session === session.id);
   const pots: PrepPotView[] = sessionBatches.map((b) => {
     const dish = checked.lib.dish(b.dish);
@@ -2211,19 +2337,24 @@ function resolvePrepContext(ctx: LoadedCookingContext): ResolvedPrepContext | nu
     };
   });
   return {
-    mode: "dish",
-    plan,
-    profile,
-    lib: checked.lib,
-    batchIds: sessionBatches.map((b) => b.id),
-    pots,
-    sessionId: session.id,
-    sessionDate: addDays(plan.planner.start, session.day - 1),
-    sessionPart: session.part,
-    devices,
-    burners,
-    key: computePrepKey(solved, draft, session.id, devices, burners, people),
-    storage: storageText(sp, checked.lib),
+    ok: true,
+    prep: {
+      mode: "dish",
+      plan,
+      profile,
+      lib: checked.lib,
+      batchIds: sessionBatches.map((b) => b.id),
+      pots,
+      sessionId: session.id,
+      sessionDate: addDays(plan.planner.start, session.day - 1),
+      sessionPart: session.part,
+      isFirstSession: sel.isFirst,
+      sessions: sel.summaries,
+      devices,
+      burners,
+      key: computePrepKey(solved, draft, session.id, devices, burners, people),
+      storage,
+    },
   };
 }
 
@@ -2263,17 +2394,21 @@ function formatTimelineLines(view: TimelineView): string[] {
   return lines;
 }
 
-export async function showPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function showPrep(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) {
-    return ok({ prep: null }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    if (resolved.error === "unknown_session") {
+      return fail({ error: resolved.error, sessionId, sessions: resolved.availableSessions }, resolved.message);
+    }
+    return ok({ prep: null }, resolved.message);
   }
+  const prep = resolved.prep;
 
   const pots = prep.pots;
 
   const steps = ctx.planFile.prepSteps[prep.key] ?? null;
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = steps
     ? timelineView({
         steps: withPackStep(steps),
@@ -2284,8 +2419,20 @@ export async function showPrep(root = dataDir(), now: number = Date.now()): Prom
       })
     : null;
 
+  const sessionIdx = prep.sessions.findIndex((s) => s.id === prep.sessionId) + 1;
+  const sessionHeader =
+    prep.sessions.length > 1
+      ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`
+      : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
   const lines: string[] = [
-    `Prep session: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`,
+    sessionHeader,
+    ...(prep.sessions.length > 1
+      ? [
+          `Sessions: ${prep.sessions
+            .map((s) => `${s.id} (${s.date} ${s.part}, ${s.prepped ? "done" : "pending"})`)
+            .join(", ")}`,
+        ]
+      : []),
     `Kitchen: ${prep.devices.join(", ")} (${prep.burners} burners) | Boxes: ${prep.profile.boxes !== false}`,
     "Pots:",
     ...pots.map(
@@ -2314,6 +2461,8 @@ export async function showPrep(root = dataDir(), now: number = Date.now()): Prom
   return ok(
     {
       key: prep.key,
+      sessionId: prep.sessionId,
+      sessions: prep.sessions,
       date: prep.sessionDate,
       part: prep.sessionPart,
       pots,
@@ -2327,10 +2476,21 @@ export async function showPrep(root = dataDir(), now: number = Date.now()): Prom
   );
 }
 
-export async function setPrepSteps(raw: unknown, root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function setPrepSteps(
+  raw: unknown,
+  root = dataDir(),
+  now: number = Date.now(),
+  sessionId?: string,
+): Promise<OpResult> {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail(
+      { error: resolved.error, ...(resolved.availableSessions ? { sessions: resolved.availableSessions } : {}) },
+      resolved.message,
+    );
+  }
+  const prep = resolved.prep;
 
   const potIds = new Set(prep.batchIds);
   if (prep.storage.rice) potIds.add(RICE_POT);
@@ -2359,24 +2519,34 @@ export async function setPrepSteps(raw: unknown, root = dataDir(), now: number =
   });
   const mins = timelineMinutes(ordered, kitchen);
   return ok(
-    { key: prep.key, ...mins, view },
-    `Saved ${ordered.length} prep steps (~${mins.activeMin}m active, ~${mins.totalMin}m total):\n${formatTimelineLines(view).join("\n")}`,
+    { key: prep.key, sessionId: prep.sessionId, ...mins, view },
+    `Saved ${ordered.length} prep steps for session ${prep.sessionId} (~${mins.activeMin}m active, ~${mins.totalMin}m total):\n${formatTimelineLines(view).join("\n")}`,
   );
 }
 
-export async function startPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function startPrep(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail(
+      { error: resolved.error, ...(resolved.availableSessions ? { sessions: resolved.availableSessions } : {}) },
+      resolved.message,
+    );
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
-  if (!steps) return fail({ error: "no_steps" }, "Upload prep steps with `cooking prep set-steps` before starting.");
+  if (!steps) return fail({ error: "no_steps" }, `Upload prep steps for session ${prep.sessionId} with \`cooking prep set-steps\` before starting.`);
 
-  const existing = runFor(prep.plan.planner?.prepRun, prep.key);
+  const existing = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const run: PrepRun = existing ?? startRun(prep.key, now);
   if (!existing && prep.plan.planner) {
     const nextPlan: WeekPlan = {
       ...prep.plan,
-      planner: { ...prep.plan.planner, prepRun: run },
+      planner: {
+        ...prep.plan.planner,
+        prepRun: run,
+        prepRuns: { ...(prep.plan.planner.prepRuns ?? {}), [prep.sessionId]: run },
+      },
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
   }
@@ -2392,7 +2562,16 @@ export async function startPrep(root = dataDir(), now: number = Date.now()): Pro
   const leftLine = sayLeft(view);
   const due = nextWaitDue(view, runMinute(run, now));
   return ok(
-    { key: prep.key, startedAt: run.startedAt, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view },
+    {
+      key: prep.key,
+      sessionId: prep.sessionId,
+      startedAt: run.startedAt,
+      now: nowLine,
+      next: nextLine,
+      left: leftLine,
+      nextWaitDue: due,
+      view,
+    },
     `${nowLine}\n${nextLine}\n${leftLine}`,
   );
 }
@@ -2403,14 +2582,21 @@ export async function prepEvent(
   minutes?: number,
   root = dataDir(),
   now: number = Date.now(),
+  sessionId?: string,
 ): Promise<OpResult> {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail(
+      { error: resolved.error, ...(resolved.availableSessions ? { sessions: resolved.availableSessions } : {}) },
+      resolved.message,
+    );
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
-  if (!steps) return fail({ error: "no_steps" }, "No prep steps stored for this session.");
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
-  if (!run) return fail({ error: "not_started" }, "Prep session has not started yet. Call `cooking prep start` first.");
+  if (!steps) return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
+  if (!run) return fail({ error: "not_started" }, `Prep session ${prep.sessionId} has not started yet. Call \`cooking prep start\` first.`);
 
   const allSteps = withPackStep(steps);
   const kitchen = { burners: prep.burners };
@@ -2444,7 +2630,11 @@ export async function prepEvent(
   if (prep.plan.planner) {
     const nextPlan: WeekPlan = {
       ...prep.plan,
-      planner: { ...prep.plan.planner, prepRun: res.run },
+      planner: {
+        ...prep.plan.planner,
+        prepRun: res.run,
+        prepRuns: { ...(prep.plan.planner.prepRuns ?? {}), [prep.sessionId]: res.run },
+      },
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
   }
@@ -2462,18 +2652,24 @@ export async function prepEvent(
   const due = nextWaitDue(afterView, nowMin);
   const finished = afterView.steps.every((s) => s.status === "done");
   return ok(
-    { applied: true, stepId, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view: afterView },
+    { applied: true, sessionId: prep.sessionId, stepId, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view: afterView },
     `${nowLine}\n${nextLine}\n${leftLine}`,
   );
 }
 
-export async function prepStatus(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function prepStatus(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail(
+      { error: resolved.error, ...(resolved.availableSessions ? { sessions: resolved.availableSessions } : {}) },
+      resolved.message,
+    );
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
-  if (!steps) return fail({ error: "no_steps" }, "No prep steps stored for this session.");
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  if (!steps) return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = timelineView({
     steps: withPackStep(steps),
     kitchen: { burners: prep.burners },
@@ -2495,22 +2691,81 @@ export async function prepStatus(root = dataDir(), now: number = Date.now()): Pr
     ...formatTimelineLines(view),
   ];
   return ok(
-    { started: view.started, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view },
+    {
+      sessionId: prep.sessionId,
+      sessions: prep.sessions,
+      started: view.started,
+      finished,
+      now: nowLine,
+      next: nextLine,
+      left: leftLine,
+      nextWaitDue: due,
+      view,
+    },
     lines.join("\n"),
   );
 }
 
-export async function finishPrep(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+export async function finishPrep(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
   const plan = ctx.planFile.plan;
   if (!plan?.planner) return fail({ error: "no_prep" }, "No planner meal plan to mark prepped.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    if (resolved.error === "unknown_session") {
+      return fail({ error: resolved.error, sessionId, sessions: resolved.availableSessions }, resolved.message);
+    }
+    if (sessionId) {
+      return fail({ error: resolved.error }, resolved.message);
+    }
+    const nextPlan: WeekPlan = {
+      ...plan,
+      planner: { ...plan.planner, preppedAt: now },
+      revision: plan.revision + 1,
+    };
+    await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
+    return ok({ preppedAt: now }, "Batch prep marked complete.");
+  }
+
+  const prep = resolved.prep;
+  const nextPreppedBySession: Record<string, number> = {
+    ...(plan.planner.preppedBySession ?? {}),
+    [prep.sessionId]: now,
+  };
+  const updatedSessions = prep.sessions.map((s, idx) => ({
+    ...s,
+    prepped: Boolean(nextPreppedBySession[s.id] ?? (idx === 0 ? plan.planner!.preppedAt : undefined)),
+  }));
+  const allDone = updatedSessions.every((s) => s.prepped);
+  const nextPending = updatedSessions.find((s) => !s.prepped) ?? null;
   const nextPlan: WeekPlan = {
     ...plan,
-    planner: { ...plan.planner, preppedAt: now },
+    planner: {
+      ...plan.planner,
+      preppedBySession: nextPreppedBySession,
+      ...(allDone ? { preppedAt: now } : {}),
+    },
     revision: plan.revision + 1,
   };
   await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
-  return ok({ preppedAt: now }, "Batch prep marked complete.");
+
+  const msg =
+    updatedSessions.length > 1
+      ? nextPending
+        ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).`
+        : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.`
+      : `Batch prep session ${prep.sessionId} marked complete.`;
+  return ok(
+    {
+      sessionId: prep.sessionId,
+      preppedAt: allDone ? now : (plan.planner.preppedAt ?? null),
+      preppedBySession: nextPreppedBySession,
+      allDone,
+      nextPending,
+      sessions: updatedSessions,
+    },
+    msg,
+  );
 }
 
 export { FOOD_TAGS, PACK_STEP_ID };

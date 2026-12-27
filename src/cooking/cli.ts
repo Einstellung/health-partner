@@ -278,7 +278,7 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   draft propose --file <draft.json> | -
   draft show
   draft apply [--draft-id <id>]
-  component auto [--days 1..3] [--start 0|1] [--prep-day N] [--prep-part morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
+  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
@@ -294,12 +294,12 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`)
   shopping remove <name>
   shopping replace <from> <to> [--qty "..."]
   shopping done
-  prep show
-  prep set-steps --file <steps.json> | -
-  prep start
-  prep event <stepNumOrId> started|done|more [minutes]
-  prep status
-  prep done
+  prep show [--session <id>]
+  prep set-steps [--session <id>] --file <steps.json> | -
+  prep start [--session <id>]
+  prep event <stepNumOrId> started|done|more [minutes] [--session <id>]
+  prep status [--session <id>]
+  prep done [--session <id>]
   usda search|portions|analyze|day|shop|targets ... (offline USDA FoodData Central engine; pass --help after subcommand)
 `;
 
@@ -311,7 +311,8 @@ const PROFILE_SET_FLAGS = [
 ] as const;
 
 const COMPONENT_AUTO_FLAGS = [
-  "days", "start", "prep-day", "prepDay", "prep-part", "prepPart",
+  "days", "start", "sessions", "prep-day", "prepDay", "prep-part", "prepPart",
+  "prep-day-2", "prepDay2", "prep-part-2", "prepPart2",
   "proteins", "exclude", "only-proteins", "onlyProteins", "prefer-proteins", "preferProteins",
   "require-proteins", "requireProteins", "max-consecutive", "maxConsecutive",
   "max-per-protein", "maxPerProtein", "max-batch-proteins", "maxBatchProteins",
@@ -540,32 +541,45 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
 
     case "prep": {
       if (!sub || sub === "show") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep show")) return;
-        return emit(await showPrep(args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep show")) return;
+        return emit(await showPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "set-steps") {
-        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking prep set-steps")) return;
-        return emit(await setPrepSteps(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["file", "session", "help"], args.json, "cooking prep set-steps")) return;
+        return emit(
+          await setPrepSteps(readJsonPayload(args.flags, rest[0]), args.dir, Date.now(), strFlag(args.flags, "session")),
+          args.json,
+        );
       }
       if (sub === "start") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep start")) return;
-        return emit(await startPrep(args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep start")) return;
+        return emit(await startPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "event") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep event")) return;
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep event")) return;
         const [stepRef, kind, mins] = rest;
         if (!stepRef || (kind !== "started" && kind !== "done" && kind !== "more")) {
-          return failOutput(args.json, "Usage: cooking prep event <stepNumOrId> started|done|more [minutes]");
+          return failOutput(args.json, "Usage: cooking prep event <stepNumOrId> started|done|more [minutes] [--session <id>]");
         }
-        return emit(await prepEvent(stepRef, kind, mins !== undefined ? Number(mins) : undefined, args.dir), args.json);
+        return emit(
+          await prepEvent(
+            stepRef,
+            kind,
+            mins !== undefined ? Number(mins) : undefined,
+            args.dir,
+            Date.now(),
+            strFlag(args.flags, "session"),
+          ),
+          args.json,
+        );
       }
       if (sub === "status") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep status")) return;
-        return emit(await prepStatus(args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep status")) return;
+        return emit(await prepStatus(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "done") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep done")) return;
-        return emit(await finishPrep(args.dir), args.json);
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep done")) return;
+        return emit(await finishPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       return failOutput(args.json, `Unknown prep subcommand "${sub}".`);
     }
@@ -616,13 +630,17 @@ export async function runCookingCommand(args: ParsedArgs): Promise<void> {
           if (food?.trim() && Number.isFinite(g) && g > 0) raw[food.trim()] = g;
         }
         const prepPart = strFlag(args.flags, "prep-part") ?? strFlag(args.flags, "prepPart");
+        const prepPart2 = strFlag(args.flags, "prep-part-2") ?? strFlag(args.flags, "prepPart2");
         return emit(
           await autoComponentDraft(
             {
               days: numFlag(args.flags, "days"),
               start: numFlag(args.flags, "start"),
+              sessions: numFlag(args.flags, "sessions"),
               prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
               ...(prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {}),
+              prepDay2: numFlag(args.flags, "prep-day-2") ?? numFlag(args.flags, "prepDay2"),
+              ...(prepPart2 === "morning" || prepPart2 === "afternoon" || prepPart2 === "evening" ? { prepPart2 } : {}),
               proteins: listFlag(args.flags, "proteins"),
               exclude: listFlag(args.flags, "exclude"),
               onlyProteins: listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins"),

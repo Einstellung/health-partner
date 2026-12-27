@@ -2226,15 +2226,24 @@ function fishMeals(plan) {
 }
 
 // src/cooking/planner/draft.ts
-var MAX_PLAN_DAYS = 3;
+var MAX_PLAN_DAYS = 7;
+var DEFAULT_PLAN_DAYS = 7;
 var PREP_DAY = 0;
 var POT_MEALS = { min: 1, max: 3 };
-var MAX_PREP_SESSIONS = 1;
+var MAX_PREP_SESSIONS = 2;
 var MAX_DRAFT_ROUNDS = 4;
 var PLAN_SLOTS = ["breakfast", "lunch", "dinner"];
 var MAIN_SLOTS = ["lunch", "dinner"];
 function isBatchMain(main) {
   return "batch" in main;
+}
+var SESSION_PART_ORDER = {
+  morning: 0,
+  afternoon: 1,
+  evening: 2
+};
+function sortSessions(sessions) {
+  return [...sessions].sort((a, b) => a.day - b.day || (SESSION_PART_ORDER[a.part] ?? 9) - (SESSION_PART_ORDER[b.part] ?? 9));
 }
 function mealName(day, slot) {
   return day === PREP_DAY ? `Day 0 ${slot} (the prep day)` : `Day ${day} ${slot}`;
@@ -4787,6 +4796,7 @@ function planLibrary(profile, dishes = libraryDishes()) {
 }
 
 // src/cooking/planner/rice.ts
+var SLOT_AT = { lunch: 0.5, dinner: 1.5 };
 function stapleOf(draft, lib, day, slot) {
   const main = draftMeal(draft, day, slot)?.main;
   if (!main)
@@ -4808,6 +4818,17 @@ function riceMeals(draft, lib) {
   }
   return out;
 }
+function sessionForMeal(sessions, meal) {
+  const ordered = sortSessions(sessions);
+  let chosen = null;
+  for (const s of ordered) {
+    const partAt = SESSION_PART_ORDER[s.part] ?? 9;
+    if (meal.day > s.day || meal.day === s.day && SLOT_AT[meal.slot] > partAt) {
+      chosen = s;
+    }
+  }
+  return chosen;
+}
 function planRice(draft, lib) {
   const counts = new Map;
   for (const r of riceMeals(draft, lib))
@@ -4817,6 +4838,39 @@ function planRice(draft, lib) {
     if (best === null || n > (counts.get(best) ?? 0))
       best = staple;
   return best;
+}
+function planRiceBySession(draft, lib) {
+  const out = new Map;
+  const meals = riceMeals(draft, lib);
+  if (!meals.length)
+    return out;
+  if (draft.sessions.length <= 1) {
+    const single = planRice(draft, lib);
+    if (single) {
+      for (const { meal } of meals) {
+        const key = sessionForMeal(draft.sessions, meal)?.id ?? "__pre__";
+        if (!out.has(key))
+          out.set(key, single);
+      }
+    }
+    return out;
+  }
+  const countsByKey = new Map;
+  for (const { meal, staple } of meals) {
+    const key = sessionForMeal(draft.sessions, meal)?.id ?? "__pre__";
+    const counts = countsByKey.get(key) ?? new Map;
+    counts.set(staple, (counts.get(staple) ?? 0) + 1);
+    countsByKey.set(key, counts);
+  }
+  for (const [key, counts] of countsByKey) {
+    let best = null;
+    for (const [staple, n] of counts)
+      if (best === null || n > (counts.get(best) ?? 0))
+        best = staple;
+    if (best)
+      out.set(key, best);
+  }
+  return out;
 }
 
 // src/cooking/messages-en.ts
@@ -6270,10 +6324,10 @@ function solveDraft(draft, lib, targets, people = 1, prepTarget = targets[0]) {
 // src/cooking/planner/storage.ts
 var BOX_ML = 750;
 var RAW_FREEZER_WEEKS = 4;
-var PART_AT = { morning: 0, afternoon: 1, evening: 2 };
-var SLOT_AT = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 };
+var PART_AT = SESSION_PART_ORDER;
+var SLOT_AT2 = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 };
 var OPENED_CHECKED = new Set(["d1-2", "d3-5", "w1"]);
-var timeAt = (p) => p.day * 10 + (p.slot ? SLOT_AT[p.slot] : 0);
+var timeAt = (p) => p.day * 10 + (p.slot ? SLOT_AT2[p.slot] : 0);
 var sameTime = (a, b) => a.day === b.day && a.slot === b.slot;
 var byTime = (a, b) => timeAt(a) - timeAt(b);
 function linesAt(plan, m) {
@@ -6283,23 +6337,14 @@ function sessionOf(draft, batchId) {
   const batch = draft.batches.find((b) => b.id === batchId);
   return draft.sessions.find((s) => s.id === batch?.session) ?? null;
 }
-function afterSession(s, meal) {
-  return meal.day > s.day || meal.day === s.day && SLOT_AT[meal.slot] > (PART_AT[s.part] ?? 9);
-}
 function prepMeal(draft, batchId) {
   const s = sessionOf(draft, batchId);
   if (!s)
     return null;
-  const slot = MAIN_SLOTS.find((m) => SLOT_AT[m] > (PART_AT[s.part] ?? 9));
+  const slot = MAIN_SLOTS.find((m) => SLOT_AT2[m] > (PART_AT[s.part] ?? 9));
   return slot ? { day: s.day, slot } : null;
 }
-function riceBatch(draft, plan, lib, people) {
-  const staple = planRice(draft, lib);
-  if (!staple)
-    return null;
-  const all = riceMeals(draft, lib).filter((r) => r.staple === staple).map((r) => r.meal);
-  const session = draft.sessions[0];
-  const meals = session ? all.filter((m) => afterSession(session, m)) : all;
+function makeRiceBatch(plan, lib, people, staple, meals, session) {
   const first = meals[0];
   if (!first)
     return null;
@@ -6308,10 +6353,11 @@ function riceBatch(draft, plan, lib, people) {
   const grams = lines2.filter((l) => l.food === food).reduce((sum, l) => sum + l.grams, 0) * people;
   let eatenNow = { ...first };
   if (session) {
-    const slot = MAIN_SLOTS.find((m) => SLOT_AT[m] > (PART_AT[session.part] ?? 9));
+    const slot = MAIN_SLOTS.find((m) => SLOT_AT2[m] > (PART_AT[session.part] ?? 9));
     eatenNow = slot && first.day === session.day && first.slot === slot ? { ...first } : null;
   }
   return {
+    ...session ? { sessionId: session.id } : {},
     staple,
     food,
     grams: Math.round(grams),
@@ -6321,6 +6367,33 @@ function riceBatch(draft, plan, lib, people) {
     eatenNow
   };
 }
+function riceBatches(draft, plan, lib, people) {
+  const allRice = riceMeals(draft, lib);
+  if (!allRice.length)
+    return [];
+  if (draft.sessions.length === 0) {
+    const staple = planRice(draft, lib);
+    if (!staple)
+      return [];
+    const meals = allRice.filter((r) => r.staple === staple).map((r) => r.meal);
+    const batch = makeRiceBatch(plan, lib, people, staple, meals, null);
+    return batch ? [batch] : [];
+  }
+  const riceBySession = planRiceBySession(draft, lib);
+  const out = [];
+  for (const session of sortSessions(draft.sessions)) {
+    const staple = riceBySession.get(session.id);
+    if (!staple)
+      continue;
+    const meals = allRice.filter((r) => sessionForMeal(draft.sessions, r.meal)?.id === session.id && r.staple === staple).map((r) => r.meal);
+    if (!meals.length)
+      continue;
+    const batch = makeRiceBatch(plan, lib, people, staple, meals, session);
+    if (batch)
+      out.push(batch);
+  }
+  return out;
+}
 function addOnsOf(draft, lib, day, slot) {
   const main = draftMeal(draft, day, slot)?.main;
   if (!main || !isBatchMain(main))
@@ -6328,7 +6401,7 @@ function addOnsOf(draft, lib, day, slot) {
   const batch = draft.batches.find((b) => b.id === main.batch);
   return (lib.dish(batch?.dish ?? "")?.ways?.[main.way - 1]?.addOns ?? []).map((l) => l.food);
 }
-function usesByFood(draft, plan, rice) {
+function usesByFood(draft, plan, rices) {
   const out = new Map;
   const add = (food, at) => {
     const list2 = out.get(food) ?? [];
@@ -6336,11 +6409,12 @@ function usesByFood(draft, plan, rice) {
       list2.push(at);
     out.set(food, list2);
   };
+  const riceFor = (day, slot) => rices.find((rb) => rb.meals.some((m) => m.day === day && m.slot === slot)) ?? null;
   for (const d of plan.days) {
     for (const slot of ["breakfast", "lunch", "dinner"]) {
       const main = slot === "breakfast" ? null : draft.days[d.day - 1]?.[slot].main;
       const pot = main && isBatchMain(main) ? sessionOf(draft, main.batch) : null;
-      const batchRice = rice && slot !== "breakfast" && rice.meals.some((m) => m.day === d.day && m.slot === slot) ? rice : null;
+      const batchRice = slot !== "breakfast" ? riceFor(d.day, slot) : null;
       for (const l of d.meals[slot].lines) {
         if (batchRice && l.source === "staple" && l.dish === batchRice.staple)
           add(l.food, batchRice.cookedAt);
@@ -6355,7 +6429,7 @@ function usesByFood(draft, plan, rice) {
     const main = draft.prepDinner.main;
     const pot = isBatchMain(main) ? sessionOf(draft, main.batch) : null;
     const at = { day: PREP_DAY, slot: "dinner" };
-    const batchRice = rice && rice.meals.some((m) => sameTime(m, at)) ? rice : null;
+    const batchRice = riceFor(PREP_DAY, "dinner");
     for (const l of plan.prepDinner.lines) {
       if (batchRice && l.source === "staple" && l.dish === batchRice.staple)
         add(l.food, batchRice.cookedAt);
@@ -6374,8 +6448,10 @@ function planStorage(input) {
   const people = input.people ?? 1;
   const boxed = profile.boxes !== false;
   const n = plan.days.length;
-  const rice = riceBatch(draft, plan, lib, people);
-  const riceKeptFor = (m) => !!rice && rice.meals.some((r) => sameTime(r, m)) && !(rice.eatenNow && sameTime(rice.eatenNow, m));
+  const allRices = riceBatches(draft, plan, lib, people);
+  const rice = allRices[0] ?? null;
+  const riceBatchFor = (m) => allRices.find((rb) => rb.meals.some((r) => sameTime(r, m))) ?? null;
+  const isRiceKeptIn = (rb, m) => rb.meals.some((r) => sameTime(r, m)) && !(rb.eatenNow && sameTime(rb.eatenNow, m));
   const riceInBoxes = [];
   const boxes = [];
   const fridge = [];
@@ -6399,7 +6475,8 @@ function planStorage(input) {
       continue;
     for (const m of stored) {
       const staple = stapleOf(draft, lib, m.day, m.slot);
-      const withRice = riceKeptFor(m) && staple === rice?.staple;
+      const owner = riceBatchFor(m);
+      const withRice = !!owner && isRiceKeptIn(owner, m) && staple === owner.staple;
       if (withRice)
         riceInBoxes.push(m);
       boxes.push({
@@ -6417,13 +6494,31 @@ function planStorage(input) {
   }
   boxes.sort((a, b) => byTime(a.meal, b.meal));
   fridge.sort((a, b) => a.kind === "pot" && b.kind === "pot" ? byTime(a.eatBy, b.eatBy) : 0);
-  const riceKept = rice ? rice.meals.filter(riceKeptFor) : [];
-  const riceInContainer = riceKept.filter((m) => !riceInBoxes.some((x) => sameTime(x, m)));
-  const riceLast = riceKept[riceKept.length - 1];
-  if (rice && riceLast) {
-    fridge.push({ kind: "rice", staple: rice.staple, inBoxes: riceInBoxes.length * people, inContainer: riceInContainer.length * people, eatBy: { ...riceLast } });
+  const riceContainers = [];
+  for (const rb of allRices) {
+    const kept = rb.meals.filter((m) => isRiceKeptIn(rb, m));
+    const boxedCount = kept.filter((m) => riceInBoxes.some((x) => sameTime(x, m))).length;
+    const inContainer = kept.filter((m) => !riceInBoxes.some((x) => sameTime(x, m)));
+    const lastMeal = kept[kept.length - 1];
+    if (lastMeal) {
+      fridge.push({
+        kind: "rice",
+        staple: rb.staple,
+        inBoxes: boxedCount * people,
+        inContainer: inContainer.length * people,
+        eatBy: { ...lastMeal }
+      });
+    }
+    if (inContainer.length) {
+      riceContainers.push({
+        kind: "riceContainer",
+        count: 1,
+        staple: rb.staple,
+        meals: inContainer.map((m) => ({ ...m }))
+      });
+    }
   }
-  const uses = usesByFood(draft, plan, rice);
+  const uses = usesByFood(draft, plan, allRices);
   const freezer = [];
   const cupboard = [];
   const bagFoods = [];
@@ -6512,8 +6607,7 @@ function planStorage(input) {
     containers.push({ kind: "box", count: boxCount, potMeals: potMeals2, eatenAtPrep });
   if (!boxed && leftPots.length)
     containers.push({ kind: "potContainer", count: leftPots.length, batches: leftPots });
-  if (rice && riceInContainer.length)
-    containers.push({ kind: "riceContainer", count: 1, staple: rice.staple, meals: riceInContainer.map((m) => ({ ...m })) });
+  containers.push(...riceContainers);
   if (bagFoods.length)
     containers.push({ kind: "freezerBag", count: bagFoods.length, foods: [...new Set(bagFoods)] });
   const nights = [];
@@ -6530,7 +6624,7 @@ function planStorage(input) {
     if (items.length)
       nights.push({ day: day - 1, items });
   }
-  return { rice, containers, boxes, fridge, freezer, cupboard, nights };
+  return { rice, riceBatches: allRices, containers, boxes, fridge, freezer, cupboard, nights };
 }
 var zh = () => getLocale() === "zh-CN";
 function foodName(id) {
@@ -6651,18 +6745,20 @@ function storageText(sp, lib) {
     title: nb.day === PREP_DAY ? t("meals.store.night.prepDayTitle") : t("meals.store.night.title", { day: nb.day }),
     lines: nb.items.map((i) => nightText(i))
   }));
-  const rice = sp.rice ? {
-    name: t("meals.store.rice.cook", { rice: refName(lib, sp.rice.staple), count: sp.rice.portions }),
-    detail: t("meals.store.rice.cookDo", { when: timeText(sp.rice.cookedAt), meals: list2(sp.rice.meals.map(timeText)) })
-  } : null;
-  return { rice, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
+  const allRices = sp.riceBatches ?? (sp.rice ? [sp.rice] : []);
+  const rices = allRices.map((rb) => ({
+    ...rb.sessionId ? { sessionId: rb.sessionId } : {},
+    name: t("meals.store.rice.cook", { rice: refName(lib, rb.staple), count: rb.portions }),
+    detail: t("meals.store.rice.cookDo", { when: timeText(rb.cookedAt), meals: list2(rb.meals.map(timeText)) })
+  }));
+  const rice = rices[0] ? { name: rices[0].name, detail: rices[0].detail } : null;
+  return { rice, rices, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
 }
 
 // src/cooking/planner/checks.ts
 var WHOLE_GRAIN_SHARE = 0.5;
 var DAY_VEG = { realG: 300, deepShare: 0.5 };
 var FRUIT_PORTIONS = { min: 2, max: 3 };
-var SAME_PROTEIN_MAX_MEALS = 3;
 var MAX_TOP_UPS = 2;
 var QUICK_SIDES = [
   "microwave_spinach_sesame",
@@ -6677,7 +6773,10 @@ function redMeatCap(days) {
   return Math.ceil(3 * days / 7);
 }
 function fishMinimum(days) {
-  return days >= 3 ? 1 : 0;
+  return days >= 6 ? 2 : days >= 3 ? 1 : 0;
+}
+function sameProteinMaxMeals(days) {
+  return days <= 3 ? 3 : days <= 5 ? 4 : 6;
 }
 function proteinKindsMinimum(days) {
   return days <= 3 ? 2 : 3;
@@ -6709,8 +6808,8 @@ var FISH_FOODS = [
   "canned_sardine",
   "canned_mackerel_tomato"
 ];
-var PART_AT2 = { morning: 0, afternoon: 1, evening: 2 };
-var SLOT_AT2 = { lunch: 0.5, dinner: 1.5 };
+var PART_AT2 = SESSION_PART_ORDER;
+var SLOT_AT3 = { lunch: 0.5, dinner: 1.5 };
 var isPulse = (f) => f?.proteinCategory === "soy" || f?.proteinCategory === "legume";
 var g = (n) => Math.round(n);
 var dayWord = (day) => day === PREP_DAY ? "Day 0 (the prep day)" : `Day ${day}`;
@@ -6835,9 +6934,11 @@ function structureProblems(draft, lib, ctx) {
   });
   if (draft.prepDinner) {
     const at = mealName(PREP_DAY, "dinner");
-    const s = draft.sessions[0];
-    if (!s || s.day !== PREP_DAY || s.part !== "morning" && s.part !== "afternoon") {
-      const where = s ? `the session is on ${dayWord(s.day)} ${s.part}` : "there is no session";
+    const day0Sessions = sortSessions(draft.sessions.filter((x) => x.day === PREP_DAY));
+    const validDay0 = day0Sessions.filter((x) => x.part === "morning" || x.part === "afternoon");
+    const s = validDay0[0] ?? day0Sessions[0];
+    if (!validDay0.length) {
+      const where = s ? `the session is on ${dayWord(s.day)} ${s.part}` : "there is no session on day 0";
       out.push({
         rule: "prep_dinner",
         message: `${at} is eaten only from a session cooked on day 0 in the morning or afternoon; ${where}. Drop prepDinner or move the session.`,
@@ -6846,19 +6947,51 @@ function structureProblems(draft, lib, ctx) {
       });
     } else if (!isBatchMain(draft.prepDinner.main)) {
       out.push({ rule: "prep_dinner", message: `${at} eats from a pot of the prep session ({batch, way}); no fresh main is planned on the prep day.`, day: PREP_DAY, slot: "dinner" });
-    } else
-      mainMeal(PREP_DAY, "dinner", draft.prepDinner);
+    } else {
+      const batchId = draft.prepDinner.main.batch;
+      const batch = draft.batches.find((b) => b.id === batchId);
+      if (batch && !validDay0.some((x) => x.id === batch.session)) {
+        const expected = validDay0.map((x) => `"${x.id}"`).join(" or ");
+        out.push({
+          rule: "prep_dinner",
+          message: `${at} eats from pot ${batch.id}, which belongs to session "${batch.session}", not the day 0 session ${expected}.`,
+          day: PREP_DAY,
+          slot: "dinner",
+          batch: batch.id
+        });
+      } else {
+        mainMeal(PREP_DAY, "dinner", draft.prepDinner);
+      }
+    }
   }
   if (draft.sessions.length > MAX_PREP_SESSIONS) {
-    out.push({ rule: "sessions", message: `The draft has ${draft.sessions.length} prep sessions; a plan has at most ${MAX_PREP_SESSIONS}: cook every pot in it.` });
+    out.push({ rule: "sessions", message: `The draft has ${draft.sessions.length} prep sessions; a plan has at most ${MAX_PREP_SESSIONS}.` });
   }
+  const sessionIds = new Set;
+  const sessionTimes = new Set;
   for (const s of draft.sessions) {
+    if (!s.id) {
+      out.push({ rule: "session", message: "A prep session must have a non-empty id." });
+    } else if (sessionIds.has(s.id)) {
+      out.push({ rule: "session", message: `Duplicate prep session id "${s.id}".` });
+    } else {
+      sessionIds.add(s.id);
+    }
     if (!(s.day >= PREP_DAY && s.day <= n) || !(s.part in PART_AT2)) {
       out.push({
         rule: "session",
         message: `Session ${s.id} is on day ${s.day} ${s.part}; it must be on a plan day (1 to ${n}) or day 0, the day before Day 1, and morning, afternoon or evening.`
       });
       continue;
+    }
+    const timeKey = `${s.day}:${s.part}`;
+    if (sessionTimes.has(timeKey)) {
+      out.push({
+        rule: "sessions",
+        message: `Session ${s.id} shares ${dayWord(s.day)} ${s.part} with another prep session; put each session at a different time.`
+      });
+    } else {
+      sessionTimes.add(timeKey);
     }
     const slots = ctx.profile.cookSlots ?? [];
     const weekday = (ctx.startWeekday - 1 + s.day - 1 + 7) % 7 + 1;
@@ -6871,7 +7004,10 @@ function structureProblems(draft, lib, ctx) {
     const dish2 = known(b.dish, `Pot ${b.id}`, b.meals[0]?.day ?? 1);
     if (!dish2)
       continue;
-    potsByDish.set(dish2.id, [...potsByDish.get(dish2.id) ?? [], b.id]);
+    const potKey = `${b.session}:${dish2.id}`;
+    const entry = potsByDish.get(potKey) ?? { session: b.session, dish: dish2.id, pots: [] };
+    entry.pots.push(b.id);
+    potsByDish.set(potKey, entry);
     if (dish2.role !== "main" || dish2.prep !== "batch") {
       out.push({ rule: "pot", message: `Pot ${b.id}: ${dish2.name} is made at the meal, never cooked in a pot.`, batch: b.id });
       continue;
@@ -6926,7 +7062,7 @@ function structureProblems(draft, lib, ctx) {
       const fridgeDays = dishStorage(dish2)?.fridgeDays ?? 0;
       for (const m of b.meals) {
         const after = m.day - session.day;
-        if (after < 0 || after === 0 && SLOT_AT2[m.slot] < PART_AT2[session.part]) {
+        if (after < 0 || after === 0 && SLOT_AT3[m.slot] < PART_AT2[session.part]) {
           out.push({ rule: "fridge", message: `Pot ${b.id}: ${mealName(m.day, m.slot)} comes before its prep session (${dayWord(session.day)} ${session.part}).`, batch: b.id, day: m.day, slot: m.slot });
         } else if (after > fridgeDays) {
           out.push({ rule: "fridge", message: `Pot ${b.id} (${dish2.name}): ${mealName(m.day, m.slot)} is ${after} days after it is cooked; it keeps the cooking day and ${fridgeDays} more in the fridge.`, batch: b.id, day: m.day, slot: m.slot });
@@ -6943,20 +7079,41 @@ function structureProblems(draft, lib, ctx) {
       out.push({ rule: "ways_vary", message: `Pot ${b.id} (${dish2.name}) is eaten ${b.meals.length} times with ${ways.size} way(s); it has ${open} ways they can eat, so use ${want} different ones.`, batch: b.id });
     }
   }
-  for (const [id, pots] of potsByDish) {
-    if (pots.length > 1)
-      out.push({ rule: "one_pot_per_dish", message: `${lib.stored(id)?.name} is cooked in ${pots.length} pots (${pots.join(", ")}); a dish is cooked once per plan.` });
-  }
-  const rice = planRice(draft, lib);
-  const riceName = (id) => `${(lib.dish(id)?.nameEn ?? id).toLowerCase()} (${id})`;
-  for (const { meal, staple } of riceMeals(draft, lib)) {
-    if (rice && staple !== rice) {
+  for (const { session, dish: id, pots } of potsByDish.values()) {
+    if (pots.length > 1) {
       out.push({
-        rule: "one_rice",
-        message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but the plan's rice is ${riceName(rice)}; one rice batch per plan, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
-        day: meal.day,
-        slot: meal.slot
+        rule: "one_pot_per_dish",
+        message: `${lib.stored(id)?.name} is cooked in ${pots.length} pots in session "${session}" (${pots.join(", ")}); a dish is cooked once per session.`
       });
+    }
+  }
+  const riceName = (id) => `${(lib.dish(id)?.nameEn ?? id).toLowerCase()} (${id})`;
+  if (draft.sessions.length <= 1) {
+    const rice = planRice(draft, lib);
+    for (const { meal, staple } of riceMeals(draft, lib)) {
+      if (rice && staple !== rice) {
+        out.push({
+          rule: "one_rice",
+          message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but the plan's rice is ${riceName(rice)}; one rice batch per plan, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
+          day: meal.day,
+          slot: meal.slot
+        });
+      }
+    }
+  } else {
+    const riceBySession = planRiceBySession(draft, lib);
+    for (const { meal, staple } of riceMeals(draft, lib)) {
+      const owner = sessionForMeal(draft.sessions, meal);
+      const rice = riceBySession.get(owner?.id ?? "__pre__");
+      if (rice && staple !== rice) {
+        const scope = owner ? `session ${owner.id}'s rice` : "the pre-session rice";
+        out.push({
+          rule: "one_rice",
+          message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but ${scope} is ${riceName(rice)}; one rice batch per prep session, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
+          day: meal.day,
+          slot: meal.slot
+        });
+      }
     }
   }
   return out;
@@ -7088,9 +7245,10 @@ function solvedProblems(plan, lib, shopping) {
       perFood.set(l.food, (perFood.get(l.food) ?? new Set).add(`${m.day}:${m.slot}`));
     }
   }
+  const maxPerProtein = sameProteinMaxMeals(n);
   for (const [food, at] of perFood) {
-    if (at.size > SAME_PROTEIN_MAX_MEALS) {
-      out.push({ rule: "same_protein", message: `${foodById(food)?.zh} (${food}) is the protein of ${at.size} lunches and dinners; at most ${SAME_PROTEIN_MAX_MEALS}.`, food, over: at.size - SAME_PROTEIN_MAX_MEALS });
+    if (at.size > maxPerProtein) {
+      out.push({ rule: "same_protein", message: `${foodById(food)?.zh} (${food}) is the protein of ${at.size} lunches and dinners; at most ${maxPerProtein}.`, food, over: at.size - maxPerProtein });
     }
   }
   const fishWanted = fishMinimum(n);
@@ -8493,9 +8651,9 @@ function componentPackList(plan, draft, people = 1) {
 
 // src/cooking/component/storage.ts
 var PART_AT3 = { morning: 0, afternoon: 1, evening: 2 };
-var SLOT_AT3 = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 };
+var SLOT_AT4 = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 };
 var OPENED_CHECKED2 = new Set(["d1-2", "d3-5", "w1"]);
-var timeAt2 = (p) => p.day * 10 + (p.slot ? SLOT_AT3[p.slot] : 0);
+var timeAt2 = (p) => p.day * 10 + (p.slot ? SLOT_AT4[p.slot] : 0);
 var sameTime2 = (a, b) => a.day === b.day && a.slot === b.slot;
 var byTime2 = (a, b) => timeAt2(a) - timeAt2(b);
 var isFish2 = (f) => f.proteinCategory === "seafood";
@@ -8504,7 +8662,7 @@ function prepMealForSession(draft, sessionId) {
   const s = draft.sessions.find((x) => x.id === sessionId);
   if (!s)
     return null;
-  const slot = ["lunch", "dinner"].find((m) => SLOT_AT3[m] > (PART_AT3[s.part] ?? 9));
+  const slot = ["lunch", "dinner"].find((m) => SLOT_AT4[m] > (PART_AT3[s.part] ?? 9));
   return slot ? { day: s.day, slot } : null;
 }
 function planComponentStorage(input) {
@@ -8826,11 +8984,12 @@ function formatComponentStorageText(sp, _draft, _lib) {
   }));
   return { rice: null, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
 }
-function defaultComponentPrepSteps(draft, solved, devices, people = 1) {
+function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId) {
   const kitchen = new Set(devices);
   const steps = [];
   let idx = 1;
-  const sortedBatches = [...draft.batches].sort((a, b) => {
+  const scopedBatches = sessionId ? draft.batches.filter((b) => b.session === sessionId) : draft.batches;
+  const sortedBatches = [...scopedBatches].sort((a, b) => {
     const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method);
     const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method);
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);
@@ -8885,9 +9044,8 @@ function hardComponentProblems(problems) {
   return problems.filter((p) => p.severity !== "warning");
 }
 var DAY_VEG2 = { realG: 300, deepShare: 0.5 };
-var SAME_PROTEIN_MAX_MEALS2 = 3;
 var PART_AT4 = { morning: 0, afternoon: 1, evening: 2 };
-var SLOT_AT4 = { lunch: 0.5, dinner: 1.5 };
+var SLOT_AT5 = { lunch: 0.5, dinner: 1.5 };
 var isPulse2 = (f) => f?.proteinCategory === "soy" || f?.proteinCategory === "legume";
 var g2 = (n) => Math.round(n);
 var dayWord2 = (day) => day === PREP_DAY ? "Day 0 (the prep day)" : `Day ${day}`;
@@ -8925,7 +9083,8 @@ function structureProblems2(draft, lib, ctx) {
     });
   }
   const sessionIds = new Set;
-  for (const s of draft.sessions) {
+  const sessionTimes = new Set;
+  for (const s of sortSessions(draft.sessions)) {
     if (!s.id || sessionIds.has(s.id)) {
       out.push({
         rule: "session",
@@ -8940,6 +9099,15 @@ function structureProblems2(draft, lib, ctx) {
         message: `Session ${s.id} is on day ${s.day} ${s.part}; it must be day 0..${n} and morning, afternoon, or evening.`
       });
       continue;
+    }
+    const timeKey = `${s.day}:${s.part}`;
+    if (sessionTimes.has(timeKey)) {
+      out.push({
+        rule: "sessions",
+        message: `Session ${s.id} shares ${dayWord2(s.day)} ${s.part} with another prep session; put each session at a different time.`
+      });
+    } else {
+      sessionTimes.add(timeKey);
     }
     const slots = ctx.profile.cookSlots ?? [];
     const weekday = (ctx.startWeekday - 1 + s.day - 1 + 7) % 7 + 1;
@@ -9055,7 +9223,7 @@ function structureProblems2(draft, lib, ctx) {
     } else if (session.part in PART_AT4) {
       for (const m of validMeals) {
         const after = m.day - session.day;
-        if (after < 0 || after === 0 && SLOT_AT4[m.slot] < PART_AT4[session.part]) {
+        if (after < 0 || after === 0 && SLOT_AT5[m.slot] < PART_AT4[session.part]) {
           out.push({
             rule: "fridge",
             batch: b.id,
@@ -9076,6 +9244,14 @@ function structureProblems2(draft, lib, ctx) {
     }
   }
   const riceUsed = new Set;
+  const riceBySession = new Map;
+  const recordRice = (food, day, slot, batchSession) => {
+    riceUsed.add(food);
+    const owner = batchSession ?? sessionForMeal(draft.sessions, { day, slot })?.id ?? "__pre__";
+    const set = riceBySession.get(owner) ?? new Set;
+    set.add(food);
+    riceBySession.set(owner, set);
+  };
   const checkRef = (ref, expectedKind, day, slot) => {
     const at = mealWord(day, slot);
     if (isBatchRef(ref)) {
@@ -9091,7 +9267,7 @@ function structureProblems2(draft, lib, ctx) {
         out.push({ rule: "pot_link", day, slot, batch: b.id, message: `${at} uses batch ${b.id}, but the batch omits ${at}.` });
       }
       if (expectedKind === "staple" && isRiceFood(b.food))
-        riceUsed.add(b.food);
+        recordRice(b.food, day, slot, b.session);
       return;
     }
     const f = foodById(ref.food);
@@ -9113,7 +9289,7 @@ function structureProblems2(draft, lib, ctx) {
       });
     }
     if (expectedKind === "staple" && isRiceFood(ref.food))
-      riceUsed.add(ref.food);
+      recordRice(ref.food, day, slot);
   };
   const refKey2 = (r) => isBatchRef(r) ? `batch:${r.batch}` : `food:${r.food}`;
   const checkPlate = (day, slot, plate) => {
@@ -9198,11 +9374,23 @@ function structureProblems2(draft, lib, ctx) {
     checkPlate(day, "lunch", d.lunch);
     checkPlate(day, "dinner", d.dinner);
   });
-  if (riceUsed.size > 1) {
-    out.push({
-      rule: "one_rice",
-      message: `Plan uses ${riceUsed.size} rice varieties (${[...riceUsed].join(", ")}); use at most one rice variety per plan.`
-    });
+  if (draft.sessions.length <= 1) {
+    if (riceUsed.size > 1) {
+      out.push({
+        rule: "one_rice",
+        message: `Plan uses ${riceUsed.size} rice varieties (${[...riceUsed].join(", ")}); use at most one rice variety per plan.`
+      });
+    }
+  } else {
+    for (const [scope, varieties] of riceBySession) {
+      if (varieties.size > 1) {
+        const label = scope === "__pre__" ? "before the first session" : `in session "${scope}"`;
+        out.push({
+          rule: "one_rice",
+          message: `Plan uses ${varieties.size} rice varieties ${label} (${[...varieties].join(", ")}); use at most one rice variety per session window.`
+        });
+      }
+    }
   }
   return out;
 }
@@ -9363,13 +9551,14 @@ function solvedProblems2(plan, lib, shopping) {
       perFood.set(l.food, (perFood.get(l.food) ?? new Set).add(`${m.day}:${m.slot}`));
     }
   }
+  const maxPerProtein = sameProteinMaxMeals(n);
   for (const [food, at] of perFood) {
-    if (at.size > SAME_PROTEIN_MAX_MEALS2) {
+    if (at.size > maxPerProtein) {
       out.push({
         rule: "same_protein",
         food,
-        over: at.size - SAME_PROTEIN_MAX_MEALS2,
-        message: `${food} appears in ${at.size} main meals (max ${SAME_PROTEIN_MAX_MEALS2}).`
+        over: at.size - maxPerProtein,
+        message: `${food} appears in ${at.size} main meals (max ${maxPerProtein}).`
       });
     }
   }
@@ -9426,7 +9615,20 @@ function checkComponentDraft(input, ctx, opts = {}) {
 // src/cooking/component/auto.ts
 var FRUIT_ORDER = ["apple", "banana", "orange", "mandarin", "pear", "kiwi"];
 var CALCIUM_BREAKFAST_PRIORITY = ["milk_toast_boiled_egg", "yogurt_oats_blueberry_walnut", "yogurt_blueberry_toast_egg", "chicken_wrap_milk"];
-var LOW_SODIUM_VEG_TOPUPS = ["frozen_broccoli", "frozen_spinach", "carrot", "frozen_green_beans", "cucumber", "tomato"];
+var LOW_SODIUM_VEG_TOPUPS = [
+  "frozen_broccoli",
+  "frozen_spinach",
+  "carrot",
+  "frozen_green_beans",
+  "pumpkin",
+  "red_bell_pepper",
+  "red_cabbage",
+  "tomato",
+  "cucumber",
+  "zucchini",
+  "green_pepper",
+  "frozen_cauliflower"
+];
 function cloneDraft2(d) {
   return JSON.parse(JSON.stringify(d));
 }
@@ -9462,21 +9664,89 @@ function usableFruits(lib) {
 function breakfastCalcium(d) {
   return calciumSources(d.ingredients);
 }
+function sessionForBatchMeal(sessions, day, slot) {
+  const owner = sessionForMeal(sessions, { day, slot });
+  if (!owner)
+    return null;
+  const diff = day - owner.day;
+  return diff >= 0 && diff <= FRIDGE_DAYS_AFTER_COOK ? owner : null;
+}
+function slotAllowedByProfile(ctx, day, part) {
+  const slots = ctx.profile.cookSlots ?? [];
+  if (!slots.length)
+    return true;
+  const weekday = (ctx.startWeekday - 1 + day - 1 + 7) % 7 + 1;
+  return slots.some((s) => s.weekday === weekday && s.part === part);
+}
+function defaultSessionsFor(ctx, days, startOffset, opts) {
+  const maxAllowed = days >= 2 ? MAX_PREP_SESSIONS : 1;
+  const targetCount = opts.prepDay2 !== undefined && opts.prepPart2 ? Math.min(maxAllowed, 2) : opts.sessions === 1 || opts.sessions === 2 ? Math.min(maxAllowed, opts.sessions) : days >= 4 ? 2 : 1;
+  if (targetCount === 1) {
+    const s12 = opts.prepDay !== undefined && opts.prepPart ? { id: "s1", day: opts.prepDay, part: opts.prepPart } : defaultSessionFor(ctx, days, startOffset);
+    return [s12];
+  }
+  let s1;
+  if (opts.prepDay !== undefined && opts.prepPart) {
+    s1 = { id: "s1", day: opts.prepDay, part: opts.prepPart };
+  } else {
+    const s1Candidates = [];
+    if (startOffset > 0) {
+      s1Candidates.push({ day: 0, part: "evening" }, { day: 0, part: "afternoon" }, { day: 0, part: "morning" });
+    }
+    s1Candidates.push({ day: 1, part: "morning" }, { day: 1, part: "afternoon" }, { day: 1, part: "evening" });
+    if (days >= 3) {
+      s1Candidates.push({ day: 2, part: "morning" }, { day: 2, part: "afternoon" }, { day: 2, part: "evening" });
+    }
+    const picked = s1Candidates.find((c) => slotAllowedByProfile(ctx, c.day, c.part)) ?? (startOffset > 0 ? { day: 0, part: "evening" } : { day: 1, part: "morning" });
+    s1 = { id: "s1", day: picked.day, part: picked.part };
+  }
+  let s2;
+  if (opts.prepDay2 !== undefined && opts.prepPart2) {
+    s2 = { id: "s2", day: opts.prepDay2, part: opts.prepPart2 };
+  } else {
+    const preferredS2 = s1.day === 0 ? { day: Math.min(days, 4), part: "morning" } : { day: days >= 5 ? 4 : Math.min(days, 3), part: days >= 5 ? "evening" : "morning" };
+    const s1At = s1.day * 10 + SESSION_PART_ORDER[s1.part];
+    const s2Candidates = [preferredS2];
+    for (let day = s1.day;day <= days; day++) {
+      for (const part of ["morning", "afternoon", "evening"]) {
+        const at = day * 10 + SESSION_PART_ORDER[part];
+        if (at <= s1At)
+          continue;
+        if (day === preferredS2.day && part === preferredS2.part)
+          continue;
+        if (days - day > FRIDGE_DAYS_AFTER_COOK)
+          continue;
+        if (day - s1.day > FRIDGE_DAYS_AFTER_COOK + 1)
+          continue;
+        if (day - s1.day === FRIDGE_DAYS_AFTER_COOK + 1 && part !== "morning")
+          continue;
+        s2Candidates.push({ day, part });
+      }
+    }
+    const coversAll = (c) => {
+      const pair = sortSessions([s1, { id: "s2", day: c.day, part: c.part }]);
+      for (let d = 1;d <= days; d++) {
+        for (const sl of ["lunch", "dinner"]) {
+          if (!sessionForBatchMeal(pair, d, sl))
+            return false;
+        }
+      }
+      return true;
+    };
+    const picked = s2Candidates.find((c) => coversAll(c) && slotAllowedByProfile(ctx, c.day, c.part)) ?? s2Candidates.find((c) => slotAllowedByProfile(ctx, c.day, c.part)) ?? preferredS2;
+    s2 = { id: "s2", day: picked.day, part: picked.part };
+  }
+  return sortSessions([s1, s2]);
+}
 function autoBatchRepeats(draft) {
   if (draft.batches.length > 0 || draft.sessions.length === 0)
     return;
-  const session = draft.sessions[0];
-  const afterSession2 = (day, slot) => {
-    const partAt = session.part === "morning" ? 0 : session.part === "afternoon" ? 1 : 2;
-    const slotAt = slot === "lunch" ? 0.5 : 1.5;
-    const diff = day - session.day;
-    return diff >= 0 && diff <= 3 && (diff > 0 || slotAt > partAt);
-  };
   const counts = new Map;
   draft.days.forEach((d, idx) => {
     const day = idx + 1;
     for (const slot of ["lunch", "dinner"]) {
-      if (!afterSession2(day, slot))
+      const owner = sessionForBatchMeal(draft.sessions, day, slot);
+      if (!owner)
         continue;
       const plate = d[slot];
       const add = (kind, ref) => {
@@ -9484,8 +9754,8 @@ function autoBatchRepeats(draft) {
           return;
         if (!canBatchFood(ref.food, kind).ok)
           return;
-        const k = `${kind}:${ref.food}`;
-        const cur = counts.get(k) ?? { kind, food: ref.food, meals: [] };
+        const k = `${owner.id}:${kind}:${ref.food}`;
+        const cur = counts.get(k) ?? { sessionId: owner.id, kind, food: ref.food, meals: [] };
         if (!cur.meals.some((m) => m.day === day && m.slot === slot))
           cur.meals.push({ day, slot });
         counts.set(k, cur);
@@ -9507,7 +9777,7 @@ function autoBatchRepeats(draft) {
       id,
       kind: item.kind,
       food: item.food,
-      session: session.id,
+      session: item.sessionId,
       meals: item.meals
     });
     for (const m of item.meals) {
@@ -9548,6 +9818,10 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   const breakfasts = usableBreakfasts(lib);
   const fruits = usableFruits(lib);
   const pinnedBf = new Set(draft.days.flatMap((d, i) => d.breakfast ? [i + 1] : []));
+  const bfHasLeftoverRisk = (d) => d.ingredients.some((l) => {
+    const f = foodById(l.food);
+    return !!f && leftoverChecked(f);
+  });
   const bfSodium = (d, day) => {
     const t2 = ctx.targets[day - 1];
     if (!t2)
@@ -9572,12 +9846,15 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       const taken = new Set(draft.days.map((x) => x.breakfast).filter(Boolean));
       const mainCa = plateCalcium(draft, d.lunch) + plateCalcium(draft, d.dinner);
       const ranked = [...breakfasts].sort((a, b) => {
+        const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
+        if (loDiff !== 0)
+          return loDiff;
         const caNeed = mainCa < 1 ? (breakfastCalcium(b) >= 1 ? 1 : 0) - (breakfastCalcium(a) >= 1 ? 1 : 0) : 0;
         if (caNeed !== 0)
           return caNeed;
         return bfSodium(a, day) - bfSodium(b, day);
       });
-      d.breakfast = (ranked.find((b) => !taken.has(b.id)) ?? ranked[0])?.id ?? "";
+      d.breakfast = (ranked.find((b) => !taken.has(b.id) && !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !taken.has(b.id)) ?? ranked[0])?.id ?? "";
     }
     if (!d.fruit.length && fruits.length) {
       syncFruit(idx);
@@ -9586,27 +9863,51 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   let res = checkComponentDraft(draft, ctx, { storage: false });
   const allowedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
   const bfHasLegume = (bfId) => lib.dish(bfId)?.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) ?? false;
-  const planHasOtherLegume = (skipDay) => draft.days.some((dy, idx) => {
-    if (idx + 1 !== skipDay && bfHasLegume(dy.breakfast))
+  const dayHasLegume = (dayNum) => {
+    const dy = draft.days[dayNum - 1];
+    if (!dy)
+      return false;
+    if (bfHasLegume(dy.breakfast))
       return true;
     return ["lunch", "dinner"].some((sl) => dy[sl].proteins.some((pr2) => {
       const fid = isBatchRef(pr2) ? draft.batches.find((b) => b.id === pr2.batch)?.food ?? "" : pr2.food;
       return ["soy", "legume"].includes(foodById(fid)?.proteinCategory ?? "");
     }));
-  });
-  for (let step = 0;step < 16 && res.problems.length > 0 && res.plan; step++) {
+  };
+  const canDropDayLegume = (dayNum) => {
+    const span = Math.min(3, n);
+    for (let start = 1;start + span - 1 <= n; start++) {
+      const end = start + span - 1;
+      if (dayNum < start || dayNum > end)
+        continue;
+      let hasOther = false;
+      for (let k = start;k <= end; k++) {
+        if (k !== dayNum && dayHasLegume(k)) {
+          hasOther = true;
+          break;
+        }
+      }
+      if (!hasOther)
+        return false;
+    }
+    return true;
+  };
+  const safeBreakfasts = breakfasts.filter((b) => !bfHasLeftoverRisk(b));
+  const preferredBreakfasts = safeBreakfasts.length ? safeBreakfasts : breakfasts;
+  const maxRepairSteps = Math.max(16, n * 6);
+  for (let step = 0;step < maxRepairSteps && res.problems.length > 0 && res.plan; step++) {
     let changed = false;
     for (const p of res.problems) {
       if (p.rule === "calcium" && p.day) {
         const d = draft.days[p.day - 1];
         const ses = allowedSauces.find((s) => s.id === "sesame_soy");
-        if (ses && d.dinner.sauce !== ses.id && (bfHasLegume(d.breakfast) && !planHasOtherLegume(p.day))) {
+        if (ses && d.dinner.sauce !== ses.id && bfHasLegume(d.breakfast) && !canDropDayLegume(p.day)) {
           d.dinner.sauce = ses.id;
           changed = true;
           break;
         }
-        if (!pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || planHasOtherLegume(p.day))) {
-          const caBf = breakfasts.find((b) => breakfastCalcium(b) >= 1 && b.id !== d.breakfast) ?? CALCIUM_BREAKFAST_PRIORITY.map((id) => breakfasts.find((b) => b.id === id)).find(Boolean);
+        if (!pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || canDropDayLegume(p.day))) {
+          const caBf = preferredBreakfasts.find((b) => breakfastCalcium(b) >= 1 && b.id !== d.breakfast) ?? CALCIUM_BREAKFAST_PRIORITY.map((id) => preferredBreakfasts.find((b) => b.id === id)).find(Boolean);
           if (caBf && caBf.id !== d.breakfast) {
             d.breakfast = caBf.id;
             syncFruit(p.day - 1);
@@ -9634,7 +9935,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       }
       if (p.rule === "legumes" && p.day) {
         const d = draft.days[p.day - 1];
-        const soyBf = breakfasts.find((b) => !pinnedBf.has(p.day) && b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) && b.id !== d.breakfast);
+        const soyBf = preferredBreakfasts.find((b) => !pinnedBf.has(p.day) && b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) && b.id !== d.breakfast);
         if (soyBf) {
           d.breakfast = soyBf.id;
           syncFruit(p.day - 1);
@@ -9675,7 +9976,8 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       if (p.rule === "veg_variety") {
         const allUsed = new Set(draft.days.flatMap((d) => [...d.lunch.vegs, ...d.dinner.vegs]).map((v) => isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food));
         const addFood = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !allUsed.has(fid));
-        const targetDay = draft.days.find((d) => d.lunch.vegs.length < 3 || d.dinner.vegs.length < 3);
+        const preferredDay = p.day ? draft.days[p.day - 1] : undefined;
+        const targetDay = preferredDay && (preferredDay.lunch.vegs.length < 3 || preferredDay.dinner.vegs.length < 3) ? preferredDay : draft.days.find((d) => d.lunch.vegs.length < 3 || d.dinner.vegs.length < 3);
         if (addFood && targetDay) {
           const slot = targetDay.lunch.vegs.length < 3 ? "lunch" : "dinner";
           targetDay[slot].vegs.push({ food: addFood });
@@ -9697,7 +9999,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           break;
         }
         if (!pinnedBf.has(p.day)) {
-          const lowerBf = [...breakfasts].sort((a, b) => bfSodium(a, p.day) - bfSodium(b, p.day))[0];
+          const lowerBf = [...preferredBreakfasts].sort((a, b) => bfSodium(a, p.day) - bfSodium(b, p.day))[0];
           if (lowerBf && lowerBf.id !== d.breakfast) {
             d.breakfast = lowerBf.id;
             syncFruit(p.day - 1);
@@ -9706,8 +10008,27 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           }
         }
       }
+      if (p.rule === "leftover" && p.food) {
+        for (let idx = 0;idx < draft.days.length; idx++) {
+          const dayNum = idx + 1;
+          if (pinnedBf.has(dayNum))
+            continue;
+          const bfDish = lib.dish(draft.days[idx].breakfast);
+          if (!bfDish?.ingredients.some((l) => l.food === p.food))
+            continue;
+          const alt = preferredBreakfasts.find((b) => b.id !== bfDish.id && !b.ingredients.some((l) => l.food === p.food));
+          if (alt) {
+            draft.days[idx].breakfast = alt.id;
+            syncFruit(idx);
+            changed = true;
+            break;
+          }
+        }
+        if (changed)
+          break;
+      }
       if (p.rule === "whole_grain") {
-        const wgFood = ["brown_rice_cooked", "quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla"].find((id) => !lib.foodBlocked(id));
+        const wgFood = ["quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla", "brown_rice_cooked"].find((id) => !lib.foodBlocked(id));
         if (wgFood) {
           for (const d of draft.days) {
             for (const slot of ["lunch", "dinner"]) {
@@ -9720,6 +10041,28 @@ function fillComponentDraft(picks, ctx, opts = {}) {
             }
             if (changed)
               break;
+          }
+          if (!changed) {
+            for (let idx = 0;idx < draft.days.length; idx++) {
+              const dayNum = idx + 1;
+              for (const slot of ["lunch", "dinner"]) {
+                const st2 = draft.days[idx][slot].staple;
+                if (!st2 || !isBatchRef(st2))
+                  continue;
+                const batch = draft.batches.find((b) => b.id === st2.batch);
+                if (!batch || foodById(batch.food)?.wholeGrain)
+                  continue;
+                draft.days[idx][slot].staple = { food: wgFood };
+                batch.meals = batch.meals.filter((m) => !(m.day === dayNum && m.slot === slot));
+                if (batch.meals.length === 0) {
+                  draft.batches = draft.batches.filter((b) => b.id !== batch.id);
+                }
+                changed = true;
+                break;
+              }
+              if (changed)
+                break;
+            }
           }
           if (changed)
             break;
@@ -9886,8 +10229,9 @@ function scoreComponentPlan(res, preferSet, recent) {
       recentOverlap++;
   const variety = distinctProteins.size * 10 + sauces.size * 4 - consecutivePairs * 40 - (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) - recentOverlap * 6;
   const proteinBatches = res.draft.batches.filter((b) => b.kind === "protein").length;
+  const sessionsCount = Math.max(1, res.draft.sessions.length);
   const wastePenalty = res.problems.some((p) => p.rule === "leftover") ? 10 : 0;
-  const prepSimplicity = 12 - proteinBatches * 4 - wastePenalty;
+  const prepSimplicity = 12 - proteinBatches / sessionsCount * 4 - wastePenalty;
   let preferenceFit = 0;
   for (const f of distinctProteins) {
     if (preferSet.has(f))
@@ -9906,17 +10250,11 @@ function scoreComponentPlan(res, preferSet, recent) {
   };
 }
 function autoGenerateComponentDraft(opts, ctx) {
-  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? 3)));
+  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? DEFAULT_PLAN_DAYS)));
   const startOffset = opts.startOffset ?? 0;
   const recent = opts.recentFoods ?? new Set;
   const notes = [];
-  const session = opts.prepDay !== undefined && opts.prepPart ? { id: "s1", day: opts.prepDay, part: opts.prepPart } : defaultSessionFor(ctx, days, startOffset);
-  const canEatAtPrep = (day, slot) => {
-    const partAt = session.part === "morning" ? 0 : session.part === "afternoon" ? 1 : 2;
-    const slotAt = slot === "lunch" ? 0.5 : 1.5;
-    const diff = day - session.day;
-    return diff >= 0 && diff <= 3 && (diff > 0 || slotAt > partAt);
-  };
+  const sessions = defaultSessionsFor(ctx, days, startOffset, opts);
   const { terms: extraDislikes, unresolved: unresolvedExclude } = resolveExcludeTerms(opts.exclude ?? []);
   if (unresolvedExclude.length) {
     notes.push(`Unrecognized exclude term(s) ignored: ${unresolvedExclude.join(", ")}`);
@@ -10015,7 +10353,8 @@ function autoGenerateComponentDraft(opts, ctx) {
   const maxRed = redMeatCap(days);
   const totalSlots = days * 2;
   const maxConsecutive = Math.min(3, Math.max(1, Math.round(opts.maxConsecutive ?? 1)));
-  const maxPerProtein = Math.min(SAME_PROTEIN_MAX_MEALS, Math.max(1, Math.round(opts.maxPerProtein ?? (proteinPool.length >= 3 ? 2 : SAME_PROTEIN_MAX_MEALS))));
+  const planMaxProtein = sameProteinMaxMeals(days);
+  const maxPerProtein = Math.min(planMaxProtein, Math.max(1, Math.round(opts.maxPerProtein ?? (days <= 3 ? proteinPool.length >= 3 ? 2 : planMaxProtein : proteinPool.length >= 4 ? 3 : planMaxProtein))));
   const maxBatchProteins = Math.min(3, Math.max(1, Math.round(opts.maxBatchProteins ?? 2)));
   const minKinds = proteinKindsMinimum(days);
   if (!conflicts.length && onlySet) {
@@ -10089,33 +10428,55 @@ function autoGenerateComponentDraft(opts, ctx) {
     if (alt)
       chosenStaples.push(alt);
   }
-  const batchVegPool = rotatePick(["carrot", "pumpkin", "white_radish", "shiitake"], lib, recent);
-  const freshVegPool = rotatePick(["frozen_broccoli", "frozen_spinach", "frozen_green_beans", "cherry_tomato", "tomato", "cucumber", "red_cabbage"], lib, recent);
+  const catalogVegs = listCatalogFoods(lib, "veg");
+  const fallbackBatchVegs = catalogVegs.filter((v) => v.batchable && v.food.id !== "kelp_knot").map((v) => v.food.id);
+  const fallbackFreshVegs = catalogVegs.filter((v) => !v.batchable && v.food.id !== "frozen_edamame").map((v) => v.food.id);
+  const batchVegPool = rotatePick([...new Set(["carrot", "pumpkin", "white_radish", "zucchini", "king_oyster_mushroom", "shiitake", ...fallbackBatchVegs])], lib, recent);
+  const freshVegPool = rotatePick([
+    ...new Set([
+      "frozen_broccoli",
+      "frozen_spinach",
+      "frozen_green_beans",
+      "red_bell_pepper",
+      "red_cabbage",
+      "tomato",
+      "cucumber",
+      "green_pepper",
+      "frozen_cauliflower",
+      "cherry_tomato",
+      ...fallbackFreshVegs
+    ])
+  ], lib, recent);
   const chosenBatchVegs = [
     ...hintedVegs.filter((v) => canBatchFood(v, "veg").ok),
     ...batchVegPool.filter((v) => !hintedVegs.includes(v))
-  ].slice(0, 2);
+  ].slice(0, days >= 5 ? 3 : 2);
   const chosenFreshVegs = [
     ...hintedVegs.filter((v) => !canBatchFood(v, "veg").ok),
     ...freshVegPool.filter((v) => !hintedVegs.includes(v))
-  ].slice(0, 4);
+  ].slice(0, days >= 5 ? 6 : 4);
   const saucesPool = hintedSauces.length ? hintedSauces : DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium).map((s) => s.id);
   const fallbackSauce = saucesPool[0] ?? "black_pepper_garlic";
   const mealSlots = [];
   for (let day = 1;day <= days; day++) {
     mealSlots.push({ day, slot: "lunch" }, { day, slot: "dinner" });
   }
-  const batchMeals = mealSlots.filter((m) => canEatAtPrep(m.day, m.slot));
+  const slotSession = mealSlots.map((m) => sessionForBatchMeal(sessions, m.day, m.slot));
+  const sessionSlotCounts = new Map;
+  for (const s of slotSession) {
+    if (s)
+      sessionSlotCounts.set(s.id, (sessionSlotCounts.get(s.id) ?? 0) + 1);
+  }
   const preferSet = new Set(preferProteins);
   const candidatePool = proteinPool.slice(0, 12);
   const freshSeafoodChoices = candidatePool.filter((id) => foodById(id)?.proteinCategory === "seafood");
-  let beam = [{ picks: [], counts: {}, redUsed: 0, fishUsed: 0, batchesUsed: [], cost: 0 }];
+  let beam = [{ picks: [], counts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
   const BEAM_WIDTH = 18;
   for (let slotIdx = 0;slotIdx < mealSlots.length; slotIdx++) {
-    const slot = mealSlots[slotIdx];
-    const inBatchWin = canEatAtPrep(slot.day, slot.slot);
+    const owner = slotSession[slotIdx] ?? null;
     const nextBeam = [];
     for (const node of beam) {
+      const openBatches = owner ? node.batchesUsedBySession[owner.id] ?? [] : [];
       for (const p of candidatePool) {
         const pf = foodById(p);
         if (!pf)
@@ -10128,11 +10489,11 @@ function autoGenerateComponentDraft(opts, ctx) {
           continue;
         if (consecutiveRunCount(node.picks, p) >= maxConsecutive)
           continue;
-        const batchable = canBatchFood(p, "protein").ok && inBatchWin;
-        const nextBatches = [...node.batchesUsed];
-        if (batchable && !nextBatches.includes(p)) {
-          if (nextBatches.length < maxBatchProteins) {
-            nextBatches.push(p);
+        const batchable = !!owner && canBatchFood(p, "protein").ok;
+        const nextBatchesBySession = { ...node.batchesUsedBySession };
+        if (owner && batchable && !openBatches.includes(p)) {
+          if (openBatches.length < maxBatchProteins) {
+            nextBatchesBySession[owner.id] = [...openBatches, p];
           } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
             continue;
           }
@@ -10153,7 +10514,7 @@ function autoGenerateComponentDraft(opts, ctx) {
           const distinctSoFar = Object.keys(node.counts).length;
           for (const fid of foods) {
             const cnt = node.counts[fid] ?? 0;
-            const isBatchOpen = node.batchesUsed.includes(fid);
+            const isBatchOpen = openBatches.includes(fid);
             if (cnt === 0 && requireSet.has(fid))
               stepCost -= 14;
             else if (cnt === 0 && preferSet.has(fid))
@@ -10163,7 +10524,7 @@ function autoGenerateComponentDraft(opts, ctx) {
             else if (cnt === 1 && isBatchOpen)
               stepCost -= 3;
             else if (cnt === 0)
-              stepCost += distinctSoFar >= 3 ? 6 : 1;
+              stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 6 : 1;
             else
               stepCost += cnt * 8;
             if (recent.has(fid))
@@ -10174,13 +10535,13 @@ function autoGenerateComponentDraft(opts, ctx) {
             counts: nextCounts,
             redUsed: node.redUsed + addRed,
             fishUsed: node.fishUsed + (addFish > 0 ? 1 : 0),
-            batchesUsed: nextBatches,
+            batchesUsedBySession: nextBatchesBySession,
             cost: node.cost + stepCost + comboBonus
           });
         };
         pushChoice([p], 0);
         const comboPartner = batchable && pf.proteinCategory !== "seafood" ? freshSeafoodChoices.find((sf) => sf !== p && (node.counts[sf] ?? 0) < maxPerProtein && consecutiveRunCount(node.picks, sf) < maxConsecutive) : undefined;
-        if (comboPartner && (slotIdx === 0 || fishWanted > 0 && node.fishUsed === 0)) {
+        if (comboPartner && (slotIdx === 0 || fishWanted > 0 && node.fishUsed < fishWanted)) {
           pushChoice([p, comboPartner], -3);
         }
       }
@@ -10234,72 +10595,85 @@ function autoGenerateComponentDraft(opts, ctx) {
   const buildDraftFromSchedule = (node, variantIdx) => {
     const batches = [];
     const mealProteins = new Map;
-    const pMealsByFood = new Map;
+    const pMealsBySessionFood = new Map;
     mealSlots.forEach((m, i) => {
       const foods = node.picks[i];
+      const owner = slotSession[i] ?? null;
       mealProteins.set(`${m.day}:${m.slot}`, foods.map((fid) => ({ food: fid })));
+      if (!owner)
+        return;
       for (const fid of foods) {
-        const arr = pMealsByFood.get(fid) ?? [];
-        arr.push(m);
-        pMealsByFood.set(fid, arr);
+        const key = `${owner.id}:${fid}`;
+        const cur = pMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: fid, meals: [] };
+        cur.meals.push(m);
+        pMealsBySessionFood.set(key, cur);
       }
     });
     let bNum = 1;
-    const batchedFoods = new Set(node.batchesUsed);
-    for (const [food, meals] of pMealsByFood) {
+    const appliedRaw = new Set;
+    for (const { sessionId, food, meals } of pMealsBySessionFood.values()) {
       if (!canBatchFood(food, "protein").ok)
         continue;
-      if (!batchedFoods.has(food) && meals.length < 2 && !rawOverrides.has(food))
+      const batchedForSession = new Set(node.batchesUsedBySession[sessionId] ?? []);
+      const canApplyRaw = rawOverrides.has(food) && !appliedRaw.has(food);
+      if (!batchedForSession.has(food) && meals.length < 2 && !canApplyRaw)
         continue;
-      const after = meals.filter((m) => canEatAtPrep(m.day, m.slot));
-      if (after.length < 1)
+      if (meals.length < 1)
         continue;
-      const rawG = rawOverrides.get(food);
+      const rawG = canApplyRaw ? rawOverrides.get(food) : undefined;
+      if (rawG !== undefined)
+        appliedRaw.add(food);
       const bid = `p${bNum++}`;
       batches.push({
         id: bid,
         kind: "protein",
         food,
-        session: session.id,
-        meals: after,
+        session: sessionId,
+        meals,
         ...rawG !== undefined ? { rawG } : {}
       });
-      for (const m of after) {
+      for (const m of meals) {
         const key = `${m.day}:${m.slot}`;
         mealProteins.set(key, (mealProteins.get(key) ?? []).map((r) => !isBatchRef(r) && r.food === food ? { batch: bid } : r));
       }
     }
     const mealStaple = new Map;
-    const sMealsByFood = new Map;
+    const sMealsBySessionFood = new Map;
     mealSlots.forEach((m, idx) => {
       const food = chosenStaples[(idx + variantIdx) % chosenStaples.length] ?? chosenStaples[0] ?? "brown_rice_cooked";
       mealStaple.set(`${m.day}:${m.slot}`, { food });
-      const arr = sMealsByFood.get(food) ?? [];
-      arr.push(m);
-      sMealsByFood.set(food, arr);
+      const owner = slotSession[idx] ?? null;
+      if (!owner)
+        return;
+      const key = `${owner.id}:${food}`;
+      const cur = sMealsBySessionFood.get(key) ?? { sessionId: owner.id, food, meals: [] };
+      cur.meals.push(m);
+      sMealsBySessionFood.set(key, cur);
     });
-    for (const [food, meals] of sMealsByFood) {
+    for (const { sessionId, food, meals } of sMealsBySessionFood.values()) {
       if (!canBatchFood(food, "staple").ok)
         continue;
-      const after = meals.filter((m) => canEatAtPrep(m.day, m.slot));
-      if (after.length < 2 && !(batchMeals.length === mealSlots.length && isRiceFood(food)))
+      const sessionSlots = sessionSlotCounts.get(sessionId) ?? 0;
+      if (meals.length < 2 && !(isRiceFood(food) && meals.length === sessionSlots))
         continue;
       const bid = `s${bNum++}`;
-      batches.push({ id: bid, kind: "staple", food, session: session.id, meals: after });
-      for (const m of after)
+      batches.push({ id: bid, kind: "staple", food, session: sessionId, meals });
+      for (const m of meals)
         mealStaple.set(`${m.day}:${m.slot}`, { batch: bid });
     }
     const mealVegs = new Map;
-    const vMealsByFood = new Map;
+    const vMealsBySessionFood = new Map;
     mealSlots.forEach((m, idx) => {
+      const owner = slotSession[idx] ?? null;
       const freshV = chosenFreshVegs[idx % Math.max(1, chosenFreshVegs.length)] ?? "frozen_broccoli";
-      const batchV = chosenBatchVegs.length && canEatAtPrep(m.day, m.slot) ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
+      const batchV = chosenBatchVegs.length && owner ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
       const list4 = [{ food: freshV }];
-      if (batchV && batchV !== freshV) {
+      if (batchV && batchV !== freshV && owner) {
         list4.push({ food: batchV });
-        const arr = vMealsByFood.get(batchV) ?? [];
-        arr.push(m);
-        vMealsByFood.set(batchV, arr);
+        const key = `${owner.id}:${batchV}`;
+        const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: batchV, meals: [] };
+        cur.meals.push(m);
+        vMealsBySessionFood.set(key, cur);
       } else if (chosenFreshVegs.length > 1) {
         const second = chosenFreshVegs[(idx + 1) % chosenFreshVegs.length];
         if (second !== freshV)
@@ -10307,18 +10681,18 @@ function autoGenerateComponentDraft(opts, ctx) {
       }
       mealVegs.set(`${m.day}:${m.slot}`, list4);
     });
-    for (const [food, meals] of vMealsByFood) {
+    for (const { sessionId, food, meals } of vMealsBySessionFood.values()) {
       if (!canBatchFood(food, "veg").ok || meals.length < 2)
         continue;
       const bid = `v${bNum++}`;
-      batches.push({ id: bid, kind: "veg", food, session: session.id, meals });
+      batches.push({ id: bid, kind: "veg", food, session: sessionId, meals });
       for (const m of meals) {
         const key = `${m.day}:${m.slot}`;
         mealVegs.set(key, (mealVegs.get(key) ?? []).map((r) => !isBatchRef(r) && r.food === food ? { batch: bid } : r));
       }
     }
     return {
-      sessions: batches.length > 0 ? [session] : [],
+      sessions: batches.length > 0 ? sessions : [],
       batches,
       days: Array.from({ length: days }, (_, idx) => {
         const day = idx + 1;
@@ -10490,7 +10864,7 @@ function plannerShoppingList(solved, draft, plan, people = 1, have = {}) {
 
 // src/cooking/component/to-week.ts
 var PART_AT5 = { morning: 0, afternoon: 1, evening: 2 };
-var SLOT_AT5 = { lunch: 0.5, dinner: 1.5 };
+var SLOT_AT6 = { lunch: 0.5, dinner: 1.5 };
 var zh2 = () => getLocale() === "zh-CN";
 function role(r) {
   return r === "protein" || r === "staple" ? r : r === "oil" ? "fat" : "fixed";
@@ -10518,7 +10892,7 @@ function isEatenRightAtPrep(draft, sessionId, day, slot) {
   const s = draft.sessions.find((x) => x.id === sessionId);
   if (!s)
     return false;
-  const firstAfter = ["lunch", "dinner"].find((m) => SLOT_AT5[m] > (PART_AT5[s.part] ?? 9));
+  const firstAfter = ["lunch", "dinner"].find((m) => SLOT_AT6[m] > (PART_AT5[s.part] ?? 9));
   return !!firstAfter && s.day === day && firstAfter === slot;
 }
 function plateSummary(draft, day, slot, plate, lib, isZh) {
@@ -11168,14 +11542,14 @@ function batchPortions(plan, profile, targets) {
   if (!rec || !solve)
     return out;
   const people = profile.people ?? 1;
-  const rice = check?.result.storage?.rice ?? null;
+  const rices = check?.result.storage?.riceBatches ?? (check?.result.storage?.rice ? [check.result.storage.rice] : []);
   const boxed = profile.boxes !== false;
   const refOf = (m) => ({ date: addDays(rec.start, m.day - 1), meal: m.slot });
   const sameAt = (a, b) => !!a && a.day === b.day && a.slot === b.slot;
   const eatOf = (dish2, batch, m) => {
     const meal = draftMeal(solve.draft, m.day, m.slot);
     const staple = stapleOf(solve.draft, solve.lib, m.day, m.slot);
-    const kept = !!rice && staple === rice.staple && rice.meals.some((r) => sameAt(r, m)) && !sameAt(rice.eatenNow, m);
+    const kept = rices.some((rb) => staple === rb.staple && rb.meals.some((r) => sameAt(r, m)) && !sameAt(rb.eatenNow, m));
     return {
       dish: dish2,
       way: meal && isBatchMain(meal.main) ? meal.main.way : 1,
@@ -11570,7 +11944,13 @@ function fillDraft(picks, ctx) {
       seen2.add(main.way);
     }
   }
-  const rice = () => planRice(first, lib);
+  const riceFor = (day, slot) => {
+    if (first.sessions.length >= 2) {
+      const owner = sessionForMeal(first.sessions, { day, slot });
+      return planRiceBySession(first, lib).get(owner?.id ?? "__pre__") ?? null;
+    }
+    return planRice(first, lib);
+  };
   first.days.forEach((d, i) => {
     for (const slot of MAIN_SLOTS) {
       const m = d[slot].main;
@@ -11586,7 +11966,7 @@ function fillDraft(picks, ctx) {
       }
       if (m.staple && ok(m.staple))
         continue;
-      const plan = rice();
+      const plan = riceFor(i + 1, slot);
       const choices = dish2.staples.filter(ok).filter((s) => !isRiceStaple(lib, s) || !plan || s === plan);
       const pick = choices.find((s) => wholeGrainStaple(lib, s)) ?? choices[0] ?? dish2.staples.find(ok);
       if (pick)
@@ -11666,11 +12046,13 @@ function fillDraft(picks, ctx) {
     }
     return { draft: r.draft, r, s: score(r), reasons: why2, depth: from.depth + 1 };
   };
+  const maxDepth = first.days.length <= 3 ? MAX_FILL_DEPTH : 10;
+  const maxJudged = first.days.length <= 3 ? MAX_JUDGED : 800;
   let judged = 0;
   const expanded = new Map;
-  while (open.length && best.r.problems.length && judged < MAX_JUDGED) {
+  while (open.length && best.r.problems.length && judged < maxJudged) {
     const node = open.shift();
-    if (node.depth >= MAX_FILL_DEPTH)
+    if (node.depth >= maxDepth)
       continue;
     const sig = node.r.problems.map(problemKey).sort().join("|");
     const times = expanded.get(sig) ?? 0;
@@ -11678,7 +12060,7 @@ function fillDraft(picks, ctx) {
       continue;
     expanded.set(sig, times + 1);
     for (const edit of candidates(node.draft, node.r, lib, menu, pinned, bfTotals)) {
-      if (judged >= MAX_JUDGED)
+      if (judged >= maxJudged)
         break;
       const d = clone(node.draft);
       edit.apply(d);
@@ -13460,6 +13842,14 @@ function packNote(item, pack) {
 // src/cooking/ops.ts
 var ok = (data, text) => ({ ok: true, data, text });
 var fail = (data, text) => ({ ok: false, data, text });
+function isSessionPrepped(rec, sessionId, isFirst) {
+  return Boolean(rec.preppedBySession?.[sessionId] ?? (isFirst ? rec.preppedAt : undefined));
+}
+function getSessionPrepRun(rec, sessionId, isFirst) {
+  if (!rec)
+    return;
+  return rec.prepRuns?.[sessionId] ?? (isFirst ? rec.prepRun : undefined);
+}
 function libraryContextProfile(ctx) {
   if (ctx.health)
     return toLegacyProfile(ctx.health, ctx.prefs);
@@ -13797,19 +14187,36 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
         const burners = kitchenFor(legacy).burners;
         const people = legacy.people ?? 1;
         const nextPrepSteps = { ...ctx.planFile.prepSteps };
-        let nextKey = rec.prepRun?.key;
-        if (filled.draft.sessions.length && filled.draft.batches.length) {
-          const activeSolved = rec.preppedAt ? solved : madeOnlyComponentPlan(solved, plan, rec.start);
-          const activeDraft = rec.preppedAt ? filled.draft : madeOnlyComponentDraft(filled.draft, plan, rec.start);
-          if (activeDraft.sessions.length && activeDraft.batches.length) {
-            nextKey = computeComponentPrepKey(activeSolved, activeDraft, activeDraft.sessions[0].id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people);
+        const sortedSessions = sortSessions(filled.draft.sessions);
+        const nextKeyBySession = {};
+        if (sortedSessions.length && filled.draft.batches.length) {
+          for (let i = 0;i < sortedSessions.length; i++) {
+            const session = sortedSessions[i];
+            const isFirst = i === 0;
+            const sessionPrepped = isSessionPrepped(rec, session.id, isFirst);
+            const activeSolved = sessionPrepped ? solved : madeOnlyComponentPlan(solved, plan, rec.start);
+            const activeDraft = sessionPrepped ? filled.draft : madeOnlyComponentDraft(filled.draft, plan, rec.start);
+            if (!activeDraft.batches.some((b) => b.session === session.id))
+              continue;
+            const sKey = computeComponentPrepKey(activeSolved, activeDraft, session.id, devices, burners, people);
+            nextKeyBySession[session.id] = sKey;
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
-              nextPrepSteps[nextKey] = renumber(rawSteps, scheduled.order);
+              nextPrepSteps[sKey] = renumber(rawSteps, scheduled.order);
             }
           }
         }
+        const firstSessionId = sortedSessions[0]?.id;
+        const nextPrepRuns = {};
+        for (const [sid, run] of Object.entries(rec.prepRuns ?? {})) {
+          if (nextKeyBySession[sid] && run.key === nextKeyBySession[sid])
+            nextPrepRuns[sid] = run;
+        }
+        if (rec.prepRun && firstSessionId && !nextPrepRuns[firstSessionId] && nextKeyBySession[firstSessionId] && rec.prepRun.key === nextKeyBySession[firstSessionId]) {
+          nextPrepRuns[firstSessionId] = rec.prepRun;
+        }
+        const keepLegacyRun = Boolean(rec.prepRun && firstSessionId && nextKeyBySession[firstSessionId] && rec.prepRun.key === nextKeyBySession[firstSessionId]);
         updatedPlan = {
           ...resolveComponentWeek(plan, legacy, targets, { draft: filled.draft, lib: nextLib, solved }),
           planner: {
@@ -13818,7 +14225,9 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
             draft: filled.draft,
             picks: rec.picks,
             ...rec.preppedAt ? { preppedAt: rec.preppedAt } : {},
-            ...rec.prepRun && rec.prepRun.key === nextKey ? { prepRun: rec.prepRun } : {}
+            ...rec.preppedBySession && Object.keys(rec.preppedBySession).length ? { preppedBySession: { ...rec.preppedBySession } } : {},
+            ...keepLegacyRun ? { prepRun: rec.prepRun } : {},
+            ...Object.keys(nextPrepRuns).length ? { prepRuns: nextPrepRuns } : {}
           },
           revision: plan.revision + 1
         };
@@ -14314,8 +14723,8 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
   }
   const offset = Math.min(6, Math.max(0, Math.round(Number(opts.start ?? 0)) || 0));
   const startDate = addDays(ctx.today, offset);
-  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? 3)));
-  if (offset === 0 && opts.prepDay === PREP_DAY) {
+  const days = Math.min(MAX_PLAN_DAYS, Math.max(1, Math.round(opts.days ?? DEFAULT_PLAN_DAYS)));
+  if (offset === 0 && (opts.prepDay === PREP_DAY || opts.prepDay2 === PREP_DAY)) {
     return fail({ error: "prep_day_in_past" }, "Session is on day 0 (the day before Day 1), but start=0 means Day 1 is today. Pass start=1 or schedule the session on Day 1+.");
   }
   const recentFoods = new Set;
@@ -14492,11 +14901,15 @@ ${hard.map((p) => `- ${p.message}`).join(`
       const devices = [...kitchenOf(profile)].sort();
       const burners = kitchenFor(profile).burners;
       const people = profile.people ?? 1;
-      const key2 = computeComponentPrepKey(result2.plan, result2.draft, result2.draft.sessions[0].id, devices, burners, people);
-      const rawSteps = defaultComponentPrepSteps(result2.draft, result2.plan, devices, people);
-      if (rawSteps.length) {
-        const scheduled = schedule(rawSteps, { burners });
-        nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
+      for (const session of sortSessions(result2.draft.sessions)) {
+        if (!result2.draft.batches.some((b) => b.session === session.id))
+          continue;
+        const key2 = computeComponentPrepKey(result2.plan, result2.draft, session.id, devices, burners, people);
+        const rawSteps = defaultComponentPrepSteps(result2.draft, result2.plan, devices, people, session.id);
+        if (rawSteps.length) {
+          const scheduled = schedule(rawSteps, { burners });
+          nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
+        }
       }
     }
     await savePlanFile({ ...ctx.planFile, plan: plan2, shopping: shopping2, prepSteps: nextPrepSteps }, root, "apply-component-draft");
@@ -14671,11 +15084,15 @@ ${problems.map((p) => `- ${p}`).join(`
     if (checked2.draft.sessions.length && checked2.draft.batches.length) {
       const devices = [...kitchenOf(profile2)].sort();
       const burners = kitchenFor(profile2).burners;
-      const key2 = computeComponentPrepKey(checked2.result.plan, checked2.draft, checked2.draft.sessions[0].id, devices, burners, people2);
-      const rawSteps = defaultComponentPrepSteps(checked2.draft, checked2.result.plan, devices, people2);
-      if (rawSteps.length) {
-        const scheduled = schedule(rawSteps, { burners });
-        nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
+      for (const session of sortSessions(checked2.draft.sessions)) {
+        if (!checked2.draft.batches.some((b) => b.session === session.id))
+          continue;
+        const key2 = computeComponentPrepKey(checked2.result.plan, checked2.draft, session.id, devices, burners, people2);
+        const rawSteps = defaultComponentPrepSteps(checked2.draft, checked2.result.plan, devices, people2, session.id);
+        if (rawSteps.length) {
+          const scheduled = schedule(rawSteps, { burners });
+          nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
+        }
       }
     }
     await savePlanFile({ ...ctx.planFile, plan: nextPlan2, shopping: nextShopping2, prepSteps: nextPrepSteps }, root, `set-raw-${batchId}`);
@@ -14782,15 +15199,23 @@ async function recordDeviation(input, root = dataDir(), now = Date.now()) {
           solved: checked.result.plan
         });
         nextShopping = reconcileShoppingList(nextShopping, componentShoppingList(checked.result.plan, checked.draft, nextPlan, ctx.charter.profile.people, nextShopping.have));
-        if (!nextPlan.planner?.preppedAt) {
-          const activePlan = madeOnlyComponentPlan(checked.result.plan, nextPlan, nextPlan.planner.start);
-          const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, nextPlan.planner.start);
-          if (activeDraft.sessions.length && activeDraft.batches.length) {
-            const devices = [...kitchenOf(ctx.charter.profile)].sort();
-            const burners = kitchenFor(ctx.charter.profile).burners;
-            const people = ctx.charter.profile.people ?? 1;
-            const key2 = computeComponentPrepKey(activePlan, activeDraft, activeDraft.sessions[0].id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people);
+        const rec = nextPlan.planner;
+        if (rec) {
+          const sortedSessions = sortSessions(checked.draft.sessions);
+          const devices = [...kitchenOf(ctx.charter.profile)].sort();
+          const burners = kitchenFor(ctx.charter.profile).burners;
+          const people = ctx.charter.profile.people ?? 1;
+          for (let i = 0;i < sortedSessions.length; i++) {
+            const session = sortedSessions[i];
+            const isFirst = i === 0;
+            if (isSessionPrepped(rec, session.id, isFirst))
+              continue;
+            const activePlan = madeOnlyComponentPlan(checked.result.plan, nextPlan, rec.start);
+            const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, rec.start);
+            if (!activeDraft.batches.some((b) => b.session === session.id))
+              continue;
+            const key2 = computeComponentPrepKey(activePlan, activeDraft, session.id, devices, burners, people);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps = { ...nextPrepSteps, [key2]: renumber(rawSteps, scheduled.order) };
@@ -14965,7 +15390,7 @@ function computeComponentPrepKey(solved, draft, sessionId, devices, burners, peo
     pots,
     devices: [...devices].sort(),
     burners,
-    batches: draft.batches.map((b) => [b.id, b.rawG ?? null])
+    batches: draft.batches.filter((b) => b.session === sessionId).map((b) => [b.id, b.rawG ?? null])
   });
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
@@ -14981,14 +15406,45 @@ function computePrepKey(solved, draft, sessionId, devices, burners, people) {
     pots,
     devices: [...devices].sort(),
     burners,
-    batches: draft.batches.map((b) => [b.id, b.rawG ?? null])
+    batches: draft.batches.filter((b) => b.session === sessionId).map((b) => [b.id, b.rawG ?? null])
   });
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
 }
-function resolvePrepContext(ctx) {
+function selectSession(rec, rawSessions, requestedSessionId) {
+  const sorted = sortSessions(rawSessions);
+  if (!sorted.length) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
+  const summaries = sorted.map((s, idx) => ({
+    id: s.id,
+    day: s.day,
+    date: addDays(rec.start, s.day - 1),
+    part: s.part,
+    prepped: isSessionPrepped(rec, s.id, idx === 0)
+  }));
+  if (requestedSessionId !== undefined && requestedSessionId.trim() !== "") {
+    const target = requestedSessionId.trim();
+    const idx = sorted.findIndex((s) => s.id === target);
+    if (idx === -1) {
+      const ids = sorted.map((s) => s.id);
+      return {
+        ok: false,
+        error: "unknown_session",
+        message: `Unknown prep session "${target}". Available session(s): ${ids.join(", ")}.`,
+        availableSessions: ids
+      };
+    }
+    return { ok: true, session: sorted[idx], isFirst: idx === 0, summaries };
+  }
+  const nextPendingIdx = summaries.findIndex((s) => !s.prepped);
+  const pickIdx = nextPendingIdx !== -1 ? nextPendingIdx : sorted.length - 1;
+  return { ok: true, session: sorted[pickIdx], isFirst: pickIdx === 0, summaries };
+}
+function resolvePrepContext(ctx, requestedSessionId) {
   const plan = ctx.planFile.plan;
-  if (!plan?.planner || !ctx.charter || !ctx.targets)
-    return null;
+  if (!plan?.planner || !ctx.charter || !ctx.targets) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
   const profile = ctx.charter.profile;
   const devices = [...kitchenOf(profile)].sort();
   const burners = kitchenFor(profile).burners;
@@ -14998,13 +15454,16 @@ function resolvePrepContext(ctx) {
     const checked2 = checkComponentRecord(plan, profile, ctx.targets);
     const baseSolved = checked2?.result.plan;
     const baseDraft = checked2?.draft;
-    if (!checked2 || !baseSolved || !baseDraft)
-      return null;
-    const solved2 = plan.planner.preppedAt ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
-    const draft2 = plan.planner.preppedAt ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
-    const session2 = draft2.sessions[0];
-    if (!session2)
-      return null;
+    if (!checked2 || !baseSolved || !baseDraft) {
+      return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+    }
+    const sel2 = selectSession(plan.planner, baseDraft.sessions, requestedSessionId);
+    if (!sel2.ok)
+      return sel2;
+    const session2 = sel2.session;
+    const sessionPrepped = isSessionPrepped(plan.planner, session2.id, sel2.isFirst);
+    const solved2 = sessionPrepped ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
+    const draft2 = sessionPrepped ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
     const sp2 = planComponentStorage({
       draft: draft2,
       plan: solved2,
@@ -15037,27 +15496,36 @@ function resolvePrepContext(ctx) {
       };
     });
     return {
-      mode: "component",
-      plan,
-      profile,
-      lib: checked2.lib,
-      batchIds: sessionBatches2.map((b) => b.id),
-      pots: pots2,
-      sessionId: session2.id,
-      sessionDate: addDays(plan.planner.start, session2.day - 1),
-      sessionPart: session2.part,
-      devices,
-      burners,
-      key: computeComponentPrepKey(solved2, draft2, session2.id, devices, burners, people),
-      storage: formatComponentStorageText(sp2, draft2, checked2.lib)
+      ok: true,
+      prep: {
+        mode: "component",
+        plan,
+        profile,
+        lib: checked2.lib,
+        batchIds: sessionBatches2.map((b) => b.id),
+        pots: pots2,
+        sessionId: session2.id,
+        sessionDate: addDays(plan.planner.start, session2.day - 1),
+        sessionPart: session2.part,
+        isFirstSession: sel2.isFirst,
+        sessions: sel2.summaries,
+        devices,
+        burners,
+        key: computeComponentPrepKey(solved2, draft2, session2.id, devices, burners, people),
+        storage: formatComponentStorageText(sp2, draft2, checked2.lib)
+      }
     };
   }
   const checked = checkPlannerRecord(plan, profile, ctx.targets);
   const solved = checked?.result.plan;
   const draft = checked?.draft;
-  const session = draft?.sessions[0];
-  if (!checked || !solved || !draft || !session)
-    return null;
+  if (!checked || !solved || !draft) {
+    return { ok: false, error: "no_prep", message: "No batch-prep session in the active meal plan." };
+  }
+  const sel = selectSession(plan.planner, draft.sessions, requestedSessionId);
+  if (!sel.ok)
+    return sel;
+  const session = sel.session;
   const sp = checked.result.storage && Object.keys(have).length === 0 ? checked.result.storage : planStorage({
     draft,
     plan: solved,
@@ -15066,6 +15534,10 @@ function resolvePrepContext(ctx) {
     library: checked.lib,
     people
   });
+  const formatted = storageText(sp, checked.lib);
+  const hasRiceBatches = (sp.riceBatches?.length ?? 0) > 0 || (formatted.rices?.length ?? 0) > 0;
+  const sessionRice = formatted.rices?.find((r) => r.sessionId === session.id) ?? null;
+  const storage = hasRiceBatches ? { ...formatted, rice: sessionRice ? { name: sessionRice.name, detail: sessionRice.detail } : null } : formatted;
   const sessionBatches = draft.batches.filter((b) => b.session === session.id);
   const pots = sessionBatches.map((b) => {
     const dish2 = checked.lib.dish(b.dish);
@@ -15085,19 +15557,24 @@ function resolvePrepContext(ctx) {
     };
   });
   return {
-    mode: "dish",
-    plan,
-    profile,
-    lib: checked.lib,
-    batchIds: sessionBatches.map((b) => b.id),
-    pots,
-    sessionId: session.id,
-    sessionDate: addDays(plan.planner.start, session.day - 1),
-    sessionPart: session.part,
-    devices,
-    burners,
-    key: computePrepKey(solved, draft, session.id, devices, burners, people),
-    storage: storageText(sp, checked.lib)
+    ok: true,
+    prep: {
+      mode: "dish",
+      plan,
+      profile,
+      lib: checked.lib,
+      batchIds: sessionBatches.map((b) => b.id),
+      pots,
+      sessionId: session.id,
+      sessionDate: addDays(plan.planner.start, session.day - 1),
+      sessionPart: session.part,
+      isFirstSession: sel.isFirst,
+      sessions: sel.summaries,
+      devices,
+      burners,
+      key: computePrepKey(solved, draft, session.id, devices, burners, people),
+      storage
+    }
   };
 }
 function stepByNumOrId(view, raw) {
@@ -15134,15 +15611,19 @@ function formatTimelineLines(view) {
   }
   return lines2;
 }
-async function showPrep(root = dataDir(), now = Date.now()) {
+async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep) {
-    return ok({ prep: null }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    if (resolved.error === "unknown_session") {
+      return fail({ error: resolved.error, sessionId, sessions: resolved.availableSessions }, resolved.message);
+    }
+    return ok({ prep: null }, resolved.message);
   }
+  const prep = resolved.prep;
   const pots = prep.pots;
   const steps = ctx.planFile.prepSteps[prep.key] ?? null;
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = steps ? timelineView({
     steps: withPackStep(steps),
     kitchen: { burners: prep.burners },
@@ -15150,8 +15631,13 @@ async function showPrep(root = dataDir(), now = Date.now()) {
     run,
     now
   }) : null;
+  const sessionIdx = prep.sessions.findIndex((s) => s.id === prep.sessionId) + 1;
+  const sessionHeader = prep.sessions.length > 1 ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}` : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
   const lines2 = [
-    `Prep session: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`,
+    sessionHeader,
+    ...prep.sessions.length > 1 ? [
+      `Sessions: ${prep.sessions.map((s) => `${s.id} (${s.date} ${s.part}, ${s.prepped ? "done" : "pending"})`).join(", ")}`
+    ] : [],
     `Kitchen: ${prep.devices.join(", ")} (${prep.burners} burners) | Boxes: ${prep.profile.boxes !== false}`,
     "Pots:",
     ...pots.map((p) => `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}
@@ -15168,6 +15654,8 @@ async function showPrep(root = dataDir(), now = Date.now()) {
   ];
   return ok({
     key: prep.key,
+    sessionId: prep.sessionId,
+    sessions: prep.sessions,
     date: prep.sessionDate,
     part: prep.sessionPart,
     pots,
@@ -15179,11 +15667,13 @@ async function showPrep(root = dataDir(), now = Date.now()) {
   }, lines2.join(`
 `));
 }
-async function setPrepSteps(raw, root = dataDir(), now = Date.now()) {
+async function setPrepSteps(raw, root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep)
-    return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
+  }
+  const prep = resolved.prep;
   const potIds = new Set(prep.batchIds);
   if (prep.storage.rice)
     potIds.add(RICE_POT);
@@ -15209,24 +15699,30 @@ async function setPrepSteps(raw, root = dataDir(), now = Date.now()) {
     now
   });
   const mins = timelineMinutes(ordered, kitchen);
-  return ok({ key: prep.key, ...mins, view }, `Saved ${ordered.length} prep steps (~${mins.activeMin}m active, ~${mins.totalMin}m total):
+  return ok({ key: prep.key, sessionId: prep.sessionId, ...mins, view }, `Saved ${ordered.length} prep steps for session ${prep.sessionId} (~${mins.activeMin}m active, ~${mins.totalMin}m total):
 ${formatTimelineLines(view).join(`
 `)}`);
 }
-async function startPrep(root = dataDir(), now = Date.now()) {
+async function startPrep(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep)
-    return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
   if (!steps)
-    return fail({ error: "no_steps" }, "Upload prep steps with `cooking prep set-steps` before starting.");
-  const existing = runFor(prep.plan.planner?.prepRun, prep.key);
+    return fail({ error: "no_steps" }, `Upload prep steps for session ${prep.sessionId} with \`cooking prep set-steps\` before starting.`);
+  const existing = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const run = existing ?? startRun(prep.key, now);
   if (!existing && prep.plan.planner) {
     const nextPlan = {
       ...prep.plan,
-      planner: { ...prep.plan.planner, prepRun: run }
+      planner: {
+        ...prep.plan.planner,
+        prepRun: run,
+        prepRuns: { ...prep.plan.planner.prepRuns ?? {}, [prep.sessionId]: run }
+      }
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
   }
@@ -15241,21 +15737,32 @@ async function startPrep(root = dataDir(), now = Date.now()) {
   const nextLine = sayNext(view);
   const leftLine = sayLeft(view);
   const due = nextWaitDue(view, runMinute(run, now));
-  return ok({ key: prep.key, startedAt: run.startedAt, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view }, `${nowLine}
+  return ok({
+    key: prep.key,
+    sessionId: prep.sessionId,
+    startedAt: run.startedAt,
+    now: nowLine,
+    next: nextLine,
+    left: leftLine,
+    nextWaitDue: due,
+    view
+  }, `${nowLine}
 ${nextLine}
 ${leftLine}`);
 }
-async function prepEvent(stepRef, eventKind, minutes, root = dataDir(), now = Date.now()) {
+async function prepEvent(stepRef, eventKind, minutes, root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep)
-    return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
   if (!steps)
-    return fail({ error: "no_steps" }, "No prep steps stored for this session.");
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+    return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   if (!run)
-    return fail({ error: "not_started" }, "Prep session has not started yet. Call `cooking prep start` first.");
+    return fail({ error: "not_started" }, `Prep session ${prep.sessionId} has not started yet. Call \`cooking prep start\` first.`);
   const allSteps = withPackStep(steps);
   const kitchen = { burners: prep.burners };
   const beforeView = timelineView({
@@ -15281,7 +15788,11 @@ async function prepEvent(stepRef, eventKind, minutes, root = dataDir(), now = Da
   if (prep.plan.planner) {
     const nextPlan = {
       ...prep.plan,
-      planner: { ...prep.plan.planner, prepRun: res.run }
+      planner: {
+        ...prep.plan.planner,
+        prepRun: res.run,
+        prepRuns: { ...prep.plan.planner.prepRuns ?? {}, [prep.sessionId]: res.run }
+      }
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root);
   }
@@ -15297,19 +15808,21 @@ async function prepEvent(stepRef, eventKind, minutes, root = dataDir(), now = Da
   const leftLine = sayLeft(afterView);
   const due = nextWaitDue(afterView, nowMin);
   const finished = afterView.steps.every((s) => s.status === "done");
-  return ok({ applied: true, stepId, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view: afterView }, `${nowLine}
+  return ok({ applied: true, sessionId: prep.sessionId, stepId, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view: afterView }, `${nowLine}
 ${nextLine}
 ${leftLine}`);
 }
-async function prepStatus(root = dataDir(), now = Date.now()) {
+async function prepStatus(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
-  const prep = resolvePrepContext(ctx);
-  if (!prep)
-    return fail({ error: "no_prep" }, "No batch-prep session in the active meal plan.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
+  }
+  const prep = resolved.prep;
   const steps = ctx.planFile.prepSteps[prep.key];
   if (!steps)
-    return fail({ error: "no_steps" }, "No prep steps stored for this session.");
-  const run = runFor(prep.plan.planner?.prepRun, prep.key);
+    return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
+  const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = timelineView({
     steps: withPackStep(steps),
     kitchen: { burners: prep.burners },
@@ -15330,21 +15843,70 @@ async function prepStatus(root = dataDir(), now = Date.now()) {
     ...due ? [`Next timer due: ${due.text} in ${due.inMin} min`] : [],
     ...formatTimelineLines(view)
   ];
-  return ok({ started: view.started, finished, now: nowLine, next: nextLine, left: leftLine, nextWaitDue: due, view }, lines2.join(`
+  return ok({
+    sessionId: prep.sessionId,
+    sessions: prep.sessions,
+    started: view.started,
+    finished,
+    now: nowLine,
+    next: nextLine,
+    left: leftLine,
+    nextWaitDue: due,
+    view
+  }, lines2.join(`
 `));
 }
-async function finishPrep(root = dataDir(), now = Date.now()) {
+async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
   const plan = ctx.planFile.plan;
   if (!plan?.planner)
     return fail({ error: "no_prep" }, "No planner meal plan to mark prepped.");
+  const resolved = resolvePrepContext(ctx, sessionId);
+  if (!resolved.ok) {
+    if (resolved.error === "unknown_session") {
+      return fail({ error: resolved.error, sessionId, sessions: resolved.availableSessions }, resolved.message);
+    }
+    if (sessionId) {
+      return fail({ error: resolved.error }, resolved.message);
+    }
+    const nextPlan2 = {
+      ...plan,
+      planner: { ...plan.planner, preppedAt: now },
+      revision: plan.revision + 1
+    };
+    await savePlanFile({ ...ctx.planFile, plan: nextPlan2 }, root, "prep-done");
+    return ok({ preppedAt: now }, "Batch prep marked complete.");
+  }
+  const prep = resolved.prep;
+  const nextPreppedBySession = {
+    ...plan.planner.preppedBySession ?? {},
+    [prep.sessionId]: now
+  };
+  const updatedSessions = prep.sessions.map((s, idx) => ({
+    ...s,
+    prepped: Boolean(nextPreppedBySession[s.id] ?? (idx === 0 ? plan.planner.preppedAt : undefined))
+  }));
+  const allDone2 = updatedSessions.every((s) => s.prepped);
+  const nextPending = updatedSessions.find((s) => !s.prepped) ?? null;
   const nextPlan = {
     ...plan,
-    planner: { ...plan.planner, preppedAt: now },
+    planner: {
+      ...plan.planner,
+      preppedBySession: nextPreppedBySession,
+      ...allDone2 ? { preppedAt: now } : {}
+    },
     revision: plan.revision + 1
   };
   await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
-  return ok({ preppedAt: now }, "Batch prep marked complete.");
+  const msg = updatedSessions.length > 1 ? nextPending ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).` : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.` : `Batch prep session ${prep.sessionId} marked complete.`;
+  return ok({
+    sessionId: prep.sessionId,
+    preppedAt: allDone2 ? now : plan.planner.preppedAt ?? null,
+    preppedBySession: nextPreppedBySession,
+    allDone: allDone2,
+    nextPending,
+    sessions: updatedSessions
+  }, msg);
 }
 
 // src/cooking/usda.ts
@@ -15650,7 +16212,7 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
   draft propose --file <draft.json> | -
   draft show
   draft apply [--draft-id <id>]
-  component auto [--days 1..3] [--start 0|1] [--prep-day N] [--prep-part morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
+  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
@@ -15666,12 +16228,12 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
   shopping remove <name>
   shopping replace <from> <to> [--qty "..."]
   shopping done
-  prep show
-  prep set-steps --file <steps.json> | -
-  prep start
-  prep event <stepNumOrId> started|done|more [minutes]
-  prep status
-  prep done
+  prep show [--session <id>]
+  prep set-steps [--session <id>] --file <steps.json> | -
+  prep start [--session <id>]
+  prep event <stepNumOrId> started|done|more [minutes] [--session <id>]
+  prep status [--session <id>]
+  prep done [--session <id>]
   usda search|portions|analyze|day|shop|targets ... (offline USDA FoodData Central engine; pass --help after subcommand)
 `;
 var PROFILE_SET_FLAGS = [
@@ -15711,10 +16273,15 @@ var PROFILE_SET_FLAGS = [
 var COMPONENT_AUTO_FLAGS = [
   "days",
   "start",
+  "sessions",
   "prep-day",
   "prepDay",
   "prep-part",
   "prepPart",
+  "prep-day-2",
+  "prepDay2",
+  "prep-part-2",
+  "prepPart2",
   "proteins",
   "exclude",
   "only-proteins",
@@ -15973,38 +16540,38 @@ ${PROFILE_HELP}`);
     }
     case "prep": {
       if (!sub || sub === "show") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep show"))
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep show"))
           return;
-        return emit(await showPrep(args.dir), args.json);
+        return emit(await showPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "set-steps") {
-        if (rejectUnknownFlags(args.flags, ["file", "help"], args.json, "cooking prep set-steps"))
+        if (rejectUnknownFlags(args.flags, ["file", "session", "help"], args.json, "cooking prep set-steps"))
           return;
-        return emit(await setPrepSteps(readJsonPayload(args.flags, rest[0]), args.dir), args.json);
+        return emit(await setPrepSteps(readJsonPayload(args.flags, rest[0]), args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "start") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep start"))
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep start"))
           return;
-        return emit(await startPrep(args.dir), args.json);
+        return emit(await startPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "event") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep event"))
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep event"))
           return;
         const [stepRef, kind, mins] = rest;
         if (!stepRef || kind !== "started" && kind !== "done" && kind !== "more") {
-          return failOutput(args.json, "Usage: cooking prep event <stepNumOrId> started|done|more [minutes]");
+          return failOutput(args.json, "Usage: cooking prep event <stepNumOrId> started|done|more [minutes] [--session <id>]");
         }
-        return emit(await prepEvent(stepRef, kind, mins !== undefined ? Number(mins) : undefined, args.dir), args.json);
+        return emit(await prepEvent(stepRef, kind, mins !== undefined ? Number(mins) : undefined, args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "status") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep status"))
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep status"))
           return;
-        return emit(await prepStatus(args.dir), args.json);
+        return emit(await prepStatus(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       if (sub === "done") {
-        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking prep done"))
+        if (rejectUnknownFlags(args.flags, ["session", "help"], args.json, "cooking prep done"))
           return;
-        return emit(await finishPrep(args.dir), args.json);
+        return emit(await finishPrep(args.dir, Date.now(), strFlag(args.flags, "session")), args.json);
       }
       return failOutput(args.json, `Unknown prep subcommand "${sub}".`);
     }
@@ -16057,11 +16624,15 @@ ${PROFILE_HELP}`);
             raw[food.trim()] = g3;
         }
         const prepPart = strFlag(args.flags, "prep-part") ?? strFlag(args.flags, "prepPart");
+        const prepPart2 = strFlag(args.flags, "prep-part-2") ?? strFlag(args.flags, "prepPart2");
         return emit(await autoComponentDraft({
           days: numFlag(args.flags, "days"),
           start: numFlag(args.flags, "start"),
+          sessions: numFlag(args.flags, "sessions"),
           prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
           ...prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {},
+          prepDay2: numFlag(args.flags, "prep-day-2") ?? numFlag(args.flags, "prepDay2"),
+          ...prepPart2 === "morning" || prepPart2 === "afternoon" || prepPart2 === "evening" ? { prepPart2 } : {},
           proteins: listFlag(args.flags, "proteins"),
           exclude: listFlag(args.flags, "exclude"),
           onlyProteins: listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins"),
