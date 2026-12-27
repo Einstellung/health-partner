@@ -272,7 +272,7 @@ export interface MethodRoute {
 
 const DEFAULT_SET: ReadonlySet<Equipment> = new Set(DEFAULT_KITCHEN);
 
-function routesForFood(foodId: string, kind: ComponentKind): MethodRoute[] {
+function routesForFood(foodId: string, kind: ComponentKind, grams?: number): MethodRoute[] {
   const food = foodById(foodId);
   if (foodId === "quinoa_cooked") {
     return [
@@ -358,6 +358,15 @@ function routesForFood(foodId: string, kind: ComponentKind): MethodRoute[] {
     ];
   }
   if (kind === "staple") {
+    if (grams !== undefined && grams > 500) {
+      const batches = Math.ceil(grams / 450);
+      return [
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` },
+      ];
+    }
     return [
       { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
       { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
@@ -371,6 +380,17 @@ function routesForFood(foodId: string, kind: ComponentKind): MethodRoute[] {
     ];
   }
   if (kind === "veg") {
+    if (grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` },
+      ];
+    }
     return [
       { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
       { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
@@ -389,8 +409,9 @@ export function pickMethodForFood(
   kind: ComponentKind,
   kitchen: ReadonlySet<Equipment> = DEFAULT_SET,
   requested?: ComponentCookMethod,
+  grams?: number,
 ): MethodRoute {
-  const routes = routesForFood(foodId, kind);
+  const routes = routesForFood(foodId, kind, grams);
   const fits = (r: MethodRoute) => r.device === "counter" || kitchen.has(r.device);
   if (requested) {
     const exact = routes.find((r) => r.method === requested && fits(r));

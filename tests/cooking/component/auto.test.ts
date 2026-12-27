@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { autoGenerateComponentDraft } from "../../../src/cooking/component/auto";
+import { pickMethodForFood } from "../../../src/cooking/component/catalog";
 import { hardComponentProblems } from "../../../src/cooking/component/checks";
 import { isBatchRef } from "../../../src/cooking/component/types";
-import { DEFAULT_KITCHEN } from "../../../src/cooking/dishes/types";
+import { DEFAULT_KITCHEN, type Equipment } from "../../../src/cooking/dishes/types";
 import { foodById } from "../../../src/cooking/nutrition/foods";
 import { computeTargets, type Profile } from "../../../src/cooking/nutrition/targets";
 import { planLibrary } from "../../../src/cooking/planner/library";
@@ -273,6 +274,112 @@ describe("autoGenerateComponentDraft", () => {
 
       const rotatedAway = [...weeklyProteins[0]!].some((fid) => !weeklyProteins[1]!.has(fid));
       expect(rotatedAway).toBe(true);
+    }
+  });
+
+  test("user gain profile stays lean (shopping <= 35, sauces <= 3, breakfasts <= 2, no duplicate families or 1-meal protein pots, potato <= 2500g)", () => {
+    const userProfile: Profile = {
+      ...PROFILE,
+      goal: "gain",
+      sex: "m",
+      age: 30,
+      heightCm: 172,
+      weightKg: 65,
+      work: "sit",
+      trainTime: "morning",
+      trainingDays: [1, 2, 3, 4, 5],
+      kitchen: ["stove", "microwave", "pressure_cooker"],
+      dislikes: [],
+    };
+    const out = runAuto(userProfile, 7, { startOffset: 1 });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+
+    const buyCount = out.result.shopping.filter((s) => s.buy.by !== "onHand").length;
+    expect(buyCount).toBeLessThanOrEqual(35);
+
+    const sauces = new Set(out.result.plan!.plates.map((p) => p.sauceId));
+    expect(sauces.size).toBeLessThanOrEqual(3);
+
+    const breakfasts = new Set(out.draft.days.map((d) => d.breakfast));
+    expect(breakfasts.size).toBeLessThanOrEqual(2);
+
+    const oneMealProteinBatches = out.draft.batches.filter((b) => b.kind === "protein" && b.meals.length === 1);
+    expect(oneMealProteinBatches).toEqual([]);
+
+    const familyMap: Record<string, string> = {
+      chicken_breast: "chicken_breast",
+      chicken_tender: "chicken_breast",
+      ready_chicken_breast: "chicken_breast",
+      beef_shank_raw: "beef",
+      lean_beef: "beef",
+      braised_beef_shank: "beef",
+      beef_hotpot_slices: "beef",
+      lean_pork_leg: "pork",
+      pork_tenderloin: "pork",
+      frozen_shrimp: "shrimp",
+      white_shrimp: "shrimp",
+      basa_fillet: "white_fish",
+      frozen_tilapia_fillet: "white_fish",
+      cod: "white_fish",
+      salmon: "salmon",
+      canned_salmon: "salmon",
+      dried_tofu: "dried_tofu",
+      spiced_dried_tofu: "dried_tofu",
+    };
+    const usedProteins = new Set(
+      out.draft.days.flatMap((d) =>
+        [...d.lunch.proteins, ...d.dinner.proteins].map((r) =>
+          isBatchRef(r) ? (out.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food,
+        ),
+      ),
+    );
+    const seenFamilies = new Set<string>();
+    for (const p of usedProteins) {
+      const fam = familyMap[p] ?? p;
+      expect(seenFamilies.has(fam)).toBe(false);
+      seenFamilies.add(fam);
+    }
+
+    const totalPotatoG = out.result.plan!.days
+      .flatMap((d) => [...d.meals.lunch.lines, ...d.meals.dinner.lines])
+      .filter((l) => l.food === "potato")
+      .reduce((s, l) => s + l.grams, 0);
+    expect(totalPotatoG).toBeLessThanOrEqual(2500);
+
+    const kitchen = new Set<Equipment>(userProfile.kitchen as Equipment[]);
+    for (const b of out.result.plan!.batches.filter((x) => x.food === "potato" && x.prepInputGrams > 500)) {
+      const route = pickMethodForFood("potato", "staple", kitchen, undefined, b.prepInputGrams);
+      expect(["pressure_cooker", "stove"]).toContain(route.device);
+      expect(route.device).not.toBe("microwave");
+    }
+  });
+
+  test("respects explicit white rice staples without substituting brown rice", () => {
+    const userProfile: Profile = {
+      ...PROFILE,
+      goal: "gain",
+      sex: "m",
+      age: 30,
+      heightCm: 172,
+      weightKg: 65,
+      work: "sit",
+      trainTime: "morning",
+      trainingDays: [1, 2, 3, 4, 5],
+      kitchen: ["stove", "microwave", "pressure_cooker"],
+      dislikes: [],
+    };
+    for (const staples of [["白米饭"], ["rice_cooked"], ["rice_cooked", "potato"]]) {
+      const out = runAuto(userProfile, 7, { startOffset: 1, staples });
+      expect(out.ok).toBe(true);
+      expect(hardComponentProblems(out.result.problems)).toEqual([]);
+      const usedStaples = new Set(
+        out.result.plan!.days.flatMap((d) =>
+          [...d.meals.lunch.lines, ...d.meals.dinner.lines].filter((l) => l.role === "staple").map((l) => l.food),
+        ),
+      );
+      expect(usedStaples.has("rice_cooked")).toBe(true);
+      expect(usedStaples.has("brown_rice_cooked")).toBe(false);
     }
   });
 });

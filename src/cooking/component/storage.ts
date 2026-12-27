@@ -358,9 +358,12 @@ export function formatComponentStorageText(sp: StoragePlan, _draft: ComponentDra
       };
     }
     if (c.kind === "potContainer") {
+      const zh = getLocale() === "zh-CN";
       return {
-        name: "Component containers",
-        detail: "1 lidded fridge container per prepped component (protein, staple, root veg)",
+        name: zh ? "大保鲜盒" : "Component containers",
+        detail: zh
+          ? "每种预制组件装 1 个带盖大保鲜盒冷藏，吃时按顿舀出复热"
+          : "1 lidded fridge container per prepped component (protein, staple, root veg)",
         count: t("meals.store.count", { count: c.count }),
       };
     }
@@ -405,32 +408,43 @@ export function defaultComponentPrepSteps(
   sessionId?: string,
 ): PrepStep[] {
   const kitchen = new Set<Equipment>(devices);
+  const zh = getLocale() === "zh-CN";
   const steps: PrepStep[] = [];
   let idx = 1;
   const scopedBatches = sessionId ? draft.batches.filter((b) => b.session === sessionId) : draft.batches;
+  const measureFor = (b: ComponentDraft["batches"][number]) => {
+    const sb = solved.batches.find((x) => x.id === b.id);
+    return prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+  };
   const sortedBatches = [...scopedBatches].sort((a, b) => {
-    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method);
-    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method);
+    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method, measureFor(a).prepGrams);
+    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method, measureFor(b).prepGrams);
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);
   });
 
   for (const b of sortedBatches) {
-    const sb = solved.batches.find((x) => x.id === b.id);
-    const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+    const measured = measureFor(b);
     const food = foodById(b.food);
     const weightNote =
       measured.prepGrams > 0
         ? measured.basis === "dry_for_cooked"
-          ? ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)`
+          ? zh
+            ? ` (${measured.prepGrams}g 干米 → 约 ${measured.cookedGrams}g 熟)`
+            : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)`
           : ` (${measured.prepGrams}g)`
         : "";
-    const label = food ? `${food.en || b.food}${weightNote}` : b.food;
-    const route = pickMethodForFood(b.food, b.kind, kitchen, b.method);
+    const label = zh
+      ? `${foodName(b.food)}${weightNote}`
+      : food
+        ? `${food.en || b.food}${weightNote}`
+        : b.food;
+    const route = pickMethodForFood(b.food, b.kind, kitchen, b.method, measured.prepGrams);
+    const actionText = zh ? route.zh : route.en;
     const prepId = String(idx++);
     if (route.device === "counter" || route.waitMin === 0) {
       steps.push({
         id: prepId,
-        text: `${label}: ${route.en}`,
+        text: `${label}: ${actionText}`,
         device: route.device === "counter" ? "counter" : route.device,
         pot: b.id,
         active: Math.max(1, route.activeMin),
@@ -440,7 +454,17 @@ export function defaultComponentPrepSteps(
     } else {
       const cutId = prepId;
       const cookId = String(idx++);
-      const cutVerb = isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
+      const cutVerb = zh
+        ? isRiceFood(b.food)
+          ? "淘洗称重"
+          : b.kind === "protein"
+            ? "改刀分装"
+            : "洗净切块"
+        : isRiceFood(b.food)
+          ? "Rinse and measure"
+          : b.kind === "protein"
+            ? "Trim/portion"
+            : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -452,7 +476,7 @@ export function defaultComponentPrepSteps(
       });
       steps.push({
         id: cookId,
-        text: `${label}: ${route.en}`,
+        text: `${label}: ${actionText}`,
         device: route.device,
         pot: b.id,
         active: 1,

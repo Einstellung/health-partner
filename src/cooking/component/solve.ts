@@ -508,7 +508,9 @@ export function solveComponentDraft(
               const { food: fid, batch } = resolveRefFood(draft, p.stapleRef);
               const sf = foodById(fid);
               if (sf) {
-                const g = clamp(((Math.max(0, p.want) / sf.kcal) * 100) * boost, sf.minG, mealStapleCapG(sf, target.kcal));
+                const baseCap = mealStapleCapG(sf, target.kcal);
+                const stapleCap = sf.kcal < 110 ? Math.min(baseCap, Math.max(sf.maxG, 350)) : baseCap;
+                const g = clamp(((Math.max(0, p.want) / sf.kcal) * 100) * boost, sf.minG, stapleCap);
                 sLines.push({
                   food: fid,
                   grams: round5(g),
