@@ -210,6 +210,10 @@ export interface PlannerRecord {
   // The prep under way (docs/671 时间线与语音): set by Start, written on
   // every step event, kept after Done. Absent until the reader starts.
   prepRun?: PrepRun;
+  // Per-session completion timestamps (session.id -> ms) for multi-session plans.
+  preppedBySession?: Record<string, number>;
+  // Per-session active/completed prep runs (session.id -> PrepRun).
+  prepRuns?: Record<string, PrepRun>;
 }
 
 /**

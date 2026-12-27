@@ -22,7 +22,7 @@ import { draftMeal, isBatchMain, MAIN_SLOTS, mealName, type DraftMain, type Main
 import { planLibrary, type PlanLibrary } from "./library";
 import { buyFor, shownName } from "./packs";
 import { gramsOf, mainsUsing, readerPortions, sodiumOf, type ReaderPortions } from "./portions";
-import { isRiceStaple, planRice, stapleOf } from "./rice";
+import { isRiceStaple, planRice, planRiceBySession, sessionForMeal, stapleOf } from "./rice";
 import { fruitPortionG, growBreakfast, maxMainScale, scaledMain } from "./solve";
 
 export interface FillOutcome {
@@ -211,7 +211,13 @@ export function fillDraft(picks: PlanDraft, ctx: DraftContext): FillOutcome {
     }
   }
   // Fresh mains without a staple, or with one the dish does not take or they cannot have.
-  const rice = () => planRice(first, lib);
+  const riceFor = (day: number, slot: MainSlot) => {
+    if (first.sessions.length >= 2) {
+      const owner = sessionForMeal(first.sessions, { day, slot });
+      return planRiceBySession(first, lib).get(owner?.id ?? "__pre__") ?? null;
+    }
+    return planRice(first, lib);
+  };
   first.days.forEach((d, i) => {
     for (const slot of MAIN_SLOTS) {
       const m = d[slot].main;
@@ -224,7 +230,7 @@ export function fillDraft(picks: PlanDraft, ctx: DraftContext): FillOutcome {
         continue;
       }
       if (m.staple && ok(m.staple)) continue;
-      const plan = rice();
+      const plan = riceFor(i + 1, slot);
       const choices = dish.staples.filter(ok).filter((s) => !isRiceStaple(lib, s) || !plan || s === plan);
       const pick = choices.find((s) => wholeGrainStaple(lib, s)) ?? choices[0] ?? dish.staples.find(ok);
       if (pick) m.staple = pick;
@@ -315,18 +321,20 @@ export function fillDraft(picks: PlanDraft, ctx: DraftContext): FillOutcome {
     }
     return { draft: r.draft, r, s: score(r), reasons: why, depth: from.depth + 1 };
   };
+  const maxDepth = first.days.length <= 3 ? MAX_FILL_DEPTH : 10;
+  const maxJudged = first.days.length <= 3 ? MAX_JUDGED : 800;
   let judged = 0;
   const expanded = new Map<string, number>();
-  while (open.length && best.r.problems.length && judged < MAX_JUDGED) {
+  while (open.length && best.r.problems.length && judged < maxJudged) {
     const node = open.shift() as Node;
-    if (node.depth >= MAX_FILL_DEPTH) continue;
+    if (node.depth >= maxDepth) continue;
     // Drafts left with the same problems differ in what does not matter to them (another breakfast): a few stand for all.
     const sig = node.r.problems.map(problemKey).sort().join("|");
     const times = expanded.get(sig) ?? 0;
     if (times >= SAME_PROBLEMS_EXPANDED) continue;
     expanded.set(sig, times + 1);
     for (const edit of candidates(node.draft, node.r, lib, menu, pinned, bfTotals)) {
-      if (judged >= MAX_JUDGED) break;
+      if (judged >= maxJudged) break;
       const d = clone(node.draft);
       edit.apply(d);
       const k = shape(d);

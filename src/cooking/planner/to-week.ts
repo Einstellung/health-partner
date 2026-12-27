@@ -233,14 +233,16 @@ export function batchPortions(plan: WeekPlan, profile: Profile, targets: Targets
   const solve = plannerSolveOf(check);
   if (!rec || !solve) return out;
   const people = profile.people ?? 1;
-  const rice = check?.result.storage?.rice ?? null;
+  const rices = check?.result.storage?.riceBatches ?? (check?.result.storage?.rice ? [check.result.storage.rice] : []);
   const boxed = profile.boxes !== false;
   const refOf = (m: MealAt): MealRef => ({ date: addDays(rec.start, m.day - 1), meal: m.slot });
   const sameAt = (a: MealAt | null | undefined, b: MealAt) => !!a && a.day === b.day && a.slot === b.slot;
   const eatOf = (dish: string, batch: string, m: MealAt): PotEat => {
     const meal = draftMeal(solve.draft, m.day, m.slot);
     const staple = stapleOf(solve.draft, solve.lib, m.day, m.slot);
-    const kept = !!rice && staple === rice.staple && rice.meals.some((r) => sameAt(r, m)) && !sameAt(rice.eatenNow, m);
+    const kept = rices.some(
+      (rb) => staple === rb.staple && rb.meals.some((r) => sameAt(r, m)) && !sameAt(rb.eatenNow, m),
+    );
     return {
       dish,
       way: meal && isBatchMain(meal.main) ? meal.main.way : 1,
