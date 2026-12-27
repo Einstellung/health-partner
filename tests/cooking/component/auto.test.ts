@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { autoGenerateComponentDraft } from "../../../src/cooking/component/auto";
+import { hardComponentProblems } from "../../../src/cooking/component/checks";
 import { isBatchRef } from "../../../src/cooking/component/types";
 import { DEFAULT_KITCHEN } from "../../../src/cooking/dishes/types";
 import { foodById } from "../../../src/cooking/nutrition/foods";
@@ -220,5 +221,58 @@ describe("autoGenerateComponentDraft", () => {
       pl.proteins.some((r) => foodById(isBatchRef(r) ? "" : r.food)?.proteinCategory === "meat"),
     );
     expect(redMeals.length).toBeLessThanOrEqual(2);
+  });
+
+  test("rotates cleanly across 3 consecutive 7-day weeks for cut, steady, and gain profiles", () => {
+    const cases: { name: string; profile: Profile }[] = [
+      { name: "cut", profile: { ...PROFILE, goal: "cut" } },
+      { name: "steady", profile: PROFILE },
+      {
+        name: "gain",
+        profile: {
+          ...PROFILE,
+          goal: "gain",
+          sex: "m",
+          heightCm: 183,
+          weightKg: 82,
+          work: "stand",
+          trainingDays: [1, 2, 3, 5, 6],
+        },
+      },
+    ];
+
+    for (const { name, profile } of cases) {
+      let recentFoods = new Set<string>();
+      const weeklyProteins: Set<string>[] = [];
+
+      for (let week = 1; week <= 3; week++) {
+        const out = runAuto(profile, 7, { recentFoods });
+        const hard = hardComponentProblems(out.result.problems);
+        if (!out.ok || hard.length > 0) {
+          throw new Error(
+            `${name} week ${week} failed (ok=${out.ok}): ${hard.map((p) => `${p.rule}: ${p.message}`).join(" | ")}`,
+          );
+        }
+        expect(out.ok).toBe(true);
+        expect(hard).toEqual([]);
+        expect(out.draft.days.length).toBe(7);
+        expect(out.draft.sessions.length).toBe(2);
+
+        const used = new Set<string>();
+        for (const d of out.draft.days) {
+          for (const slot of ["lunch", "dinner"] as const) {
+            for (const r of d[slot].proteins) {
+              const fid = isBatchRef(r) ? (out.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food;
+              if (fid) used.add(fid);
+            }
+          }
+        }
+        weeklyProteins.push(used);
+        recentFoods = used;
+      }
+
+      const rotatedAway = [...weeklyProteins[0]!].some((fid) => !weeklyProteins[1]!.has(fid));
+      expect(rotatedAway).toBe(true);
+    }
   });
 });

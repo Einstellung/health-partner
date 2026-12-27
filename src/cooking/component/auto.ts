@@ -29,6 +29,31 @@ import {
 } from "./types";
 
 const FRUIT_ORDER = ["apple", "banana", "orange", "mandarin", "pear", "kiwi"];
+const PRIMARY_PROTEIN_POOL = [
+  "chicken_thigh",
+  "chicken_breast",
+  "chicken_tender",
+  "ready_chicken_breast",
+  "beef_shank_raw",
+  "lean_beef",
+  "braised_beef_shank",
+  "lean_pork_leg",
+  "pork_tenderloin",
+  "frozen_shrimp",
+  "white_shrimp",
+  "salmon",
+  "cod",
+  "basa_fillet",
+  "frozen_tilapia_fillet",
+  "canned_tuna_water",
+  "canned_salmon",
+  "spiced_dried_tofu",
+  "dried_tofu",
+] as const;
+const PRIMARY_PROTEIN_SET: ReadonlySet<string> = new Set(PRIMARY_PROTEIN_POOL);
+const SECONDARY_PROTEIN_POOL = [...new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS])].filter(
+  (id) => !PRIMARY_PROTEIN_SET.has(id),
+);
 const CALCIUM_BREAKFAST_PRIORITY = ["milk_toast_boiled_egg", "yogurt_oats_blueberry_walnut", "yogurt_blueberry_toast_egg", "chicken_wrap_milk"];
 const LOW_SODIUM_VEG_TOPUPS = [
   "frozen_broccoli",
@@ -885,31 +910,10 @@ export function autoGenerateComponentDraft(
   }
 
   // Build candidate protein pool
-  const baseCatalogPool = rotatePick(
-    [
-      "chicken_thigh",
-      "chicken_breast",
-      "chicken_tender",
-      "beef_shank_raw",
-      "lean_beef",
-      "frozen_shrimp",
-      "salmon",
-      "cod",
-      "basa_fillet",
-      "lean_pork_leg",
-      "pork_tenderloin",
-      "spiced_dried_tofu",
-      "dried_tofu",
-      "firm_tofu",
-      "egg",
-      "canned_chickpeas",
-      "canned_black_beans",
-      ...BATCH_PROTEIN_IDS,
-      ...FRESH_PROTEIN_IDS,
-    ],
-    lib,
-    recent,
-  );
+  const baseCatalogPool = [
+    ...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent),
+    ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent),
+  ];
 
   const proteinPool: string[] = onlyRes.ids.length
     ? [...onlyRes.ids]
@@ -1085,7 +1089,7 @@ export function autoGenerateComponentDraft(
 
   // Beam search over protein assignments
   const preferSet = new Set(preferProteins);
-  const candidatePool = proteinPool.slice(0, 12);
+  const candidatePool = proteinPool.slice(0, 16);
   const freshSeafoodChoices = candidatePool.filter((id) => foodById(id)?.proteinCategory === "seafood");
 
   interface BeamNode {
@@ -1147,6 +1151,11 @@ export function autoGenerateComponentDraft(
             else if (cnt === 1 && isBatchOpen) stepCost -= 3;
             else if (cnt === 0) stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 6 : 1;
             else stepCost += cnt * 8;
+            if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
+              const f = foodById(fid);
+              if (foods.length === 1 && (f?.protein ?? 0) < 14) stepCost += 14;
+              if (cnt === 0 && f && leftoverChecked(f)) stepCost += 12;
+            }
             if (recent.has(fid)) stepCost += 4;
           }
           nextBeam.push({

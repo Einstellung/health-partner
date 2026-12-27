@@ -427,6 +427,19 @@ test("twice-a-week default 7-day 2-session component lifecycle and flexible shor
   expect(doneS2Json.allDone).toBe(true);
   expect(doneS2Json.nextPending).toBeNull();
 
+  // Back-to-back Week 1 (`component auto --apply`) -> Week 2 (`component auto --apply`) in the same dir
+  const week1 = runCli(["--json", "cooking", "component", "auto", "--apply"]);
+  expect(week1.status).toBe(0);
+  const week1Json = JSON.parse(week1.stdout);
+  expect(week1Json.draft.draft.days.length).toBe(7);
+  expect(week1Json.draft.draft.sessions.length).toBe(2);
+
+  const week2 = runCli(["--json", "cooking", "component", "auto", "--apply"]);
+  expect(week2.status).toBe(0);
+  const week2Json = JSON.parse(week2.stdout);
+  expect(week2Json.draft.draft.days.length).toBe(7);
+  expect(week2Json.draft.draft.sessions.length).toBe(2);
+
   // 5 & 6. Fresh dir checks for explicit 2-session override and flexible short span (--days 2)
   const freshDir = mkdtempSync(join(tmpdir(), "hp-comp-flags-"));
   try {
