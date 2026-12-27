@@ -29,6 +29,7 @@ import {
   POT_MEALS,
   PREP_DAY,
   SESSION_PART_ORDER,
+  sortSessions,
   type DraftDay,
   type DraftMeal,
   type MainSlot,
@@ -309,11 +310,13 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
     }
   });
 
-  // The prep day's dinner: only from a pot of the session cooked that day before it.
+  // The prep day's dinner: only from a pot of a session cooked that day before it.
   if (draft.prepDinner) {
     const at = mealName(PREP_DAY, "dinner");
-    const s = draft.sessions.find((x) => x.day === PREP_DAY);
-    if (!s || s.day !== PREP_DAY || (s.part !== "morning" && s.part !== "afternoon")) {
+    const day0Sessions = sortSessions(draft.sessions.filter((x) => x.day === PREP_DAY));
+    const validDay0 = day0Sessions.filter((x) => x.part === "morning" || x.part === "afternoon");
+    const s = validDay0[0] ?? day0Sessions[0];
+    if (!validDay0.length) {
       const where = s ? `the session is on ${dayWord(s.day)} ${s.part}` : "there is no session on day 0";
       out.push({
         rule: "prep_dinner",
@@ -326,10 +329,11 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
     } else {
       const batchId = draft.prepDinner.main.batch;
       const batch = draft.batches.find((b) => b.id === batchId);
-      if (batch && batch.session !== s.id) {
+      if (batch && !validDay0.some((x) => x.id === batch.session)) {
+        const expected = validDay0.map((x) => `"${x.id}"`).join(" or ");
         out.push({
           rule: "prep_dinner",
-          message: `${at} eats from pot ${batch.id}, which belongs to session "${batch.session}", not the day 0 session "${s.id}".`,
+          message: `${at} eats from pot ${batch.id}, which belongs to session "${batch.session}", not the day 0 session ${expected}.`,
           day: PREP_DAY,
           slot: "dinner",
           batch: batch.id,

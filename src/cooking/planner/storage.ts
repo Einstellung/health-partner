@@ -120,7 +120,7 @@ export interface NightBefore {
 
 /** A batch of rice: every rice meal in its prep session's window. */
 export interface RiceBatch {
-  /** The prep session id that cooks this batch; absent for a pre-session or sessionless batch. */
+  /** The prep session id that cooks this batch; absent for a sessionless batch. */
   sessionId?: string;
   /** The rice staple dish id. */
   staple: string;
@@ -139,7 +139,7 @@ export interface RiceBatch {
 export interface StoragePlan {
   /** First rice batch (backwards compatibility), or null when there is no batch rice. */
   rice: RiceBatch | null;
-  /** All rice batches, one per prep session with rice (plus a pre-session batch if any). */
+  /** All rice batches, one per prep session with rice. */
   riceBatches?: RiceBatch[];
   containers: Container[];
   /** Empty when the user does not box. */
@@ -229,14 +229,6 @@ function riceBatches(draft: PlanDraft, plan: SolvedPlan, lib: PlanLibrary, peopl
   }
   const riceBySession = planRiceBySession(draft, lib);
   const out: RiceBatch[] = [];
-  const preStaple = riceBySession.get("__pre__");
-  const preMeals = preStaple
-    ? allRice.filter((r) => !sessionForMeal(draft.sessions, r.meal) && r.staple === preStaple).map((r) => r.meal)
-    : [];
-  if (preStaple && preMeals.length) {
-    const batch = makeRiceBatch(plan, lib, people, preStaple, preMeals, null);
-    if (batch) out.push(batch);
-  }
   for (const session of sortSessions(draft.sessions)) {
     const staple = riceBySession.get(session.id);
     if (!staple) continue;

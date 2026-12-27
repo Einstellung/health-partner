@@ -320,4 +320,96 @@ describe("7-day 2-session Dish Mode plan", () => {
     const r = checkDraft(bad, ctx7());
     expect(rules(r)).toContain("one_rice");
   });
+
+  test("pre-session rice meals do not shadow s1 rice batch or emit a phantom riceContainer", () => {
+    const d: PlanDraft = {
+      days: [
+        {
+          breakfast: "",
+          lunch: { main: { dish: "kung_pao_chicken", staple: "brown_rice" }, sides: [] },
+          dinner: { main: { dish: "salmon_broccoli_skillet", staple: "brown_rice" }, sides: [] },
+          fruit: [],
+        },
+        {
+          breakfast: "",
+          lunch: { main: { batch: "chili1", way: 1 }, sides: [] },
+          dinner: { main: { dish: "tomato_tofu_egg_scramble", staple: "brown_rice" }, sides: [] },
+          fruit: [],
+        },
+        {
+          breakfast: "",
+          lunch: { main: { batch: "chili1", way: 3 }, sides: [] },
+          dinner: { main: { dish: "lemon_seared_cod", staple: "quinoa" }, sides: [] },
+          fruit: [],
+        },
+      ],
+      batches: [
+        {
+          id: "chili1",
+          dish: "chicken_bean_chili",
+          session: "s1",
+          meals: [
+            { day: 2, slot: "lunch" },
+            { day: 3, slot: "lunch" },
+          ],
+        },
+      ],
+      sessions: [{ id: "s1", day: 1, part: "evening" }],
+    };
+    const lib = planLibrary(PROFILE);
+    const ctx3: DraftContext = {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+    };
+    const filled = fillDraft(d, ctx3);
+    const checked = checkDraft(filled.result.draft, ctx3);
+    expect(checked.storage).not.toBeNull();
+    const storage = checked.storage!;
+    expect(storage.riceBatches).toHaveLength(1);
+    expect(storage.riceBatches![0]).toMatchObject({
+      sessionId: "s1",
+      staple: "brown_rice",
+      cookedAt: { day: 1, slot: "prep" },
+    });
+    expect(storage.rice).toEqual(storage.riceBatches![0]);
+    expect(storage.rice!.meals.some((m) => m.day === 1)).toBe(false);
+
+    const text = storageText(storage, lib);
+    expect(text.rices).toHaveLength(1);
+    expect(text.rices![0]!.sessionId).toBe("s1");
+    expect(text.rice).toEqual({ name: text.rices![0]!.name, detail: text.rices![0]!.detail });
+
+    const riceContainers = storage.containers.filter((c) => c.kind === "riceContainer");
+    for (const c of riceContainers) {
+      expect(c.meals.some((m) => m.day === 1)).toBe(false);
+    }
+  });
+
+  test("prepDinner picks a valid Day-0 morning/afternoon session even when another Day-0 session appears first", () => {
+    const d = sevenDayTwoSessionDraft();
+    d.sessions = [
+      { id: "s_eve", day: 0, part: "evening" },
+      { id: "s_pm", day: 0, part: "afternoon" },
+    ];
+    d.batches[0].session = "s_pm";
+    d.batches[0].meals = [
+      { day: 0, slot: "dinner" },
+      { day: 1, slot: "dinner" },
+      { day: 2, slot: "lunch" },
+    ];
+    d.batches[1].session = "s_eve";
+    d.days[2].dinner.main = { dish: "pork_pepper_medallions", staple: "steamed_baby_potatoes" };
+    d.prepDinner = { main: { batch: "chili1", way: 1 }, sides: [] };
+    expect(rules(checkDraft(d, ctx7()))).not.toContain("prep_dinner");
+
+    // Rejecting a batch that belongs to the Day-0 evening session.
+    d.prepDinner = { main: { batch: "chili2", way: 2 }, sides: [] };
+    d.batches[1].meals = [
+      { day: 0, slot: "dinner" },
+      { day: 4, slot: "lunch" },
+      { day: 5, slot: "lunch" },
+    ];
+    expect(rules(checkDraft(d, ctx7()))).toContain("prep_dinner");
+  });
 });
