@@ -671,3 +671,249 @@ test("CN region zh-CN output, ergonomics, preferred staples, and --lang en overr
   expect(prepEn.status).toBe(0);
   expect(prepEn.stdout).toContain("Prep session");
 });
+
+test("live CN home-inventory scenario: inventory-first auto, auto-deduct, carryover, dry-weight have, generic have, zh-CN polish", () => {
+  const prof = runCli([
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "172",
+    "--weight",
+    "65",
+    "--goal",
+    "gain",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,2,3,4,5",
+    "--training-time",
+    "morning",
+    "--people",
+    "1",
+    "--burners",
+    "2",
+    "--boxes",
+    "true",
+    "--kitchen",
+    "stove,microwave,pressure_cooker",
+    "--region",
+    "CN",
+    "--dislikes",
+    "豆干",
+    "--staples",
+    "白米饭",
+  ]);
+  expect(prof.status).toBe(0);
+  expect(prof.stdout).toContain("已保存档案");
+
+  // Verify zh-CN polish in profile show (effort localized, weightLog localized)
+  const profShow = runCli(["profile", "show"]);
+  expect(profShow.status).toBe(0);
+  expect(profShow.stdout).toContain("难度=简易");
+  expect(profShow.stdout).not.toContain("effort=");
+  expect(profShow.stdout).toContain("65.0 kg（");
+  expect(profShow.stdout).not.toContain("65.0 kg on ");
+
+  // Populate home inventory via natural Chinese commands
+  const invCmds: string[][] = [
+    ["cooking", "inventory", "set", "金枪鱼罐头", "300"],
+    ["cooking", "inventory", "set", "大米", "2000"],
+    ["cooking", "inventory", "set", "酱油"],
+    ["cooking", "inventory", "set", "醋"],
+    ["cooking", "inventory", "set", "橄榄油"],
+    ["cooking", "inventory", "set", "鸡蛋", "600"],
+    ["cooking", "inventory", "set", "鸡胸肉", "500"],
+    ["cooking", "inventory", "set", "鸡里脊", "500"],
+  ];
+  for (const args of invCmds) {
+    const res = runCli(args);
+    expect(res.status).toBe(0);
+    expect(res.stdout).toContain("已记录家庭库存");
+  }
+
+  const invShow = runCli(["cooking", "inventory", "show"]);
+  expect(invShow.status).toBe(0);
+  expect(invShow.stdout).toContain("[冷藏]");
+  expect(invShow.stdout).toContain("[常温干货与调味]");
+
+  // Inventory-first auto 7-day plan & apply
+  const applied = runCli(["--json", "cooking", "component", "auto", "--days", "7", "--start", "1", "--apply"]);
+  expect(applied.status).toBe(0);
+
+  // Verify shopping show --json: all inventory items appearing in plan are in onHand, NOT toBuy
+  const shopRes = runCli(["--json", "cooking", "shopping", "show"]);
+  expect(shopRes.status).toBe(0);
+  const shop = JSON.parse(shopRes.stdout) as {
+    toBuy: { foodId?: string; name: string }[];
+    onHand: { foodId?: string; name: string }[];
+  };
+  const onHandIds = new Set(shop.onHand.map((i) => i.foodId).filter(Boolean));
+  const toBuyIds = new Set(shop.toBuy.map((i) => i.foodId).filter(Boolean));
+  const inventoryIds = [
+    "rice_cooked",
+    "reduced_salt_soy_sauce",
+    "rice_vinegar",
+    "black_vinegar",
+    "olive_oil",
+    "egg",
+    "canned_tuna_water",
+    "chicken_breast",
+    "chicken_tender",
+  ];
+  for (const id of inventoryIds) {
+    expect(toBuyIds.has(id)).toBe(false);
+  }
+  expect(onHandIds.has("chicken_breast")).toBe(true);
+  expect(onHandIds.has("chicken_tender")).toBe(true);
+  expect(onHandIds.has("rice_cooked")).toBe(true);
+  // All 9 plan-appearing inventory items are deducted (32 without inventory -> 25 with inventory).
+  expect(shop.toBuy.length).toBeLessThanOrEqual(25);
+
+  // Verify prep s1 and s2 split chicken_breast (500g) and chicken_tender (500g)
+  const s1 = JSON.parse(runCli(["--json", "cooking", "prep", "show", "--session", "s1"]).stdout) as {
+    pots: { dish: string; rows: { food: string; grams: number }[] }[];
+  };
+  const s2 = JSON.parse(runCli(["--json", "cooking", "prep", "show", "--session", "s2"]).stdout) as {
+    pots: { dish: string; rows: { food: string; grams: number }[] }[];
+  };
+  const findPot = (session: typeof s1, foodId: string) => session.pots.find((p) => p.dish === foodId);
+  const breastInS1 = findPot(s1, "chicken_breast");
+  const tenderInS2 = findPot(s2, "chicken_tender");
+  const tenderInS1 = findPot(s1, "chicken_tender");
+  const breastInS2 = findPot(s2, "chicken_breast");
+  const matchedSplit = (breastInS1 && tenderInS2) || (tenderInS1 && breastInS2);
+  expect(Boolean(matchedSplit)).toBe(true);
+  if (breastInS1 && tenderInS2) {
+    expect(breastInS1.rows[0]?.grams).toBe(500);
+    expect(tenderInS2.rows[0]?.grams).toBe(500);
+  } else if (tenderInS1 && breastInS2) {
+    expect(tenderInS1.rows[0]?.grams).toBe(500);
+    expect(breastInS2.rows[0]?.grams).toBe(500);
+  }
+
+  // Verify profile update active-plan message is localized in zh-CN
+  const profBump = runCli(["profile", "set", "--weight", "66"]);
+  expect(profBump.status).toBe(0);
+  expect(profBump.stdout).not.toContain("Active component plan updated");
+
+  // Verify shopping done carries over newly bought pantry items & freezer leftovers into inventory
+  const invBeforeDone = JSON.parse(runCli(["--json", "cooking", "inventory", "show"]).stdout) as {
+    count: number;
+    inventory: { items: Record<string, { grams: number; where: string }> };
+  };
+  const doneRes = runCli(["--json", "cooking", "shopping", "done"]);
+  expect(doneRes.status).toBe(0);
+  const doneJson = JSON.parse(doneRes.stdout) as {
+    doneOn: string;
+    carriedOver: { foodId: string; grams: number; where: string }[];
+  };
+  const invAfterDone = JSON.parse(runCli(["--json", "cooking", "inventory", "show"]).stdout) as {
+    count: number;
+    inventory: { items: Record<string, { grams: number; where: string }> };
+  };
+  expect(invAfterDone.count).toBeGreaterThanOrEqual(invBeforeDone.count);
+  for (const c of doneJson.carriedOver) {
+    expect(invAfterDone.inventory.items[c.foodId]).toBeDefined();
+    expect(invAfterDone.inventory.items[c.foodId]?.grams).toBeGreaterThanOrEqual(c.grams);
+  }
+
+  // Verify remove & clear inventory commands
+  const remRes = runCli(["cooking", "inventory", "remove", "醋"]);
+  expect(remRes.status).toBe(0);
+  expect(remRes.stdout).toContain("已从家庭库存移除");
+  const clearRes = runCli(["cooking", "inventory", "clear"]);
+  expect(clearRes.status).toBe(0);
+  expect(clearRes.stdout).toContain("已清空家庭库存");
+
+  // Verify direct `shopping have 大米 2000` (dry->cooked conversion) & `shopping have 醋 500` (generic multi-match)
+  const freshDir = mkdtempSync(join(tmpdir(), "hp-comp-have-"));
+  try {
+    const runFresh = (args: string[]) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", freshDir, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: freshDir },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    expect(
+      runFresh([
+        "profile",
+        "set",
+        "--sex",
+        "m",
+        "--age",
+        "30",
+        "--height",
+        "172",
+        "--weight",
+        "65",
+        "--goal",
+        "gain",
+        "--work",
+        "sedentary",
+        "--training-days",
+        "1,2,3,4,5",
+        "--training-time",
+        "morning",
+        "--people",
+        "1",
+        "--burners",
+        "2",
+        "--boxes",
+        "true",
+        "--kitchen",
+        "stove,microwave,pressure_cooker",
+        "--region",
+        "CN",
+        "--dislikes",
+        "豆干",
+        "--staples",
+        "白米饭",
+      ]).status,
+    ).toBe(0);
+
+    // Propose/apply with --no-inventory so shopping list starts full
+    expect(
+      runFresh(["cooking", "component", "auto", "--days", "7", "--start", "1", "--no-inventory", "--apply"]).status,
+    ).toBe(0);
+
+    const haveRice = runFresh(["--json", "cooking", "shopping", "have", "大米", "2000"]);
+    expect(haveRice.status).toBe(0);
+    const haveRiceJson = JSON.parse(haveRice.stdout) as { foodId: string; plannedGrams: number; text?: string };
+    expect(haveRiceJson.foodId).toBe("rice_cooked");
+    expect(haveRiceJson.plannedGrams).toBeGreaterThan(2000);
+
+    const haveVinegar = runFresh(["--json", "cooking", "shopping", "have", "醋", "500"]);
+    expect(haveVinegar.status).toBe(0);
+    const haveVinegarJson = JSON.parse(haveVinegar.stdout) as { foodIds: string[] };
+    expect(haveVinegarJson.foodIds).toContain("rice_vinegar");
+    expect(haveVinegarJson.foodIds).toContain("black_vinegar");
+
+    const shopAfter = JSON.parse(runFresh(["--json", "cooking", "shopping", "show"]).stdout) as {
+      toBuy: { foodId?: string }[];
+      onHand: { foodId?: string }[];
+    };
+    expect(shopAfter.toBuy.some((i) => i.foodId === "rice_cooked")).toBe(false);
+    expect(shopAfter.toBuy.some((i) => i.foodId === "rice_vinegar")).toBe(false);
+    expect(shopAfter.toBuy.some((i) => i.foodId === "black_vinegar")).toBe(false);
+
+    // Confirm inventory synced original dry grams (2000), not cooked grams
+    const syncedInv = JSON.parse(runFresh(["--json", "cooking", "inventory", "show"]).stdout) as {
+      inventory: { items: Record<string, { grams: number }> };
+    };
+    expect(syncedInv.inventory.items.rice_cooked?.grams).toBe(2000);
+    expect(syncedInv.inventory.items.rice_vinegar?.grams).toBe(500);
+    expect(syncedInv.inventory.items.black_vinegar?.grams).toBe(500);
+  } finally {
+    rmSync(freshDir, { recursive: true, force: true });
+  }
+});

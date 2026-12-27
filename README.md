@@ -41,13 +41,18 @@ health-partner cooking dishes list --role main
 health-partner cooking draft propose --file draft.json   # sessions: [{ id: "s1", ... }, { id: "s2", ... }]
 health-partner cooking draft apply
 # Or Component Cooking Mode (成分做饭法; --days defaults to 7, accepts 1..7):
+# Inventory-first: `component auto` uses home inventory unless `--no-inventory` is passed.
+health-partner cooking inventory set 大米 2000
+health-partner cooking inventory set 鸡胸肉 500
+health-partner cooking inventory show
 health-partner cooking component auto --days 7 --sessions 2 --prep-day 0 --prep-part evening --prep-day-2 4 --prep-part-2 morning --top 3 --dry-run --prefer-proteins chicken_thigh,frozen_shrimp
 # Shorter 1–3 day single-session cycles remain fully supported:
 health-partner cooking component auto --days 3 --only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp --apply
 health-partner cooking component propose --file component-draft.json && health-partner cooking component apply
 
-# 4. Conversational shopping, on-hand deductions & thaw reminders
+# 4. Conversational shopping, on-hand deductions, carryover & thaw reminders
 health-partner cooking shopping show        # single weekly trip; Session 2 meats flagged freeze-on-arrival
+health-partner cooking shopping done        # carries freezer leftovers & new pantry items into inventory
 health-partner cooking plan set-raw p1 600 --have
 health-partner cooking plan tonight         # evening-before thaw reminders for Session 2
 

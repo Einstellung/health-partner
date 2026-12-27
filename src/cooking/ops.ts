@@ -36,15 +36,27 @@ import { DEFAULT_KITCHEN, type Dish, type Equipment } from "./dishes/types";
 import { deleteUserDish, saveUserDish } from "./dishes/user-dishes";
 import { finishingFor } from "./finish/finishing";
 import { tonightNotes } from "./finish/tonight";
+import {
+  carryoverFromStorage,
+  defaultGramsForFood,
+  defaultPlaceForFood,
+  inventoryToAutoHints,
+  inventoryToHaveMap,
+  type CookingInventory,
+  type InventoryItem,
+  type InventoryPlace,
+} from "./inventory";
 import { getLocale, translate } from "./messages";
 import {
   FOODS,
   FOOD_TAGS,
   dislikeKnown,
+  dryToPlannedGrams,
   findFood,
   findFoodCandidates,
   foodAllowed,
   foodById,
+  isGenericCategoryQuery,
 } from "./nutrition/foods";
 import {
   COOKING_OILS,
@@ -108,7 +120,7 @@ import {
   revisionPicks,
 } from "./planner/redraft";
 import { planDayTargets, potRawRange, prepDayTargets, type SolvedPlan } from "./planner/solve";
-import { planStorage, storageText, type StorageText } from "./planner/storage";
+import { planStorage, storageText, type StoragePlan, type StorageText } from "./planner/storage";
 import { checkPlannerRecord, plannerSolveOf, resolvePlannerWeek, weekFromDraft } from "./planner/to-week";
 import { plannerShoppingList } from "./planner/trip";
 import {
@@ -117,6 +129,7 @@ import {
   saveCookingPrefs,
   saveDraftFile,
   saveHistory,
+  saveInventory,
   savePlanFile,
   saveProfilePair,
   toCharter,
@@ -200,6 +213,30 @@ const workLabelText = (work: WorkActivity): string =>
   isZh() ? (work === "sedentary" ? "久坐" : work === "standing" ? "站立" : "体力劳动") : work;
 const trainTimeLabelText = (time: TrainingTime): string =>
   isZh() ? (time === "morning" ? "早晨" : time === "midday" ? "中午" : time === "evening" ? "晚上" : "无") : time;
+const inventoryPlaceLabel = (place: InventoryPlace): string =>
+  isZh()
+    ? place === "freezer"
+      ? "冷冻"
+      : place === "fridge"
+        ? "冷藏"
+        : "常温干货与调味"
+    : place === "freezer"
+      ? "Freezer"
+      : place === "fridge"
+        ? "Fridge"
+        : "Pantry";
+const effortLabelText = (effort: Effort): string =>
+  isZh() ? (effort === "simple" ? "简易" : "家常") : effort;
+const formatWeightLogZh = (log: readonly { kg: number; date: string }[]): string | null => {
+  if (log.length === 0) return null;
+  const latest = log[log.length - 1]!;
+  if (log.length === 1) return `${latest.kg.toFixed(1)} kg（${latest.date}）`;
+  const recent = log.slice(-7);
+  const avg = recent.reduce((s, e) => s + e.kg, 0) / recent.length;
+  const diff = latest.kg - avg;
+  const sign = diff >= 0 ? "+" : "";
+  return `${latest.kg.toFixed(1)} kg（${latest.date}，近 ${recent.length} 次均值 ${avg.toFixed(1)} kg，${sign}${diff.toFixed(1)} kg）`;
+};
 const equipLabel = (eq: string): string => {
   if (!isZh()) return eq;
   if (eq === "thermometer") return "温度计";
@@ -248,7 +285,7 @@ export async function showProfile(root = dataDir()): Promise<OpResult> {
   }
   const legacy = toLegacyProfile(ctx.health, ctx.prefs);
   const summary = ctx.targets ? targetsSummary(ctx.targets, legacy) : null;
-  const trend = weightTrendText(ctx.health.weightLog);
+  const trend = isZh() ? formatWeightLogZh(ctx.health.weightLog) : weightTrendText(ctx.health.weightLog);
   const lines = isZh()
     ? [
         `档案：${ctx.health.sex === "m" ? "男" : "女"}，${ctx.health.age}岁，${ctx.health.heightCm}cm，${ctx.health.weightKg}kg` +
@@ -256,7 +293,7 @@ export async function showProfile(root = dataDir()): Promise<OpResult> {
           (ctx.health.waistCm !== undefined ? `，腰围 ${ctx.health.waistCm}cm` : ""),
         `目标：${goalLabelText(ctx.health.goal)} | 活动：${workLabelText(ctx.health.work)} | 训练日：${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "无"}（${trainTimeLabelText(ctx.health.trainingTime)}）`,
         ...(trend ? [`体重记录：${trend}`] : []),
-        `烹饪：${ctx.prefs.people} 人，难度=${ctx.prefs.effort}，餐盒=${ctx.prefs.boxes ? "是" : "否"}，灶眼=${ctx.prefs.burners}，地区=${ctx.prefs.region}`,
+        `烹饪：${ctx.prefs.people} 人，难度=${effortLabelText(ctx.prefs.effort)}，餐盒=${ctx.prefs.boxes ? "是" : "否"}，灶眼=${ctx.prefs.burners}，地区=${ctx.prefs.region}`,
         `厨具：${ctx.prefs.kitchen.map(equipLabel).join("、")}`,
         ...(ctx.prefs.cookingOil ? [`烹饪油：${foodLabel(ctx.prefs.cookingOil)}`] : []),
         ...(ctx.prefs.preferredStaples?.length
@@ -586,10 +623,16 @@ export async function updateProfile(
           },
           root,
         );
-        notes.push(`Pending component draft updated to v${ctx.draft.version + 1}.`);
+        notes.push(
+          isZh()
+            ? `待确认组件草稿已更新为 v${ctx.draft.version + 1}。`
+            : `Pending component draft updated to v${ctx.draft.version + 1}.`,
+        );
       } else {
         notes.push(
-          `Pending component draft has issues under new profile: ${filled.problems.map((p) => p.message).join("; ")}`,
+          isZh()
+            ? `待确认组件草稿在新档案下存在问题：${filled.problems.map((p) => p.message).join("；")}`
+            : `Pending component draft has issues under new profile: ${filled.problems.map((p) => p.message).join("; ")}`,
         );
       }
     } else {
@@ -610,10 +653,16 @@ export async function updateProfile(
           },
           root,
         );
-        notes.push(`Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
+        notes.push(
+          isZh()
+            ? `待确认草稿已更新为 v${ctx.draft.version + 1}（调整了 ${r.changes.length} 餐）。`
+            : `Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`,
+        );
       } else if (r.kind === "stuck") {
         notes.push(
-          `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`,
+          isZh()
+            ? `待确认草稿保持不变；仍受影响的餐次：${r.held.map((h) => `第 ${h.day} 天 ${h.slot}（${h.food}）`).join("、")}。`
+            : `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`,
         );
       }
     }
@@ -704,10 +753,16 @@ export async function updateProfile(
         );
         updatedPlan = null;
         updatedShopping = null;
-        notes.push("Active component plan updated and re-solved for updated profile.");
+        notes.push(
+          isZh()
+            ? "当前组件计划已按新档案自动更新并重算。"
+            : "Active component plan updated and re-solved for updated profile.",
+        );
       } else {
         notes.push(
-          `Active component plan could not auto-update: ${filled.problems.map((p) => p.message).join("; ")}`,
+          isZh()
+            ? `当前组件计划无法自动更新：${filled.problems.map((p) => p.message).join("；")}`
+            : `Active component plan could not auto-update: ${filled.problems.map((p) => p.message).join("; ")}`,
         );
       }
     } else if (plan.planner) {
@@ -731,10 +786,16 @@ export async function updateProfile(
           ctx.planFile.shopping,
           plannerShoppingList(solved, r.result.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
         );
-        notes.push(`Active plan re-drafted for updated constraints (${r.changes.length} change(s)).`);
+        notes.push(
+          isZh()
+            ? `当前计划已按新约束自动重拟（调整了 ${r.changes.length} 处）。`
+            : `Active plan re-drafted for updated constraints (${r.changes.length} change(s)).`,
+        );
       } else if (r.kind === "stuck") {
         notes.push(
-          `Active plan could not auto-replace: ${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot} (${h.food})`).join(", ")}.`,
+          isZh()
+            ? `当前计划无法自动替换：${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot}（${h.food}）`).join("、")}。`
+            : `Active plan could not auto-replace: ${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot} (${h.food})`).join(", ")}.`,
         );
       } else {
         const checked = checkPlannerRecord(plan, legacy, targets);
@@ -745,7 +806,11 @@ export async function updateProfile(
             ctx.planFile.shopping,
             plannerShoppingList(again.solved, again.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have),
           );
-          notes.push("Active plan portions and shopping list re-solved against new targets.");
+          notes.push(
+            isZh()
+              ? "当前计划份量与采买清单已按新目标重新计算。"
+              : "Active plan portions and shopping list re-solved against new targets.",
+          );
         }
       }
     }
@@ -1359,7 +1424,7 @@ export async function proposeComponentDraft(
 }
 
 export async function autoComponentDraft(
-  opts: AutoComponentOptions & { start?: number; apply?: boolean } = {},
+  opts: AutoComponentOptions & { start?: number; apply?: boolean; useInventory?: boolean } = {},
   root = dataDir(),
   now: number = Date.now(),
 ): Promise<OpResult> {
@@ -1391,14 +1456,98 @@ export async function autoComponentDraft(
 
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
+  const hasInventory = opts.useInventory !== false && Object.keys(ctx.inventory.items).length > 0;
+  const hints = hasInventory ? inventoryToAutoHints(ctx.inventory, lib) : null;
+
+  const onlyIdSet = new Set<string>();
+  if (opts.onlyProteins?.length) {
+    for (const q of opts.onlyProteins) {
+      const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+      if (exact) onlyIdSet.add(exact.id);
+      for (const c of findFoodCandidates(q)) onlyIdSet.add(c.id);
+    }
+  }
+  const excludedIdSet = new Set<string>();
+  if (opts.exclude?.length) {
+    for (const q of opts.exclude) {
+      const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+      if (exact) excludedIdSet.add(exact.id);
+      for (const c of findFoodCandidates(q)) excludedIdSet.add(c.id);
+    }
+  }
+  const hintAllowedProtein = (id: string): boolean => {
+    if (opts.onlyProteins?.length && !onlyIdSet.has(id)) return false;
+    if (excludedIdSet.has(id)) return false;
+    if (opts.exclude?.length) {
+      const f = foodById(id);
+      if (f && !foodAllowed(f, opts.exclude)) return false;
+    }
+    return true;
+  };
+  const hintAllowedOther = (id: string): boolean => {
+    if (excludedIdSet.has(id)) return false;
+    if (opts.exclude?.length) {
+      const f = foodById(id);
+      if (f && !foodAllowed(f, opts.exclude)) return false;
+    }
+    return true;
+  };
+
+  const mergedPreferProteins = hints
+    ? [...new Set([...(opts.preferProteins ?? []), ...hints.preferProteins.filter(hintAllowedProtein)])]
+    : opts.preferProteins;
+  const mergedRequireProteins = hints
+    ? [...new Set([...(opts.requireProteins ?? []), ...hints.requireProteins.filter(hintAllowedProtein)])]
+    : opts.requireProteins;
+
+  const explicitRawIds = new Set<string>();
+  for (const k of Object.keys(opts.raw ?? {})) {
+    const exact = foodById(k) ?? foodById(k.toLowerCase().replace(/[\s-]+/g, "_"));
+    if (exact) explicitRawIds.add(exact.id);
+    for (const c of findFoodCandidates(k)) explicitRawIds.add(c.id);
+  }
+  const mergedRaw: Record<string, number> = {};
+  if (hints) {
+    const people = profile.people ?? 1;
+    for (const [id, g] of Object.entries(hints.raw)) {
+      if (!hintAllowedProtein(id) || explicitRawIds.has(id)) continue;
+      // Unit-counted foods (e.g. eggs: 600g = 12 eggs) and oversized packs should not be
+      // forced into a single batch pot; they remain in prefer/require/inventoryProteins.
+      if (foodById(id)?.unit) continue;
+      const range = componentBatchRawRange(id, 3, people, false);
+      if (range && g > range.max) continue;
+      mergedRaw[id] = g;
+    }
+  }
+  if (opts.raw) {
+    for (const [k, g] of Object.entries(opts.raw)) mergedRaw[k] = g;
+  }
+
+  const mergedInventoryProteins: Record<string, number> = {};
+  if (hints) {
+    for (const [id, g] of Object.entries(hints.inventoryProteins)) {
+      if (hintAllowedProtein(id)) mergedInventoryProteins[id] = g;
+    }
+  }
+  if (opts.inventoryProteins) {
+    for (const [k, g] of Object.entries(opts.inventoryProteins)) mergedInventoryProteins[k] = g;
+  }
+
+  const hintStaples = hints ? hints.staples.filter(hintAllowedOther) : [];
   const effectiveStaples = opts.staples?.length
     ? opts.staples
     : ctx.prefs.preferredStaples?.length
       ? ctx.prefs.preferredStaples
-      : undefined;
+      : hintStaples.length
+        ? hintStaples
+        : undefined;
   const generated = autoGenerateComponentDraft(
     {
       ...opts,
+      ...(mergedPreferProteins?.length ? { preferProteins: mergedPreferProteins } : {}),
+      ...(mergedRequireProteins?.length ? { requireProteins: mergedRequireProteins } : {}),
+      ...(Object.keys(mergedRaw).length ? { raw: mergedRaw } : {}),
+      ...(Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {}),
       ...(effectiveStaples ? { staples: effectiveStaples } : {}),
       days,
       startOffset: offset,
@@ -1420,7 +1569,7 @@ export async function autoComponentDraft(
     const problemLines = generated.result.problems.map((p) => `- ${p.message}`);
     const detailLines = conflictLines.length ? conflictLines : problemLines;
     const suggestionLines = generated.suggestions?.length
-      ? [`Suggestions:\n${generated.suggestions.map((s) => `  * ${s}`).join("\n")}`]
+      ? [`${isZh() ? "建议：" : "Suggestions:"}\n${generated.suggestions.map((s) => `  * ${s}`).join("\n")}`]
       : [];
     return fail(
       {
@@ -1430,7 +1579,7 @@ export async function autoComponentDraft(
         problems: generated.result.problems.map((p) => p.message),
         ...(stale ? { existingDraft: { mode: ctx.draft!.mode ?? "dish", draftId: ctx.draft!.draftId, version: ctx.draft!.version } } : {}),
       },
-      `Auto component plan failed:\n${detailLines.join("\n")}${suggestionLines.length ? `\n${suggestionLines.join("\n")}` : ""}${stale ? `\n${stale}` : ""}`,
+      `${isZh() ? "自动生成组件计划失败：" : "Auto component plan failed:"}\n${detailLines.join("\n")}${suggestionLines.length ? `\n${suggestionLines.join("\n")}` : ""}${stale ? `\n${stale}` : ""}`,
     );
   }
 
@@ -1585,9 +1734,11 @@ export async function applyDraft(
       previous: ctx.planFile.plan,
       picks: ctx.draft.picks,
     });
+    const have = Object.keys(ctx.inventory.items).length > 0 ? inventoryToHaveMap(ctx.inventory) : {};
     const shopping = freshShoppingList(
       ctx.planFile.shopping,
-      componentShoppingList(result.plan, result.draft, plan, profile.people),
+      componentShoppingList(result.plan, result.draft, plan, profile.people, have),
+      have,
     );
 
     const nextPrepSteps = { ...ctx.planFile.prepSteps };
@@ -1651,9 +1802,11 @@ export async function applyDraft(
     previous: ctx.planFile.plan,
     picks: ctx.draft.picks,
   });
+  const have = Object.keys(ctx.inventory.items).length > 0 ? inventoryToHaveMap(ctx.inventory) : {};
   const shopping = freshShoppingList(
     ctx.planFile.shopping,
-    plannerShoppingList(result.plan, result.draft, plan, profile.people),
+    plannerShoppingList(result.plan, result.draft, plan, profile.people, have),
+    have,
   );
   await savePlanFile({ ...ctx.planFile, plan, shopping }, root, "apply-draft");
   await saveDraftFile({ ...ctx.draft, phase: "applied", updatedAt: now }, root);
@@ -2065,6 +2218,160 @@ export async function undoPlan(root = dataDir()): Promise<OpResult> {
   );
 }
 
+// --- Home Inventory --------------------------------------------------------
+
+export async function showInventory(root = dataDir()): Promise<OpResult> {
+  const ctx = await loadContext(root);
+  const zh = isZh();
+  const entries = Object.values(ctx.inventory.items).filter((i) => i.grams > 0);
+  if (entries.length === 0) {
+    return ok(
+      { inventory: ctx.inventory, count: 0, places: { freezer: [], fridge: [], pantry: [] } },
+      zh
+        ? "家庭库存为空。可用 `health-partner cooking inventory set <食材> [克数]` 录入家里已有食材。"
+        : "Home inventory is empty. Use `health-partner cooking inventory set <food> [grams]` to record items on hand.",
+    );
+  }
+  const places: Record<InventoryPlace, InventoryItem[]> = { freezer: [], fridge: [], pantry: [] };
+  for (const item of entries) {
+    places[item.where].push(item);
+  }
+  const order: InventoryPlace[] = ["freezer", "fridge", "pantry"];
+  const lines: string[] = [zh ? `家庭库存（共 ${entries.length} 项）：` : `Home inventory (${entries.length} item(s)):`];
+  for (const place of order) {
+    const rows = places[place].sort((a, b) => a.foodId.localeCompare(b.foodId));
+    if (!rows.length) continue;
+    lines.push(`  [${inventoryPlaceLabel(place)}]`);
+    for (const r of rows) {
+      const f = foodById(r.foodId);
+      const label = f ? shownName(f) : r.foodId;
+      const note = r.note ? (zh ? `（${r.note}）` : ` (${r.note})`) : "";
+      lines.push(zh ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+    }
+  }
+  return ok({ inventory: ctx.inventory, count: entries.length, places }, lines.join("\n"));
+}
+
+export async function setInventoryItem(
+  query: string,
+  grams?: number,
+  opts: { where?: InventoryPlace; note?: string } = {},
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const zh = isZh();
+  if (grams !== undefined && (!Number.isFinite(grams) || grams < 0)) {
+    return fail(
+      { error: "invalid_grams" },
+      zh ? "克数必须是非负数字。" : "Grams must be a non-negative number.",
+    );
+  }
+  const candidates = findFoodCandidates(query);
+  if (candidates.length === 0) {
+    return fail(
+      { error: "unknown_food" },
+      zh ? `无法将“${query}”匹配到内置食材。` : `Could not match "${query}" to a built-in food.`,
+    );
+  }
+  const targets = isGenericCategoryQuery(query) ? candidates : [candidates[0]!];
+  const nextItems: Record<string, InventoryItem> = { ...ctx.inventory.items };
+  const updatedAt = new Date(now).toISOString();
+  const changed: { foodId: string; name: string; grams: number; where: InventoryPlace }[] = [];
+
+  if (grams === 0) {
+    for (const f of targets) {
+      delete nextItems[f.id];
+      changed.push({ foodId: f.id, name: shownName(f), grams: 0, where: defaultPlaceForFood(f) });
+    }
+    const nextInv: CookingInventory = { items: nextItems, updatedAt };
+    await saveInventory(nextInv, root);
+    const labelList = changed.map((c) => c.name).join(zh ? "、" : ", ");
+    return ok(
+      { inventory: nextInv, items: changed },
+      zh ? `已从家庭库存清除：${labelList}。` : `Cleared from home inventory: ${labelList}.`,
+    );
+  }
+
+  for (const f of targets) {
+    const amount = grams === undefined ? defaultGramsForFood(f) : Math.round(grams);
+    const where: InventoryPlace = opts.where ?? defaultPlaceForFood(f);
+    const note = opts.note?.trim();
+    nextItems[f.id] = {
+      foodId: f.id,
+      grams: amount,
+      where,
+      updatedAt,
+      ...(note ? { note } : {}),
+    };
+    changed.push({ foodId: f.id, name: shownName(f), grams: amount, where });
+  }
+  const nextInv: CookingInventory = { items: nextItems, updatedAt };
+  await saveInventory(nextInv, root);
+  const summary = changed
+    .map((c) =>
+      zh
+        ? `${c.name} ${c.grams}g（${inventoryPlaceLabel(c.where)}）`
+        : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`,
+    )
+    .join(zh ? "、" : ", ");
+  return ok(
+    { inventory: nextInv, items: changed },
+    zh ? `已记录家庭库存：${summary}。` : `Recorded in home inventory: ${summary}.`,
+  );
+}
+
+export async function removeInventoryItem(
+  query: string,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const zh = isZh();
+  const candidates = findFoodCandidates(query);
+  const nextItems: Record<string, InventoryItem> = { ...ctx.inventory.items };
+  const removed: string[] = [];
+
+  if (candidates.length > 0) {
+    const matchedIds = isGenericCategoryQuery(query)
+      ? candidates.map((c) => c.id).filter((id) => id in nextItems)
+      : candidates.map((c) => c.id).filter((id) => id in nextItems).slice(0, 1);
+    for (const id of matchedIds) {
+      delete nextItems[id];
+      removed.push(id);
+    }
+  } else if (query.trim() in nextItems) {
+    const key = query.trim();
+    delete nextItems[key];
+    removed.push(key);
+  }
+
+  if (removed.length === 0) {
+    return fail(
+      { error: "not_found" },
+      zh ? `家庭库存中未找到“${query}”。` : `No item matching "${query}" in home inventory.`,
+    );
+  }
+  const nextInv: CookingInventory = { items: nextItems, updatedAt: new Date(now).toISOString() };
+  await saveInventory(nextInv, root);
+  const names = removed.map((id) => foodLabel(id)).join(zh ? "、" : ", ");
+  return ok(
+    { inventory: nextInv, removed },
+    zh ? `已从家庭库存移除：${names}。` : `Removed from home inventory: ${names}.`,
+  );
+}
+
+export async function clearInventory(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const zh = isZh();
+  const nextInv: CookingInventory = { items: {}, updatedAt: new Date(now).toISOString() };
+  await saveInventory(nextInv, root);
+  return ok(
+    { inventory: nextInv, clearedCount: Object.keys(ctx.inventory.items).length },
+    zh ? "已清空家庭库存。" : "Cleared home inventory.",
+  );
+}
+
 // --- Shopping (conversational, zero UI) ------------------------------------
 
 export async function showShopping(root = dataDir()): Promise<OpResult> {
@@ -2117,19 +2424,57 @@ export async function showShopping(root = dataDir()): Promise<OpResult> {
   return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines.join("\n"));
 }
 
-export async function setHave(foodQuery: string, grams: number, root = dataDir()): Promise<OpResult> {
-  const ctx = await loadContext(root);
-  if (!ctx.planFile.plan) return fail({ error: "no_plan" }, "No active meal plan.");
-  if (!Number.isFinite(grams) || grams < 0) return fail({ error: "invalid_grams" }, "Grams must be >= 0.");
+export async function setHave(
+  foodQuery: string,
+  grams: number,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const zh = isZh();
+  if (!ctx.planFile.plan) {
+    return fail({ error: "no_plan" }, zh ? "当前没有生效的饮食计划。" : "No active meal plan.");
+  }
+  if (!Number.isFinite(grams) || grams < 0) {
+    return fail({ error: "invalid_grams" }, zh ? "克数必须是非负数字。" : "Grams must be >= 0.");
+  }
 
   const activeIds = new Set(currentList(ctx.planFile.shopping).map((i) => i.foodId).filter((x): x is string => Boolean(x)));
   const candidates = findFoodCandidates(foodQuery);
-  const f = candidates.find((c) => activeIds.has(c.id)) ?? candidates[0];
-  if (!f) return fail({ error: "unknown_food" }, `Could not match "${foodQuery}" to a built-in food.`);
+  if (candidates.length === 0) {
+    return fail(
+      { error: "unknown_food" },
+      zh ? `无法将“${foodQuery}”匹配到内置食材。` : `Could not match "${foodQuery}" to a built-in food.`,
+    );
+  }
+  const targets = isGenericCategoryQuery(foodQuery)
+    ? (() => {
+        const onList = candidates.filter((c) => activeIds.has(c.id));
+        return onList.length > 0 ? onList : [candidates[0]!];
+      })()
+    : [candidates.find((c) => activeIds.has(c.id)) ?? candidates[0]!];
 
   const nextHave = { ...ctx.planFile.shopping.have };
-  if (grams === 0) delete nextHave[f.id];
-  else nextHave[f.id] = grams;
+  const nextInvItems: Record<string, InventoryItem> = { ...ctx.inventory.items };
+  const updatedAt = new Date(now).toISOString();
+  const plannedById: Record<string, number> = {};
+
+  for (const f of targets) {
+    if (grams === 0) {
+      delete nextHave[f.id];
+      plannedById[f.id] = 0;
+    } else {
+      const plannedGrams = dryToPlannedGrams(f.id, grams);
+      nextHave[f.id] = plannedGrams;
+      plannedById[f.id] = plannedGrams;
+      nextInvItems[f.id] = {
+        foodId: f.id,
+        grams: Math.round(grams),
+        where: nextInvItems[f.id]?.where ?? defaultPlaceForFood(f),
+        updatedAt,
+      };
+    }
+  }
 
   let nextShopping: ShoppingState = { ...ctx.planFile.shopping, have: nextHave };
   if (ctx.planFile.plan.planner && ctx.charter && ctx.targets) {
@@ -2159,12 +2504,51 @@ export async function setHave(foodQuery: string, grams: number, root = dataDir()
     }
   }
   await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-have");
-  const item = currentList(nextShopping).find((i) => i.foodId === f.id);
+  if (grams > 0) {
+    await saveInventory({ items: nextInvItems, updatedAt }, root);
+  }
+
+  const currentItems = currentList(nextShopping);
+  const updatedItems = targets.map((f) => currentItems.find((i) => i.foodId === f.id) ?? null);
+  const first = targets[0]!;
+  const firstItem = updatedItems[0] ?? null;
+
+  let text: string;
+  if (grams === 0) {
+    const names = targets.map((f) => (zh ? shownName(f) : `${f.en} (${f.id})`)).join(zh ? "、" : ", ");
+    text = zh ? `已清除 ${names} 的家里已有数量。` : `Cleared on-hand quantity for ${names}.`;
+  } else {
+    const parts = targets.map((f, idx) => {
+      const item = updatedItems[idx];
+      const planned = plannedById[f.id] ?? Math.round(grams);
+      const dryNote =
+        planned !== Math.round(grams)
+          ? zh
+            ? `（折合熟重/泡发 ${planned}g）`
+            : ` (~${planned}g cooked/soaked)`
+          : "";
+      if (zh) {
+        return `${shownName(f)} ${Math.round(grams)}g${dryNote}${item ? ` → ${item.qty}（${shoppingNote(item)}）` : ""}`;
+      }
+      return `${Math.round(grams)}g of ${f.en} (${f.id}) on hand${dryNote}${item ? ` -> ${item.qty} (${shoppingNote(item)})` : ""}`;
+    });
+    text = zh
+      ? `已记录家里已有：${parts.join("；")}。`
+      : targets.length === 1
+        ? `Recorded ${parts[0]}.`
+        : `Recorded on hand: ${parts.join("; ")}.`;
+  }
+
   return ok(
-    { foodId: f.id, grams, item: item ?? null },
-    grams === 0
-      ? `Cleared on-hand quantity for ${f.en} (${f.id}).`
-      : `Recorded ${grams}g of ${f.en} (${f.id}) on hand${item ? ` -> ${item.qty} (${shoppingNote(item)})` : ""}.`,
+    {
+      foodId: first.id,
+      foodIds: targets.map((f) => f.id),
+      grams,
+      plannedGrams: plannedById[first.id] ?? 0,
+      item: firstItem,
+      items: updatedItems,
+    },
+    text,
   );
 }
 
@@ -2227,11 +2611,63 @@ export async function replaceShoppingItem(
   return ok({ replaced: hit.line }, `Replaced "${from}" with "${hit.line.name}".`);
 }
 
-export async function markShoppingDone(root = dataDir()): Promise<OpResult> {
-  const ctx = await loadContext(root);
+export async function markShoppingDone(root = dataDir(), now: number = Date.now()): Promise<OpResult> {
+  const ctx = await loadContext(root, now);
+  const zh = isZh();
   const nextShopping = markShoppingDonePure(ctx.planFile.shopping, ctx.today);
   await savePlanFile({ ...ctx.planFile, shopping: nextShopping }, root, "shopping-done");
-  return ok({ doneOn: ctx.today }, `Marked shopping trip done on ${ctx.today}.`);
+
+  let storage: StoragePlan | null = null;
+  if (ctx.planFile.plan?.planner && ctx.charter && ctx.targets) {
+    const profile = ctx.charter.profile;
+    const people = profile.people ?? 1;
+    const have = ctx.planFile.shopping.have;
+    if (ctx.planFile.plan.planner.mode === "component") {
+      const checked = checkComponentRecord(ctx.planFile.plan, profile, ctx.targets);
+      if (checked?.result.plan) {
+        storage = planComponentStorage({
+          draft: checked.draft,
+          plan: checked.result.plan,
+          shopping: componentPackList(checked.result.plan, checked.draft, people).map((line) => lessHave(line, have[line.food])),
+          profile,
+          library: checked.lib,
+          people,
+        });
+      }
+    } else {
+      const checked = checkPlannerRecord(ctx.planFile.plan, profile, ctx.targets);
+      if (checked?.result.plan) {
+        storage = planStorage({
+          draft: checked.draft,
+          plan: checked.result.plan,
+          shopping: packList(checked.result.plan, checked.draft, people).map((line) => lessHave(line, have[line.food])),
+          profile,
+          library: checked.lib,
+          people,
+        });
+      }
+    }
+  }
+
+  const carried = carryoverFromStorage(
+    ctx.inventory,
+    storage,
+    currentList(ctx.planFile.shopping),
+    now,
+  );
+  if (carried.added.length > 0) {
+    await saveInventory(carried.inventory, root);
+  }
+
+  const base = zh
+    ? `已标记本次采买完成（${ctx.today}）。`
+    : `Marked shopping trip done on ${ctx.today}.`;
+  const carriedLine = carried.added.length
+    ? zh
+      ? `\n已自动结转到家庭库存：${carried.added.map((a) => `${foodLabel(a.foodId)} ${a.grams}g（${inventoryPlaceLabel(a.where)}）`).join("、")}。`
+      : `\nCarried over to home inventory: ${carried.added.map((a) => `${foodLabel(a.foodId)} ${a.grams}g (${inventoryPlaceLabel(a.where)})`).join(", ")}.`
+    : "";
+  return ok({ doneOn: ctx.today, carriedOver: carried.added }, `${base}${carriedLine}`);
 }
 
 // --- Batch Prep (headless scheduler for hands-free voice cooking) ----------

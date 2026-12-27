@@ -90,24 +90,31 @@ A prep session can land on a plan day, or on `day: 0` the day before Day 1 when 
 
 When the user wants ultra-simple **ingredient-slot semi-batch cooking** (steamed/boiled/air-fried whole foods + dipping sauces, e.g. prepping proteins/roots/grains ahead for the fridge and cooking seafood/greens fresh in 3–5 minutes):
 
-1. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and verified component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`). Only foods in this verified catalog can be placed on component plates.
-2. **Primary path when the user already has specific meal preferences — agree per-meal protein slots with the user first, then let the CLI solve exact grams & packs**:
+1. **Check persistent home inventory FIRST** (`health-partner cooking inventory show`) before generating a plan. Ask what proteins, staples, oils, or condiments are already at home and record them with `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry]` (generic names like `酱油`, `醋`, `食用油` automatically record matched variants; dry grains like `大米` store dry grams and convert to cooked weight on deduction).
+2. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and verified component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`). Only foods in this verified catalog can be placed on component plates.
+3. **Primary path when the user already has specific meal preferences — agree per-meal protein slots with the user first, then let the CLI solve exact grams & packs**:
    - `health-partner cooking component propose --file -`
-3. **Candidate generator path when exploring options**:
-   - `health-partner cooking component auto --days 7 --top 3 --dry-run [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--prefer-proteins chicken_thigh,beef_shank_raw] [--exclude 鸡腿] [--only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp] [--require-proteins frozen_shrimp] [--max-consecutive 1] [--staples brown_rice_cooked,potato] [--sauces chopped_chili_soy,sesame_soy] [--raw beef_shank_raw:400]`
+4. **Candidate generator path when exploring options**:
+   - `health-partner cooking component auto --days 7 --top 3 --dry-run [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--prefer-proteins chicken_thigh,beef_shank_raw] [--exclude 鸡腿] [--only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp] [--require-proteins frozen_shrimp] [--max-consecutive 1] [--staples brown_rice_cooked,potato] [--sauces chopped_chili_soy,sesame_soy] [--raw beef_shank_raw:400] [--no-inventory]`
+   - By default, `component auto` consumes home inventory first (prioritizing/requiring on-hand proteins, honoring on-hand raw weights, and falling back to on-hand staples when no `--staples` or profile preferred staples are set). Pass `--no-inventory` to ignore inventory for a run.
    - `--days` defaults to `7` (twice-a-week default) and accepts `1..7`. Use `--sessions 2` with `--prep-day N --prep-part morning|afternoon|evening --prep-day-2 N --prep-part-2 morning|afternoon|evening` to schedule both weekly sessions (e.g. Sunday evening + Wednesday/Thursday), or pass `--days 3 --sessions 1` whenever the user prefers a shorter 1–3 day single-session cycle.
    - Use explicit intent flags rather than overloading hints: `--only-proteins` is a strict whitelist (infeasible requests fail with conflicts instead of sneaking excluded meats back in), `--exclude` blocks foods/tags completely, `--prefer-proteins` nudges ranking, and `--max-consecutive 1` prevents back-to-back repeats.
    - The solver uses closed-loop protein convergence (capped by `proteinCap`), scales only salinity/high-sodium sauce lines while preserving lime/vinegar/aromatics for `<= 2000mg` Na (soft target `<= 1800mg`), enforces `>= 5g` added healthy fat/oil per plate + day fat floor, and uses dry grain weights (`520g dry -> ~1560g cooked`) in per-session prep timelines.
-4. Confirm with the user, then run `health-partner cooking component apply [--draft-id <id>]` (or omit `--dry-run` and pass `--apply` on `auto`). Applying automatically generates a parallel `prep` timeline per session so `cooking prep show` and `cooking prep start` (with optional `--session <id>`) work immediately.
+5. Confirm with the user, then run `health-partner cooking component apply [--draft-id <id>]` (or omit `--dry-run` and pass `--apply` on `auto`). Applying automatically deducts everything already in home inventory from `待采买` / `To buy` and generates a parallel `prep` timeline per session so `cooking prep show` and `cooking prep start` (with optional `--session <id>`) work immediately.
 
 ## 3. Conversational Grocery Shopping (No Checklists)
 
 When the user is shopping or asks what to buy:
 - Run `health-partner cooking shopping show` and speak/list items grouped by store section, noting `freeze on arrival` flags (on 7-day twice-a-week plans, Session 2 raw meats are automatically routed to the freezer with `plan tonight` thaw reminders) and open-pack shelf life.
+- Manage persistent home inventory across weeks with:
+  - `health-partner cooking inventory show`
+  - `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]` (alias: `add`)
+  - `health-partner cooking inventory remove <food>`
+  - `health-partner cooking inventory clear`
 - When the user says what they already have at home:
-  - For pantry/grocery deduction only (accepts food id or English/Chinese name): `health-partner cooking shopping have "<food>" <grams>`
+  - For pantry/grocery deduction only (accepts food id, English/Chinese name, or generic categories like `醋` / `酱油`; dry weights like `大米 2000` convert to cooked equivalents automatically and sync into `inventory.json`): `health-partner cooking shopping have "<food>" <grams>`
   - When they want a batch pot to cook the exact raw meat weight they already hold (e.g. "I have 600g chicken breast, cook all of it"): `health-partner cooking plan set-raw <batchId> <grams> --have`
-- For ad-hoc items/swaps/removals: `cooking shopping add|remove|replace`, and `cooking shopping done` when the trip is finished.
+- For ad-hoc items/swaps/removals: `cooking shopping add|remove|replace`, and `cooking shopping done` when the trip is finished. Running `cooking shopping done` automatically carries over freezer raw leftovers and newly bought pantry/dry items into `inventory.json` for next week's plan.
 
 ## 4. Hands-Free Voice Cooking Loop
 

@@ -6,6 +6,7 @@ import {
   addUserDish,
   applyDraft,
   autoComponentDraft,
+  clearInventory,
   finishPrep,
   listComponentFoods,
   listComponentSauces,
@@ -18,15 +19,18 @@ import {
   proposeDraft,
   rateDish,
   recordDeviation,
+  removeInventoryItem,
   removeShoppingItem,
   removeUserDishById,
   replaceShoppingItem,
   searchFoods,
   setBatchRaw,
   setHave,
+  setInventoryItem,
   setPrepSteps,
   showDish,
   showDraft,
+  showInventory,
   showPlan,
   showPrep,
   showProfile,
@@ -66,6 +70,7 @@ const BOOLEAN_FLAGS = new Set<string>([
   "today",
   "batch",
   "fresh",
+  "inventory",
   "help",
 ]);
 
@@ -304,11 +309,16 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`,
   draft propose --file <draft.json> | -
   draft show
   draft apply [--draft-id <id>]
-  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--apply]
+  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--no-inventory] [--apply]
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
   component foods [--kind protein|staple|veg] [--batch|--fresh]
+  inventory show
+  inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
+  inventory add <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
+  inventory remove <food>
+  inventory clear
   plan show [--day YYYY-MM-DD]
   plan tonight
   plan set-raw <batchId> <grams> [--have]
@@ -342,7 +352,7 @@ const COMPONENT_AUTO_FLAGS = [
   "proteins", "exclude", "only-proteins", "onlyProteins", "prefer-proteins", "preferProteins",
   "require-proteins", "requireProteins", "max-consecutive", "maxConsecutive",
   "max-per-protein", "maxPerProtein", "max-batch-proteins", "maxBatchProteins",
-  "top", "dry-run", "dryRun", "staples", "vegs", "sauces", "raw", "apply", "help",
+  "top", "dry-run", "dryRun", "staples", "vegs", "sauces", "raw", "apply", "inventory", "help",
 ] as const;
 
 export async function runProfileCommand(args: ParsedArgs): Promise<void> {
@@ -529,6 +539,51 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
       return failOutput(args.json, `Unknown plan subcommand "${sub}".`);
     }
 
+    case "inventory": {
+      if (!sub || sub === "show") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking inventory show")) return;
+        return emit(await showInventory(args.dir), args.json);
+      }
+      if (sub === "set" || sub === "add") {
+        if (rejectUnknownFlags(args.flags, ["where", "note", "help"], args.json, `cooking inventory ${sub}`)) return;
+        const [food, gramsStr] = rest;
+        if (!food) {
+          return failOutput(
+            args.json,
+            `Usage: cooking inventory ${sub} <food> [grams] [--where fridge|freezer|pantry] [--note "..."]`,
+          );
+        }
+        const grams = gramsStr !== undefined ? Number(gramsStr) : undefined;
+        const whereRaw = strFlag(args.flags, "where");
+        if (whereRaw !== undefined && whereRaw !== "fridge" && whereRaw !== "freezer" && whereRaw !== "pantry") {
+          return failOutput(args.json, `Invalid --where "${whereRaw}". Use: fridge, freezer, or pantry.`);
+        }
+        return emit(
+          await setInventoryItem(
+            food,
+            grams,
+            {
+              ...(whereRaw ? { where: whereRaw } : {}),
+              ...(strFlag(args.flags, "note") !== undefined ? { note: strFlag(args.flags, "note") } : {}),
+            },
+            args.dir,
+          ),
+          args.json,
+        );
+      }
+      if (sub === "remove") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking inventory remove")) return;
+        const food = rest.join(" ");
+        if (!food) return failOutput(args.json, "Usage: cooking inventory remove <food>");
+        return emit(await removeInventoryItem(food, args.dir), args.json);
+      }
+      if (sub === "clear") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking inventory clear")) return;
+        return emit(await clearInventory(args.dir), args.json);
+      }
+      return failOutput(args.json, `Unknown inventory subcommand "${sub}". Use: show, set, add, remove, clear.`);
+    }
+
     case "shopping": {
       if (!sub || sub === "show") {
         if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking shopping show")) return;
@@ -695,6 +750,7 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
               vegs: listFlag(args.flags, "vegs"),
               sauces: listFlag(args.flags, "sauces"),
               ...(Object.keys(raw).length ? { raw } : {}),
+              useInventory: args.flags.inventory !== false,
               apply: applyFlag.value,
             },
             args.dir,
