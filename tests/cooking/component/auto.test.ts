@@ -8,11 +8,12 @@ import { planLibrary } from "../../../src/cooking/planner/library";
 import { planDayTargets } from "../../../src/cooking/planner/solve";
 import { PROFILE, START, START_WEEKDAY } from "../planner/fixture";
 
-function runAuto(profile: Profile, days: 1 | 2 | 3, opts: Parameters<typeof autoGenerateComponentDraft>[0] = {}) {
-  const targets = planDayTargets(computeTargets(profile, "other"), profile, START, days);
+function runAuto(profile: Profile, days?: number, opts: Parameters<typeof autoGenerateComponentDraft>[0] = {}) {
+  const effectiveDays = days ?? 7;
+  const targets = planDayTargets(computeTargets(profile, "other"), profile, START, effectiveDays);
   const lib = planLibrary(profile);
   return autoGenerateComponentDraft(
-    { days, ...opts },
+    days === undefined ? opts : { days, ...opts },
     {
       profile,
       targets,
@@ -24,16 +25,28 @@ function runAuto(profile: Profile, days: 1 | 2 | 3, opts: Parameters<typeof auto
 }
 
 describe("autoGenerateComponentDraft", () => {
-  test("passes all rules for 1, 2, and 3 days on standard profile", () => {
-    for (const days of [1, 2, 3] as const) {
+  test("omitted days defaults to 7 days with 2 prep sessions", () => {
+    const out = runAuto(PROFILE);
+    expect(out.ok).toBe(true);
+    expect(out.result.problems).toEqual([]);
+    expect(out.draft.days.length).toBe(7);
+    expect(out.draft.sessions.length).toBe(2);
+    expect(out.draft.batches.some((b) => b.session === out.draft.sessions[0]!.id)).toBe(true);
+    expect(out.draft.batches.some((b) => b.session === out.draft.sessions[1]!.id)).toBe(true);
+  });
+
+  test("passes all rules for 1–3 days (1 session) and 4–7 days (2 sessions) on standard profile", () => {
+    for (const days of [1, 2, 3, 4, 5, 6, 7]) {
       const out = runAuto(PROFILE, days);
+      expect(out.ok).toBe(true);
       expect(out.result.problems).toEqual([]);
       expect(out.draft.days.length).toBe(days);
       expect(out.draft.batches.length).toBeGreaterThan(0);
+      expect(out.draft.sessions.length).toBe(days >= 4 ? 2 : 1);
     }
   });
 
-  test("handles cut, steady, and high-kcal gain profiles", () => {
+  test("handles cut, steady, and high-kcal gain profiles for 3-day and 7-day twice-a-week plans", () => {
     const cutProfile: Profile = {
       ...PROFILE,
       goal: "cut",
@@ -53,6 +66,9 @@ describe("autoGenerateComponentDraft", () => {
     };
     expect(runAuto(cutProfile, 3).result.problems).toEqual([]);
     expect(runAuto(gainProfile, 3).result.problems).toEqual([]);
+    expect(runAuto(cutProfile, 7).result.problems).toEqual([]);
+    expect(runAuto(PROFILE, 7).result.problems).toEqual([]);
+    expect(runAuto(gainProfile, 7).result.problems).toEqual([]);
   });
 
   test("handles minimal default kitchen (stove + microwave) and boxes=false container mode", () => {
@@ -67,18 +83,52 @@ describe("autoGenerateComponentDraft", () => {
     expect(out.result.storage?.boxes.length).toBe(0);
   });
 
-  test("handles restrictive dislikes (spicy, seafood, beef+pork, dairy)", () => {
-    const noSpicy = runAuto({ ...PROFILE, dislikes: ["spicy"] }, 3);
-    expect(noSpicy.result.problems).toEqual([]);
+  test("handles restrictive dislikes (spicy, seafood, beef+pork, dairy) for 3-day and 7-day plans", () => {
+    for (const days of [3, 7]) {
+      expect(runAuto({ ...PROFILE, dislikes: ["spicy"] }, days).result.problems).toEqual([]);
+      expect(runAuto({ ...PROFILE, dislikes: ["seafood"] }, days).result.problems).toEqual([]);
+      expect(runAuto({ ...PROFILE, dislikes: ["beef", "pork"] }, days).result.problems).toEqual([]);
+      expect(runAuto({ ...PROFILE, dislikes: ["dairy"] }, days).result.problems).toEqual([]);
+    }
+  });
 
-    const noSeafood = runAuto({ ...PROFILE, dislikes: ["seafood"] }, 3);
-    expect(noSeafood.result.problems).toEqual([]);
+  test("startOffset: 1 creates Day 0 + Day 4 sessions and puts Session 2 raw meat in freezer with Day 3 thaw reminder", () => {
+    const out = runAuto(PROFILE, 7, { startOffset: 1 });
+    expect(out.ok).toBe(true);
+    expect(out.result.problems).toEqual([]);
+    expect(out.draft.sessions).toEqual([
+      { id: "s1", day: 0, part: "evening" },
+      { id: "s2", day: 4, part: "morning" },
+    ]);
+    const rawS2Proteins = out.draft.batches
+      .filter((b) => b.session === "s2" && b.kind === "protein")
+      .map((b) => b.food)
+      .filter((fid) => ["meat", "poultry"].includes(foodById(fid)?.proteinCategory ?? ""));
+    expect(rawS2Proteins.length).toBeGreaterThan(0);
+    const sp = out.result.storage!;
+    for (const fid of rawS2Proteins) {
+      expect(
+        sp.freezer.some((r) => r.kind === "frozenForMeal" && r.food === fid && r.meals.some((m) => m.day === 4 && m.slot === "prep")),
+      ).toBe(true);
+      expect(
+        sp.nights.some(
+          (n) => n.day === 3 && n.items.some((i) => i.kind === "thaw" && i.food === fid && i.meal.day === 4 && i.meal.slot === "prep"),
+        ),
+      ).toBe(true);
+    }
+  });
 
-    const noRedMeat = runAuto({ ...PROFILE, dislikes: ["beef", "pork"] }, 3);
-    expect(noRedMeat.result.problems).toEqual([]);
+  test("supports explicit sessions: 1 override and flexible 2-day plans", () => {
+    const oneSession = runAuto(PROFILE, 7, { sessions: 1 });
+    expect(oneSession.ok).toBe(true);
+    expect(oneSession.result.problems).toEqual([]);
+    expect(oneSession.draft.sessions.length).toBe(1);
 
-    const noDairy = runAuto({ ...PROFILE, dislikes: ["dairy"] }, 3);
-    expect(noDairy.result.problems).toEqual([]);
+    const twoDay = runAuto(PROFILE, 2);
+    expect(twoDay.ok).toBe(true);
+    expect(twoDay.result.problems).toEqual([]);
+    expect(twoDay.draft.days.length).toBe(2);
+    expect(twoDay.draft.sessions.length).toBe(1);
   });
 
   test("honors user protein/staple/sauce hints in Chinese or English", () => {

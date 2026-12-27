@@ -429,4 +429,181 @@ describe("component solver & checks", () => {
     });
     expect(nextWeek.days.some((d) => d.date === START)).toBe(true);
   });
+
+  test("supports 7-day 2-session checks, per-session one_rice, and session-scoped prep steps", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 7);
+    const draft = parseComponentDraft({
+      sessions: [
+        { id: "s1", day: 1, part: "morning" },
+        { id: "s2", day: 4, part: "evening" },
+      ],
+      batches: [
+        {
+          id: "p1",
+          kind: "protein",
+          food: "chicken_thigh",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+            { day: 3, slot: "lunch" },
+            { day: 4, slot: "lunch" },
+          ],
+        },
+        {
+          id: "p2",
+          kind: "protein",
+          food: "beef_shank_raw",
+          session: "s2",
+          meals: [
+            { day: 5, slot: "lunch" },
+            { day: 6, slot: "lunch" },
+          ],
+        },
+        {
+          id: "r1",
+          kind: "staple",
+          food: "brown_rice_cooked",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+            { day: 3, slot: "lunch" },
+            { day: 4, slot: "lunch" },
+          ],
+        },
+        {
+          id: "r2",
+          kind: "staple",
+          food: "rice_cooked",
+          session: "s2",
+          meals: [
+            { day: 5, slot: "lunch" },
+            { day: 6, slot: "lunch" },
+            { day: 7, slot: "lunch" },
+          ],
+        },
+      ],
+      days: [
+        {
+          breakfast: "yogurt_blueberry_toast_egg",
+          lunch: { proteins: [{ batch: "p1" }], staple: { batch: "r1" }, vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }], sauce: "black_pepper_garlic" },
+          dinner: { proteins: [{ food: "frozen_shrimp" }], staple: { food: "potato" }, vegs: [{ food: "frozen_spinach" }, { food: "tomato" }], sauce: "sesame_soy" },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: { proteins: [{ batch: "p1" }], staple: { batch: "r1" }, vegs: [{ food: "frozen_green_beans" }, { food: "red_cabbage" }], sauce: "teriyaki_ginger" },
+          dinner: { proteins: [{ food: "canned_chickpeas" }], staple: { food: "quinoa_cooked" }, vegs: [{ food: "frozen_broccoli" }, { food: "cucumber" }], sauce: "sesame_soy" },
+          fruit: ["apple", "mandarin"],
+        },
+        {
+          breakfast: "milk_oats_banana",
+          lunch: { proteins: [{ batch: "p1" }], staple: { batch: "r1" }, vegs: [{ food: "red_bell_pepper" }, { food: "pumpkin" }], sauce: "thai_lime_chili" },
+          dinner: { proteins: [{ food: "salmon" }], staple: { food: "quinoa_cooked" }, vegs: [{ food: "frozen_spinach" }, { food: "zucchini" }], sauce: "lemon_herb_olive" },
+          fruit: ["banana", "orange"],
+        },
+        {
+          breakfast: "milk_toast_boiled_egg",
+          lunch: { proteins: [{ batch: "p1" }], staple: { batch: "r1" }, vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }], sauce: "black_pepper_garlic" },
+          dinner: { proteins: [{ food: "canned_chickpeas" }], staple: { food: "potato" }, vegs: [{ food: "frozen_green_beans" }, { food: "tomato" }], sauce: "sesame_soy" },
+          fruit: ["apple", "pear"],
+        },
+        {
+          breakfast: "yogurt_oats_blueberry_walnut",
+          lunch: { proteins: [{ batch: "p2" }], staple: { batch: "r2" }, vegs: [{ food: "frozen_spinach" }, { food: "red_cabbage" }], sauce: "black_pepper_garlic" },
+          dinner: { proteins: [{ food: "cod" }], staple: { food: "quinoa_cooked" }, vegs: [{ food: "frozen_broccoli" }, { food: "cucumber" }], sauce: "lemon_herb_olive" },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: { proteins: [{ batch: "p2" }], staple: { batch: "r2" }, vegs: [{ food: "red_bell_pepper" }, { food: "pumpkin" }], sauce: "teriyaki_ginger" },
+          dinner: { proteins: [{ food: "chicken_breast" }], staple: { food: "quinoa_cooked" }, vegs: [{ food: "frozen_spinach" }, { food: "tomato" }], sauce: "sesame_soy" },
+          fruit: ["banana", "orange"],
+        },
+        {
+          breakfast: "milk_oats_banana",
+          lunch: { proteins: [{ food: "frozen_shrimp" }], staple: { batch: "r2" }, vegs: [{ food: "frozen_green_beans" }, { food: "carrot" }], sauce: "thai_lime_chili" },
+          dinner: { proteins: [{ food: "canned_chickpeas" }], staple: { food: "potato" }, vegs: [{ food: "frozen_broccoli" }, { food: "zucchini" }], sauce: "lemon_herb_olive" },
+          fruit: ["apple", "mandarin"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.problems).toEqual([]);
+    expect(res.plan).not.toBeNull();
+
+    // Session-scoped prep steps only include that session's batches
+    const s1Steps = defaultComponentPrepSteps(draft, res.plan!, [...lib.kitchen], 1, "s1");
+    const s2Steps = defaultComponentPrepSteps(draft, res.plan!, [...lib.kitchen], 1, "s2");
+    expect(new Set(s1Steps.map((s) => s.pot))).toEqual(new Set(["p1", "r1"]));
+    expect(new Set(s2Steps.map((s) => s.pot))).toEqual(new Set(["p2", "r2"]));
+
+    // Two rice varieties within the SAME session window are rejected
+    const badRice = structuredClone(draft);
+    badRice.days[0]!.dinner.staple = { food: "rice_cooked" };
+    const badRiceRes = checkComponentDraft(badRice, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(badRiceRes.problems.some((p) => p.rule === "one_rice")).toBe(true);
+  });
+
+  test("rejects 8-day plans, 3 prep sessions, and duplicate session times", () => {
+    const lib = planLibrary(PROFILE);
+    const base = photoStyleDraft();
+
+    // 8 days
+    const eightDays = structuredClone(base);
+    while (eightDays.days.length < 8) eightDays.days.push(structuredClone(base.days[0]!));
+    const eightRes = checkComponentDraft(eightDays, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 8),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(eightRes.problems.some((p) => p.rule === "days")).toBe(true);
+
+    // 3 sessions
+    const threeSess = structuredClone(base);
+    threeSess.sessions = [
+      { id: "s1", day: 1, part: "morning" },
+      { id: "s2", day: 2, part: "morning" },
+      { id: "s3", day: 3, part: "morning" },
+    ];
+    const threeRes = checkComponentDraft(threeSess, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(threeRes.problems.some((p) => p.rule === "sessions")).toBe(true);
+
+    // Duplicate session time (same day + part)
+    const dupTime = structuredClone(base);
+    dupTime.sessions = [
+      { id: "s1", day: 1, part: "morning" },
+      { id: "s2", day: 1, part: "morning" },
+    ];
+    const dupRes = checkComponentDraft(dupTime, {
+      profile: PROFILE,
+      targets: targetsFor(PROFILE, 3),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(dupRes.problems.some((p) => p.rule === "sessions")).toBe(true);
+  });
 });
