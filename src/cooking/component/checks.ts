@@ -480,6 +480,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
   if (servings > 0 && whole < WHOLE_GRAIN_SHARE * servings) {
     out.push({
       rule: "whole_grain",
+      severity: "warning",
       over: Math.ceil(WHOLE_GRAIN_SHARE * servings) - whole,
       message: `${whole} of ${servings} staple servings are whole grain; at least half must be.`,
     });

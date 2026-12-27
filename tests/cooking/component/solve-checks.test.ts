@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { checkComponentDraft } from "../../../src/cooking/component/checks";
+import { pickMethodForFood } from "../../../src/cooking/component/catalog";
+import { checkComponentDraft, hardComponentProblems } from "../../../src/cooking/component/checks";
 import { componentPackList, solveComponentDraft } from "../../../src/cooking/component/solve";
 import { defaultComponentPrepSteps, planComponentStorage } from "../../../src/cooking/component/storage";
 import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
@@ -605,5 +606,64 @@ describe("component solver & checks", () => {
       library: lib,
     });
     expect(dupRes.problems.some((p) => p.rule === "sessions")).toBe(true);
+  });
+
+  test("emits whole_grain as a warning (not hard error) for refined staple plans", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }, { food: "canned_chickpeas" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    const wg = res.problems.filter((p) => p.rule === "whole_grain");
+    expect(wg.length).toBe(1);
+    expect(wg[0]!.severity).toBe("warning");
+    expect(hardComponentProblems(res.problems)).toEqual([]);
+  });
+
+  test("routes large root-staple and veg batches away from single-shot microwave", () => {
+    const potatoRoute = pickMethodForFood(
+      "potato",
+      "staple",
+      new Set(["stove", "microwave", "pressure_cooker"]),
+      undefined,
+      1500,
+    );
+    expect(potatoRoute.device).toBe("pressure_cooker");
+    expect(potatoRoute.waitMin).toBe(15);
+
+    const mwOnlyPotato = pickMethodForFood("potato", "staple", new Set(["microwave"]), undefined, 1500);
+    expect(mwOnlyPotato.device).toBe("microwave");
+    expect(mwOnlyPotato.waitMin).toBe(28);
+    expect(mwOnlyPotato.en).toContain("4 batches");
+
+    const bigCarrot = pickMethodForFood("carrot", "veg", new Set(["stove", "microwave", "steamer"]), undefined, 800);
+    expect(bigCarrot.device).toBe("steamer");
+    expect(bigCarrot.device).not.toBe("microwave");
   });
 });

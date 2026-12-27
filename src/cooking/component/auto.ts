@@ -24,11 +24,47 @@ import {
   type ComponentBatch,
   type ComponentDraft,
   type ComponentKind,
-  type ComponentPlate,
   type ComponentRef,
 } from "./types";
 
 const FRUIT_ORDER = ["apple", "banana", "orange", "mandarin", "pear", "kiwi"];
+const DEFAULT_SAUCE_PRIORITY = [
+  "chopped_chili_soy",
+  "sesame_soy",
+  "black_pepper_garlic",
+  "lemon_herb_olive",
+  "teriyaki_ginger",
+] as const;
+const PROTEIN_FAMILY: Readonly<Record<string, string>> = {
+  chicken_breast: "chicken_breast",
+  chicken_tender: "chicken_breast",
+  ready_chicken_breast: "chicken_breast",
+  beef_shank_raw: "beef",
+  lean_beef: "beef",
+  braised_beef_shank: "beef",
+  beef_hotpot_slices: "beef",
+  lean_pork_leg: "pork",
+  pork_tenderloin: "pork",
+  frozen_shrimp: "shrimp",
+  white_shrimp: "shrimp",
+  basa_fillet: "white_fish",
+  frozen_tilapia_fillet: "white_fish",
+  cod: "white_fish",
+  salmon: "salmon",
+  canned_salmon: "salmon",
+  dried_tofu: "dried_tofu",
+  spiced_dried_tofu: "dried_tofu",
+};
+const FOOD_HINT_ALIASES: Readonly<Record<string, string>> = {
+  白米饭: "rice_cooked",
+  米饭: "rice_cooked",
+  大米: "rice_cooked",
+  "white rice": "rice_cooked",
+  糙米饭: "brown_rice_cooked",
+  糙米: "brown_rice_cooked",
+  杂粮饭: "multigrain_rice_raw",
+};
+const proteinFamily = (id: string) => PROTEIN_FAMILY[id] ?? id;
 const PRIMARY_PROTEIN_POOL = [
   "chicken_thigh",
   "chicken_breast",
@@ -260,17 +296,6 @@ function autoBatchRepeats(draft: ComponentDraft): void {
   }
 }
 
-function plateCalcium(draft: ComponentDraft, plate: ComponentPlate): number {
-  const foods: string[] = [];
-  for (const p of plate.proteins) {
-    foods.push(isBatchRef(p) ? (draft.batches.find((b) => b.id === p.batch)?.food ?? "") : p.food);
-  }
-  for (const v of plate.vegs) {
-    foods.push(isBatchRef(v) ? (draft.batches.find((b) => b.id === v.batch)?.food ?? "") : v.food);
-  }
-  return foods.reduce((s, fid) => s + (foodById(fid)?.calciumSourceG ? 0.5 : 0), 0);
-}
-
 /**
  * Fills missing breakfasts, fruit, default session, auto-batches repeated components,
  * and repairs minor nutritional gaps (calcium, legumes, sodium, vegetables, whole grains).
@@ -278,7 +303,7 @@ function plateCalcium(draft: ComponentDraft, plate: ComponentPlate): number {
 export function fillComponentDraft(
   picks: ComponentDraft,
   ctx: DraftContext,
-  opts: { startOffset?: number; allowedMainProteins?: ReadonlySet<string> } = {},
+  opts: { startOffset?: number; allowedMainProteins?: ReadonlySet<string>; respectStaples?: boolean } = {},
 ): ComponentDraftResult {
   const lib = ctx.library ?? planLibrary(ctx.profile);
   const draft = cloneDraft(picks);
@@ -295,7 +320,7 @@ export function fillComponentDraft(
   autoBatchRepeats(draft);
 
   const breakfasts = usableBreakfasts(lib);
-  const fruits = usableFruits(lib);
+  const fruits = usableFruits(lib).slice(0, 3);
   const pinnedBf = new Set(draft.days.flatMap((d, i) => (d.breakfast ? [i + 1] : [])));
 
   const bfHasLeftoverRisk = (d: Dish) =>
@@ -304,11 +329,21 @@ export function fillComponentDraft(
       return !!f && leftoverChecked(f);
     });
 
+  const bfHasLegume = (bfId: string) =>
+    lib.dish(bfId)?.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) ?? false;
+
   const bfSodium = (d: Dish, day: number) => {
     const t = ctx.targets[day - 1];
     if (!t) return 9999;
     const grown = growBreakfast(d.ingredients, t);
     return grown.reduce((s, l) => s + ((foodById(l.food)?.sodium ?? 0) * l.grams) / 100, 0);
+  };
+
+  const bfOverlap = (a: Dish, b: Dish) => {
+    const setA = new Set(a.ingredients.map((l) => l.food));
+    let hit = 0;
+    for (const l of b.ingredients) if (setA.has(l.food)) hit++;
+    return hit;
   };
 
   const syncFruit = (dayIdx: number) => {
@@ -322,19 +357,41 @@ export function fillComponentDraft(
     }
   };
 
+  // Pick a lean reusable set of at most 2 breakfasts across unpinned days.
+  const bfPool: Dish[] = [];
+  if (breakfasts.length) {
+    const ranked1 = [...breakfasts].sort((a, b) => {
+      const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
+      if (loDiff !== 0) return loDiff;
+      const caDiff = (breakfastCalcium(b) >= 1 ? 1 : 0) - (breakfastCalcium(a) >= 1 ? 1 : 0);
+      if (caDiff !== 0) return caDiff;
+      return bfSodium(a, 1) - bfSodium(b, 1);
+    });
+    const bf1 = ranked1[0];
+    if (bf1) {
+      bfPool.push(bf1);
+      if (n >= 3 && breakfasts.length > 1) {
+        const ranked2 = breakfasts
+          .filter((b) => b.id !== bf1.id)
+          .sort((a, b) => {
+            const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
+            if (loDiff !== 0) return loDiff;
+            const legDiff = (bfHasLegume(b.id) ? 1 : 0) - (bfHasLegume(a.id) ? 1 : 0);
+            if (legDiff !== 0) return legDiff;
+            const ovDiff = bfOverlap(bf1, b) - bfOverlap(bf1, a);
+            if (ovDiff !== 0) return ovDiff;
+            return bfSodium(a, 1) - bfSodium(b, 1);
+          });
+        if (ranked2[0]) bfPool.push(ranked2[0]);
+      }
+    }
+  }
+
+  let unpinnedIdx = 0;
   draft.days.forEach((d, idx) => {
-    const day = idx + 1;
-    if (!d.breakfast && breakfasts.length) {
-      const taken = new Set(draft.days.map((x) => x.breakfast).filter(Boolean));
-      const mainCa = plateCalcium(draft, d.lunch) + plateCalcium(draft, d.dinner);
-      const ranked = [...breakfasts].sort((a, b) => {
-        const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
-        if (loDiff !== 0) return loDiff;
-        const caNeed = mainCa < 1 ? (breakfastCalcium(b) >= 1 ? 1 : 0) - (breakfastCalcium(a) >= 1 ? 1 : 0) : 0;
-        if (caNeed !== 0) return caNeed;
-        return bfSodium(a, day) - bfSodium(b, day);
-      });
-      d.breakfast = (ranked.find((b) => !taken.has(b.id) && !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !taken.has(b.id)) ?? ranked[0])?.id ?? "";
+    if (!d.breakfast && bfPool.length) {
+      d.breakfast = bfPool[unpinnedIdx % bfPool.length]!.id;
+      unpinnedIdx++;
     }
     if (!d.fruit.length && fruits.length) {
       syncFruit(idx);
@@ -346,8 +403,6 @@ export function fillComponentDraft(
   const allowedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort(
     (a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium,
   );
-  const bfHasLegume = (bfId: string) =>
-    lib.dish(bfId)?.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) ?? false;
   const dayHasLegume = (dayNum: number) => {
     const dy = draft.days[dayNum - 1];
     if (!dy) return false;
@@ -378,8 +433,11 @@ export function fillComponentDraft(
   const safeBreakfasts = breakfasts.filter((b) => !bfHasLeftoverRisk(b));
   const preferredBreakfasts = safeBreakfasts.length ? safeBreakfasts : breakfasts;
 
+  const hasActiveProblems = (probs: ComponentDraftResult["problems"]) =>
+    (opts.respectStaples ? hardComponentProblems(probs) : probs).length > 0;
+
   const maxRepairSteps = Math.max(16, n * 6);
-  for (let step = 0; step < maxRepairSteps && res.problems.length > 0 && res.plan; step++) {
+  for (let step = 0; step < maxRepairSteps && hasActiveProblems(res.problems) && res.plan; step++) {
     let changed = false;
     for (const p of res.problems) {
       if (p.rule === "calcium" && p.day) {
@@ -432,9 +490,22 @@ export function fillComponentDraft(
           changed = true;
           break;
         }
-        const pantryPulse = ["canned_chickpeas", "canned_black_beans", "canned_kidney_beans"].find(
-          (fid) => proteinAllowedOnPlate(fid),
-        );
+        const pulseCounts = new Map<string, number>();
+        for (const dy of draft.days) {
+          for (const sl of ["lunch", "dinner"] as const) {
+            for (const pr of dy[sl].proteins) {
+              const fid = isBatchRef(pr) ? (draft.batches.find((b) => b.id === pr.batch)?.food ?? "") : pr.food;
+              if (["soy", "legume"].includes(foodById(fid)?.proteinCategory ?? "")) {
+                pulseCounts.set(fid, (pulseCounts.get(fid) ?? 0) + 1);
+              }
+            }
+          }
+        }
+        const reusablePulse = [...pulseCounts.entries()]
+          .find(([fid, cnt]) => cnt < sameProteinMaxMeals(n) && proteinAllowedOnPlate(fid))?.[0];
+        const pantryPulse =
+          reusablePulse ??
+          ["canned_chickpeas", "canned_black_beans", "canned_kidney_beans"].find((fid) => proteinAllowedOnPlate(fid));
         if (pantryPulse && d.lunch.proteins.length < 2) {
           d.lunch.proteins.push({ food: pantryPulse });
           changed = true;
@@ -525,7 +596,7 @@ export function fillComponentDraft(
         }
         if (changed) break;
       }
-      if (p.rule === "whole_grain") {
+      if (p.rule === "whole_grain" && !opts.respectStaples) {
         const wgFood = ["quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla", "brown_rice_cooked"].find(
           (id) => !lib.foodBlocked(id),
         );
@@ -623,6 +694,12 @@ function resolveFoodHint(query: string, kind: ComponentKind, lib: PlanLibrary): 
 
   const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
   if (exact && ok(exact)) return exact.id;
+
+  const aliasId = FOOD_HINT_ALIASES[q] ?? FOOD_HINT_ALIASES[q.toLowerCase()];
+  if (aliasId) {
+    const aliasFood = foodById(aliasId);
+    if (aliasFood && ok(aliasFood)) return aliasFood.id;
+  }
 
   const candidates = findFoodCandidates(q).filter(ok);
   return candidates[0]?.id ?? null;
@@ -796,7 +873,7 @@ function scoreComponentPlan(
 
   const variety =
     distinctProteins.size * 10 +
-    sauces.size * 4 -
+    Math.min(3, sauces.size) * 4 -
     consecutivePairs * 40 -
     (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) -
     recentOverlap * 6;
@@ -909,15 +986,24 @@ export function autoGenerateComponentDraft(
     if (Number.isFinite(g) && g > 0) rawOverrides.set(fid, g);
   }
 
-  // Build candidate protein pool
+  // Build candidate protein pool (deduplicated by PROTEIN_FAMILY when onlySet is absent)
   const baseCatalogPool = [
     ...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent),
     ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent),
   ];
 
+  const seedProteins = [...new Set([...reqRes.ids, ...preferProteins])];
+  const seenFamilies = new Set(seedProteins.map(proteinFamily));
+  const dedupBase: string[] = [];
+  for (const id of baseCatalogPool) {
+    const fam = proteinFamily(id);
+    if (seenFamilies.has(fam)) continue;
+    seenFamilies.add(fam);
+    dedupBase.push(id);
+  }
   const proteinPool: string[] = onlyRes.ids.length
     ? [...onlyRes.ids]
-    : [...new Set([...reqRes.ids, ...preferProteins, ...baseCatalogPool])];
+    : [...seedProteins, ...dedupBase];
 
   const seafoodIdsInLib = [
     "salmon",
@@ -1024,13 +1110,19 @@ export function autoGenerateComponentDraft(
 
   const wgPool = rotatePick(["brown_rice_cooked", "quinoa_cooked", "multigrain_rice_raw", "whole_wheat_pita", "whole_wheat_tortilla"], lib, recent);
   const rootPool = rotatePick(["potato", "sweet_potato", "waxy_corn_cob", "baby_potato"], lib, recent);
-  const chosenStaples: string[] = [...hintedStaples];
-  if (!chosenStaples.some((id) => foodById(id)?.wholeGrain) && wgPool[0]) {
-    chosenStaples.unshift(wgPool[0]);
-  }
-  if (chosenStaples.length < 2) {
-    const alt = rootPool.find((id) => !chosenStaples.includes(id)) ?? wgPool.find((id) => !chosenStaples.includes(id) && !isRiceFood(id));
-    if (alt) chosenStaples.push(alt);
+  const respectStaples = hintedStaples.length > 0;
+  let chosenStaples: string[];
+  if (respectStaples) {
+    chosenStaples = [...hintedStaples];
+  } else {
+    const avgTargetKcal = ctx.targets.reduce((s, t) => s + t.kcal, 0) / Math.max(1, ctx.targets.length);
+    const grain = wgPool[0];
+    const root = rootPool.find((id) => id !== grain) ?? wgPool.find((id) => id !== grain && !isRiceFood(id));
+    if (grain && root && avgTargetKcal >= 2200) {
+      chosenStaples = [grain, grain, root];
+    } else {
+      chosenStaples = [grain, root].filter((id): id is string => !!id);
+    }
   }
 
   const catalogVegs = listCatalogFoods(lib, "veg");
@@ -1067,13 +1159,17 @@ export function autoGenerateComponentDraft(
   const chosenFreshVegs = [
     ...hintedVegs.filter((v) => !canBatchFood(v, "veg").ok),
     ...freshVegPool.filter((v) => !hintedVegs.includes(v)),
-  ].slice(0, days >= 5 ? 6 : 4);
+  ].slice(0, days >= 5 ? 5 : 4);
 
+  const unblockedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null);
+  const prioritizedSauces = DEFAULT_SAUCE_PRIORITY.map((id) => unblockedSauces.find((s) => s.id === id))
+    .filter((s): s is (typeof unblockedSauces)[number] => !!s);
+  const extraSauces = unblockedSauces
+    .filter((s) => !prioritizedSauces.some((p) => p.id === s.id))
+    .sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
   const saucesPool = hintedSauces.length
     ? hintedSauces
-    : DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null)
-        .sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium)
-        .map((s) => s.id);
+    : [...prioritizedSauces, ...extraSauces].slice(0, 3).map((s) => s.id);
   const fallbackSauce = saucesPool[0] ?? "black_pepper_garlic";
 
   // Build ordered meal slots
@@ -1090,7 +1186,6 @@ export function autoGenerateComponentDraft(
   // Beam search over protein assignments
   const preferSet = new Set(preferProteins);
   const candidatePool = proteinPool.slice(0, 16);
-  const freshSeafoodChoices = candidatePool.filter((id) => foodById(id)?.proteinCategory === "seafood");
 
   interface BeamNode {
     picks: string[][];
@@ -1106,6 +1201,12 @@ export function autoGenerateComponentDraft(
 
   for (let slotIdx = 0; slotIdx < mealSlots.length; slotIdx++) {
     const owner = slotSession[slotIdx] ?? null;
+    let remainingInSession = 0;
+    if (owner) {
+      for (let k = slotIdx + 1; k < mealSlots.length; k++) {
+        if (slotSession[k]?.id === owner.id) remainingInSession++;
+      }
+    }
     const nextBeam: BeamNode[] = [];
 
     for (const node of beam) {
@@ -1139,18 +1240,28 @@ export function autoGenerateComponentDraft(
             if (ff?.proteinCategory === "meat") addRed++;
             if (ff?.proteinCategory === "seafood") addFish++;
           }
-          // Step cost (lower = better): favor preferred/required proteins, reuse open batches in this session, avoid excessive repeats.
+          // Step cost (lower = better): favor preferred/required proteins, keep distinct proteins lean, fill session batches to 2-3 meals.
           let stepCost = 0;
           const distinctSoFar = Object.keys(node.counts).length;
           for (const fid of foods) {
             const cnt = node.counts[fid] ?? 0;
             const isBatchOpen = openBatches.includes(fid);
+            let cntInSession = 0;
+            if (owner) {
+              for (let k = 0; k < node.picks.length; k++) {
+                if (slotSession[k]?.id === owner.id && node.picks[k]!.includes(fid)) cntInSession++;
+              }
+            }
             if (cnt === 0 && requireSet.has(fid)) stepCost -= 14;
             else if (cnt === 0 && preferSet.has(fid)) stepCost -= 10;
             else if (cnt === 1 && preferSet.has(fid)) stepCost -= 5;
-            else if (cnt === 1 && isBatchOpen) stepCost -= 3;
-            else if (cnt === 0) stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 6 : 1;
+            else if (isBatchOpen && cntInSession === 1) stepCost -= 8;
+            else if (isBatchOpen && cntInSession === 2) stepCost -= 3;
+            else if (cnt === 0) stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
             else stepCost += cnt * 8;
+            if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
+              stepCost += 6;
+            }
             if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
               const f = foodById(fid);
               if (foods.length === 1 && (f?.protein ?? 0) < 14) stepCost += 14;
@@ -1169,20 +1280,6 @@ export function autoGenerateComponentDraft(
         };
 
         pushChoice([p], 0);
-
-        // Optional photo-style 2-protein combo plate when pairing a batch meat with a fresh seafood
-        const comboPartner =
-          batchable && pf.proteinCategory !== "seafood"
-            ? freshSeafoodChoices.find(
-                (sf) =>
-                  sf !== p &&
-                  (node.counts[sf] ?? 0) < maxPerProtein &&
-                  consecutiveRunCount(node.picks, sf) < maxConsecutive,
-              )
-            : undefined;
-        if (comboPartner && (slotIdx === 0 || (fishWanted > 0 && node.fishUsed < fishWanted))) {
-          pushChoice([p, comboPartner], -3);
-        }
       }
     }
 
@@ -1256,9 +1353,8 @@ export function autoGenerateComponentDraft(
     const appliedRaw = new Set<string>();
     for (const { sessionId, food, meals } of pMealsBySessionFood.values()) {
       if (!canBatchFood(food, "protein").ok) continue;
-      const batchedForSession = new Set(node.batchesUsedBySession[sessionId] ?? []);
       const canApplyRaw = rawOverrides.has(food) && !appliedRaw.has(food);
-      if (!batchedForSession.has(food) && meals.length < 2 && !canApplyRaw) continue;
+      if (meals.length < 2 && !canApplyRaw && days !== 1) continue;
       if (meals.length < 1) continue;
       const rawG = canApplyRaw ? rawOverrides.get(food) : undefined;
       if (rawG !== undefined) appliedRaw.add(food);
@@ -1374,6 +1470,7 @@ export function autoGenerateComponentDraft(
     const filled = fillComponentDraft(rawDraft, effectiveCtx, {
       startOffset,
       allowedMainProteins: onlySet,
+      respectStaples,
     });
 
     // Strict verification of --only-proteins and --require-proteins on the filled draft
