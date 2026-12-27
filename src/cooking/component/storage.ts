@@ -402,11 +402,13 @@ export function defaultComponentPrepSteps(
   solved: SolvedComponentPlan,
   devices: readonly Equipment[],
   people = 1,
+  sessionId?: string,
 ): PrepStep[] {
   const kitchen = new Set<Equipment>(devices);
   const steps: PrepStep[] = [];
   let idx = 1;
-  const sortedBatches = [...draft.batches].sort((a, b) => {
+  const scopedBatches = sessionId ? draft.batches.filter((b) => b.session === sessionId) : draft.batches;
+  const sortedBatches = [...scopedBatches].sort((a, b) => {
     const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method);
     const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method);
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);

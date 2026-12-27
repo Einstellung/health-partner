@@ -12,14 +12,16 @@ import {
   hasCalciumSource,
   proteinKindsMinimum,
   redMeatCap,
+  sameProteinMaxMeals,
   vegKindsMinimum,
   WHOLE_GRAIN_SHARE,
   type DraftContext,
   type DraftRule,
 } from "../planner/checks";
-import { MAX_PLAN_DAYS, MAX_PREP_SESSIONS, PREP_DAY, type MainSlot, type PlanSlot } from "../planner/draft";
+import { MAX_PLAN_DAYS, MAX_PREP_SESSIONS, PREP_DAY, sortSessions, type MainSlot, type PlanSlot } from "../planner/draft";
 import { planLibrary, type PlanLibrary } from "../planner/library";
 import { leftoverMatters, shownName, type PackLine } from "../planner/packs";
+import { sessionForMeal } from "../planner/rice";
 import type { PlanLine, SolvedDay } from "../planner/solve";
 import type { StoragePlan } from "../planner/storage";
 import { canBatchFood, canUseComponentFood, isRiceFood } from "./catalog";
@@ -63,7 +65,6 @@ export interface ComponentDraftResult {
 }
 
 const DAY_VEG = { realG: 300, deepShare: 0.5 } as const;
-const SAME_PROTEIN_MAX_MEALS = 3;
 const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
 const SLOT_AT = { lunch: 0.5, dinner: 1.5 } as const;
 
@@ -107,7 +108,8 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
   }
 
   const sessionIds = new Set<string>();
-  for (const s of draft.sessions) {
+  const sessionTimes = new Set<string>();
+  for (const s of sortSessions(draft.sessions)) {
     if (!s.id || sessionIds.has(s.id)) {
       out.push({
         rule: "session",
@@ -122,6 +124,15 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
         message: `Session ${s.id} is on day ${s.day} ${s.part}; it must be day 0..${n} and morning, afternoon, or evening.`,
       });
       continue;
+    }
+    const timeKey = `${s.day}:${s.part}`;
+    if (sessionTimes.has(timeKey)) {
+      out.push({
+        rule: "sessions",
+        message: `Session ${s.id} shares ${dayWord(s.day)} ${s.part} with another prep session; put each session at a different time.`,
+      });
+    } else {
+      sessionTimes.add(timeKey);
     }
     const slots = ctx.profile.cookSlots ?? [];
     const weekday = ((ctx.startWeekday - 1 + s.day - 1 + 7) % 7) + 1;
@@ -263,6 +274,14 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
   }
 
   const riceUsed = new Set<string>();
+  const riceBySession = new Map<string, Set<string>>();
+  const recordRice = (food: string, day: number, slot: MainSlot, batchSession?: string) => {
+    riceUsed.add(food);
+    const owner = batchSession ?? sessionForMeal(draft.sessions, { day, slot })?.id ?? "__pre__";
+    const set = riceBySession.get(owner) ?? new Set<string>();
+    set.add(food);
+    riceBySession.set(owner, set);
+  };
   const checkRef = (ref: ComponentRef, expectedKind: ComponentKind, day: number, slot: MainSlot) => {
     const at = mealWord(day, slot);
     if (isBatchRef(ref)) {
@@ -277,7 +296,7 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
       if (!b.meals.some((m) => m.day === day && m.slot === slot)) {
         out.push({ rule: "pot_link", day, slot, batch: b.id, message: `${at} uses batch ${b.id}, but the batch omits ${at}.` });
       }
-      if (expectedKind === "staple" && isRiceFood(b.food)) riceUsed.add(b.food);
+      if (expectedKind === "staple" && isRiceFood(b.food)) recordRice(b.food, day, slot, b.session);
       return;
     }
     const f = foodById(ref.food);
@@ -300,7 +319,7 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
         message: `${at}: ${freshCheck.reason}`,
       });
     }
-    if (expectedKind === "staple" && isRiceFood(ref.food)) riceUsed.add(ref.food);
+    if (expectedKind === "staple" && isRiceFood(ref.food)) recordRice(ref.food, day, slot);
   };
 
   const refKey = (r: ComponentRef) => (isBatchRef(r) ? `batch:${r.batch}` : `food:${r.food}`);
@@ -390,11 +409,23 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     checkPlate(day, "dinner", d.dinner);
   });
 
-  if (riceUsed.size > 1) {
-    out.push({
-      rule: "one_rice",
-      message: `Plan uses ${riceUsed.size} rice varieties (${[...riceUsed].join(", ")}); use at most one rice variety per plan.`,
-    });
+  if (draft.sessions.length <= 1) {
+    if (riceUsed.size > 1) {
+      out.push({
+        rule: "one_rice",
+        message: `Plan uses ${riceUsed.size} rice varieties (${[...riceUsed].join(", ")}); use at most one rice variety per plan.`,
+      });
+    }
+  } else {
+    for (const [scope, varieties] of riceBySession) {
+      if (varieties.size > 1) {
+        const label = scope === "__pre__" ? "before the first session" : `in session "${scope}"`;
+        out.push({
+          rule: "one_rice",
+          message: `Plan uses ${varieties.size} rice varieties ${label} (${[...varieties].join(", ")}); use at most one rice variety per session window.`,
+        });
+      }
+    }
   }
 
   return out;
@@ -575,13 +606,14 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
       perFood.set(l.food, (perFood.get(l.food) ?? new Set()).add(`${m.day}:${m.slot}`));
     }
   }
+  const maxPerProtein = sameProteinMaxMeals(n);
   for (const [food, at] of perFood) {
-    if (at.size > SAME_PROTEIN_MAX_MEALS) {
+    if (at.size > maxPerProtein) {
       out.push({
         rule: "same_protein",
         food,
-        over: at.size - SAME_PROTEIN_MAX_MEALS,
-        message: `${food} appears in ${at.size} main meals (max ${SAME_PROTEIN_MAX_MEALS}).`,
+        over: at.size - maxPerProtein,
+        message: `${food} appears in ${at.size} main meals (max ${maxPerProtein}).`,
       });
     }
   }
