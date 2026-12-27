@@ -382,4 +382,92 @@ describe("autoGenerateComponentDraft", () => {
       expect(usedStaples.has("brown_rice_cooked")).toBe(false);
     }
   });
+
+  test("schedules dual 500g --raw batches across distinct sessions with tuna, <=2 chickpea meals, and no excluded tofu", () => {
+    const userProfile: Profile = {
+      ...PROFILE,
+      goal: "gain",
+      sex: "m",
+      age: 30,
+      heightCm: 172,
+      weightKg: 65,
+      work: "sit",
+      trainTime: "morning",
+      trainingDays: [1, 2, 3, 4, 5],
+      kitchen: ["stove", "microwave", "pressure_cooker"],
+      dislikes: [],
+    };
+
+    const verify = (out: ReturnType<typeof runAuto>) => {
+      expect(out.ok).toBe(true);
+      expect(hardComponentProblems(out.result.problems)).toEqual([]);
+
+      const breastBatch = out.draft.batches.find((b) => b.kind === "protein" && b.food === "chicken_breast");
+      const tenderBatch = out.draft.batches.find((b) => b.kind === "protein" && b.food === "chicken_tender");
+      expect(breastBatch).toBeDefined();
+      expect(tenderBatch).toBeDefined();
+      expect(breastBatch!.rawG).toBe(500);
+      expect(tenderBatch!.rawG).toBe(500);
+      expect(breastBatch!.session).not.toBe(tenderBatch!.session);
+      expect(breastBatch!.meals.length).toBeGreaterThanOrEqual(2);
+      expect(breastBatch!.meals.length).toBeLessThanOrEqual(4);
+      expect(tenderBatch!.meals.length).toBeGreaterThanOrEqual(2);
+      expect(tenderBatch!.meals.length).toBeLessThanOrEqual(4);
+
+      const allMealProteins = out.draft.days.flatMap((d) =>
+        (["lunch", "dinner"] as const).flatMap((slot) =>
+          d[slot].proteins.map((r) =>
+            isBatchRef(r) ? (out.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food,
+          ),
+        ),
+      );
+      expect(allMealProteins).toContain("canned_tuna_water");
+      expect(allMealProteins).not.toContain("dried_tofu");
+      expect(allMealProteins).not.toContain("spiced_dried_tofu");
+
+      const chickpeaMeals = out.draft.days.flatMap((d) =>
+        (["lunch", "dinner"] as const).filter((slot) =>
+          d[slot].proteins.some((r) =>
+            (isBatchRef(r) ? out.draft.batches.find((b) => b.id === r.batch)?.food : r.food) === "canned_chickpeas",
+          ),
+        ),
+      );
+      expect(chickpeaMeals.length).toBeLessThanOrEqual(2);
+    };
+
+    const reqOut = runAuto(userProfile, 7, {
+      startOffset: 1,
+      staples: ["白米饭"],
+      exclude: ["豆干"],
+      requireProteins: ["canned_tuna_water", "chicken_breast", "chicken_tender"],
+      raw: { chicken_breast: 500, chicken_tender: 500 },
+    });
+    verify(reqOut);
+
+    const prefOut = runAuto(userProfile, 7, {
+      startOffset: 1,
+      staples: ["白米饭"],
+      exclude: ["豆干"],
+      preferProteins: ["canned_tuna_water", "chicken_breast", "chicken_tender"],
+      raw: { chicken_breast: 500, chicken_tender: 500 },
+    });
+    verify(prefOut);
+
+    const invOut = runAuto(userProfile, 7, {
+      startOffset: 1,
+      staples: ["白米饭"],
+      exclude: ["豆干"],
+      raw: { chicken_breast: 500, chicken_tender: 500 },
+      inventoryProteins: { canned_tuna_water: 300 },
+    });
+    verify(invOut);
+    const tunaMeals = invOut.draft.days.flatMap((d) =>
+      (["lunch", "dinner"] as const).filter((slot) =>
+        d[slot].proteins.some((r) =>
+          (isBatchRef(r) ? invOut.draft.batches.find((b) => b.id === r.batch)?.food : r.food) === "canned_tuna_water",
+        ),
+      ),
+    );
+    expect(tunaMeals.length).toBeGreaterThanOrEqual(2);
+  });
 });

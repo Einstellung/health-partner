@@ -163,14 +163,26 @@ function resolveRefFood(draft: ComponentDraft, ref: ComponentRef): { food: strin
   return { food: ref.food };
 }
 
-function componentSnackLines(lib: PlanLibrary, short: number, sodium: number): PlanLine[] {
+function componentSnackLines(
+  lib: PlanLibrary,
+  short: number,
+  sodium: number,
+  proteinRoom = Number.POSITIVE_INFINITY,
+): PlanLine[] {
   const out: PlanLine[] = [];
   let left = short;
   let salt = sodium;
+  let protLeft = proteinRoom;
   const addChoice = (choices: readonly { food: string; grams: number; label: string }[]) => {
     const pick = choices
       .map((c) => ({ ...c, f: foodById(c.food) as Food }))
-      .find((c) => c.f && !lib.foodBlocked(c.food) && salt + ((c.f.sodium ?? 0) * c.grams) / 100 <= DAY_SODIUM_MG);
+      .find((c) => {
+        if (!c.f || lib.foodBlocked(c.food)) return false;
+        if (salt + ((c.f.sodium ?? 0) * c.grams) / 100 > DAY_SODIUM_MG) return false;
+        const pickProtein = (c.f.protein * c.grams) / 100;
+        if (pickProtein > protLeft) return false;
+        return true;
+      });
     if (!pick) return false;
     const kcal = (pick.f.kcal * pick.grams) / 100;
     if (Math.abs(left - kcal) >= Math.abs(left)) return false;
@@ -188,6 +200,7 @@ function componentSnackLines(lib: PlanLibrary, short: number, sodium: number): P
     }
     left -= kcal;
     salt += ((pick.f.sodium ?? 0) * pick.grams) / 100;
+    protLeft -= (pick.f.protein * pick.grams) / 100;
     return true;
   };
   for (const choices of SNACK_UNITS) addChoice(choices);
@@ -527,7 +540,9 @@ export function solveComponentDraft(
 
         const rest = [...meals.lunch.lines, ...meals.dinner.lines, ...f.fruit];
         const sum = totals([...bf, ...rest]);
-        const snack = componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium);
+        const maxProteinForDay = Math.max(target.protein * 1.30, (target.proteinCap ?? target.protein * 1.30) + 2);
+        const proteinRoom = Math.max(0, maxProteinForDay - sum.protein);
+        const snack = componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium, proteinRoom);
         let bfLines = bf;
         const now = totals([...bf, ...rest, ...snack]);
         if (now.kcal < target.kcal) {
@@ -542,7 +557,11 @@ export function solveComponentDraft(
             "breakfast",
           );
           const next = totals([...grown, ...rest, ...snack]);
-          if (next.kcal > now.kcal && next.sodium <= Math.max(DAY_SODIUM_MG, now.sodium)) {
+          if (
+            next.kcal > now.kcal &&
+            next.sodium <= Math.max(DAY_SODIUM_MG, now.sodium) &&
+            (next.protein <= maxProteinForDay || next.protein <= now.protein)
+          ) {
             bfLines = grown;
           }
         }
