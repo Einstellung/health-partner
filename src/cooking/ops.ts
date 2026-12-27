@@ -36,6 +36,7 @@ import { DEFAULT_KITCHEN, type Dish, type Equipment } from "./dishes/types";
 import { deleteUserDish, saveUserDish } from "./dishes/user-dishes";
 import { finishingFor } from "./finish/finishing";
 import { tonightNotes } from "./finish/tonight";
+import { getLocale, translate } from "./messages";
 import {
   FOODS,
   FOOD_TAGS,
@@ -98,8 +99,7 @@ import {
 import { fillDraft } from "./planner/fill";
 import { equipmentNamed, kitchenOf, planLibrary, type PlanLibrary } from "./planner/library";
 import { libraryListing } from "./planner/listing";
-import { packList } from "./planner/packs";
-import { lessHave } from "./planner/packs";
+import { packList, lessHave, shownName } from "./planner/packs";
 import { prepMinutes } from "./planner/prep";
 import {
   draftContext,
@@ -112,6 +112,7 @@ import { planStorage, storageText, type StorageText } from "./planner/storage";
 import { checkPlannerRecord, plannerSolveOf, resolvePlannerWeek, weekFromDraft } from "./planner/to-week";
 import { plannerShoppingList } from "./planner/trip";
 import {
+  applyRegionLocale,
   loadContext,
   saveCookingPrefs,
   saveDraftFile,
@@ -180,6 +181,32 @@ function libraryContextProfile(ctx: LoadedCookingContext): Pick<Profile, "kitche
   };
 }
 
+const isZh = () => getLocale() === "zh-CN";
+const foodLabel = (id: string): string => {
+  const f = foodById(id);
+  return f ? shownName(f) : id;
+};
+const dishLabel = (d: { name: string; nameEn: string } | undefined, fallback: string): string =>
+  d ? (isZh() ? d.name : d.nameEn) : fallback;
+const sauceLabel = (id: string): string => {
+  const s = DIPPING_SAUCES.find((x) => x.id === id);
+  return s ? (isZh() ? s.name : s.nameEn) : id;
+};
+const partLabel = (part: CookPart): string =>
+  isZh() ? translate(getLocale(), `meals.draft.part.${part}`) : part;
+const goalLabelText = (goal: HealthGoal): string =>
+  isZh() ? (goal === "cut" ? "减脂" : goal === "gain" ? "增肌" : "维持") : goal;
+const workLabelText = (work: WorkActivity): string =>
+  isZh() ? (work === "sedentary" ? "久坐" : work === "standing" ? "站立" : "体力劳动") : work;
+const trainTimeLabelText = (time: TrainingTime): string =>
+  isZh() ? (time === "morning" ? "早晨" : time === "midday" ? "中午" : time === "evening" ? "晚上" : "无") : time;
+const equipLabel = (eq: string): string => {
+  if (!isZh()) return eq;
+  if (eq === "thermometer") return "温度计";
+  const tr = translate(getLocale(), `meals.equipment.${eq}`);
+  return tr.startsWith("meals.equipment.") ? eq : tr;
+};
+
 function targetsArithmetic(targets: Targets): string {
   const bmr = Math.round(targets.bmr);
   const tdee = Math.round(targets.tdeeAverage);
@@ -191,6 +218,14 @@ function targetsArithmetic(targets: Targets): string {
   const trCarbFloor = Math.round(targets.training.carbFloor);
   const rsFatFloor = Math.round(targets.rest.fatFloor);
   const rsCarbFloor = Math.round(targets.rest.carbFloor);
+  if (isZh()) {
+    return (
+      `基础代谢 ${bmr}（${method}）→ TDEE ${tdee} → 日均目标 ${week} kcal\n` +
+      `  训练日：${targets.training.kcal} kcal | 蛋白质 ${targets.training.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.training.fat}g（下限 ${trFatFloor}g）| 碳水参考 ${targets.training.carbs}g（下限 ${trCarbFloor}g）\n` +
+      `  休息日：${targets.rest.kcal} kcal | 蛋白质 ${targets.rest.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.rest.fat}g（下限 ${rsFatFloor}g）| 碳水参考 ${targets.rest.carbs}g（下限 ${rsCarbFloor}g）\n` +
+      `  钠上限：≤ 2000 mg/天（软目标 ≤ 1800 mg）`
+    );
+  }
   return (
     `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg\n` +
     `  Training: ${targets.training.kcal} kcal | P ${targets.training.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.training.fat}g (floor ${trFatFloor}g) | C guide ${targets.training.carbs}g (floor ${trCarbFloor}g)\n` +
@@ -206,29 +241,55 @@ export async function showProfile(root = dataDir()): Promise<OpResult> {
   if (!ctx.health) {
     return ok(
       { profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 },
-      "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.",
+      isZh()
+        ? "尚未设置健康档案。请先设置性别、年龄、身高、体重、活动量、训练日、训练时间与目标。"
+        : "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.",
     );
   }
   const legacy = toLegacyProfile(ctx.health, ctx.prefs);
   const summary = ctx.targets ? targetsSummary(ctx.targets, legacy) : null;
   const trend = weightTrendText(ctx.health.weightLog);
-  const lines = [
-    `Profile: ${ctx.health.sex === "m" ? "Male" : "Female"}, ${ctx.health.age}y, ${ctx.health.heightCm}cm, ${ctx.health.weightKg}kg` +
-      (ctx.health.bodyFatPct !== undefined ? `, ${ctx.health.bodyFatPct}% BF` : "") +
-      (ctx.health.waistCm !== undefined ? `, waist ${ctx.health.waistCm}cm` : ""),
-    `Goal: ${ctx.health.goal} | Work: ${ctx.health.work} | Training days: ${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "none"} (${ctx.health.trainingTime})`,
-    ...(trend ? [`Weight log: ${trend}`] : []),
-    `Cooking: ${ctx.prefs.people} ${ctx.prefs.people === 1 ? "person" : "people"}, effort=${ctx.prefs.effort}, boxes=${ctx.prefs.boxes}, burners=${ctx.prefs.burners}, region=${ctx.prefs.region}`,
-    `Kitchen: ${ctx.prefs.kitchen.join(", ")}`,
-    ...(ctx.prefs.cookingOil ? [`Cooking oil: ${ctx.prefs.cookingOil}`] : []),
-    ...(ctx.prefs.dislikes.length ? [`Dislikes: ${ctx.prefs.dislikes.join(", ")}`] : []),
-    ...(ctx.prefs.unavailable.length ? [`Unavailable: ${ctx.prefs.unavailable.join(", ")}`] : []),
-    ...(ctx.prefs.cookSlots.length
-      ? [`Cook slots: ${ctx.prefs.cookSlots.map((s) => `day${s.weekday} ${s.part}`).join(", ")}`]
-      : []),
-    ...(ctx.targets ? [`Targets: ${targetsArithmetic(ctx.targets)}`] : []),
-    ...(summary?.warning ? [`Note: ${summary.warning}`] : []),
-  ];
+  const lines = isZh()
+    ? [
+        `档案：${ctx.health.sex === "m" ? "男" : "女"}，${ctx.health.age}岁，${ctx.health.heightCm}cm，${ctx.health.weightKg}kg` +
+          (ctx.health.bodyFatPct !== undefined ? `，体脂 ${ctx.health.bodyFatPct}%` : "") +
+          (ctx.health.waistCm !== undefined ? `，腰围 ${ctx.health.waistCm}cm` : ""),
+        `目标：${goalLabelText(ctx.health.goal)} | 活动：${workLabelText(ctx.health.work)} | 训练日：${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "无"}（${trainTimeLabelText(ctx.health.trainingTime)}）`,
+        ...(trend ? [`体重记录：${trend}`] : []),
+        `烹饪：${ctx.prefs.people} 人，难度=${ctx.prefs.effort}，餐盒=${ctx.prefs.boxes ? "是" : "否"}，灶眼=${ctx.prefs.burners}，地区=${ctx.prefs.region}`,
+        `厨具：${ctx.prefs.kitchen.map(equipLabel).join("、")}`,
+        ...(ctx.prefs.cookingOil ? [`烹饪油：${foodLabel(ctx.prefs.cookingOil)}`] : []),
+        ...(ctx.prefs.preferredStaples?.length
+          ? [`偏好主食：${ctx.prefs.preferredStaples.join("、")}`]
+          : []),
+        ...(ctx.prefs.dislikes.length ? [`忌口：${ctx.prefs.dislikes.join("、")}`] : []),
+        ...(ctx.prefs.unavailable.length ? [`买不到：${ctx.prefs.unavailable.join("、")}`] : []),
+        ...(ctx.prefs.cookSlots.length
+          ? [`备餐时段：${ctx.prefs.cookSlots.map((s) => `第${s.weekday}天 ${partLabel(s.part)}`).join("，")}`]
+          : []),
+        ...(ctx.targets ? [`营养目标：${targetsArithmetic(ctx.targets)}`] : []),
+        ...(summary?.warning ? [`提示：${summary.warning}`] : []),
+      ]
+    : [
+        `Profile: ${ctx.health.sex === "m" ? "Male" : "Female"}, ${ctx.health.age}y, ${ctx.health.heightCm}cm, ${ctx.health.weightKg}kg` +
+          (ctx.health.bodyFatPct !== undefined ? `, ${ctx.health.bodyFatPct}% BF` : "") +
+          (ctx.health.waistCm !== undefined ? `, waist ${ctx.health.waistCm}cm` : ""),
+        `Goal: ${ctx.health.goal} | Work: ${ctx.health.work} | Training days: ${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "none"} (${ctx.health.trainingTime})`,
+        ...(trend ? [`Weight log: ${trend}`] : []),
+        `Cooking: ${ctx.prefs.people} ${ctx.prefs.people === 1 ? "person" : "people"}, effort=${ctx.prefs.effort}, boxes=${ctx.prefs.boxes}, burners=${ctx.prefs.burners}, region=${ctx.prefs.region}`,
+        `Kitchen: ${ctx.prefs.kitchen.join(", ")}`,
+        ...(ctx.prefs.cookingOil ? [`Cooking oil: ${ctx.prefs.cookingOil}`] : []),
+        ...(ctx.prefs.preferredStaples?.length
+          ? [`Preferred staples: ${ctx.prefs.preferredStaples.join(", ")}`]
+          : []),
+        ...(ctx.prefs.dislikes.length ? [`Dislikes: ${ctx.prefs.dislikes.join(", ")}`] : []),
+        ...(ctx.prefs.unavailable.length ? [`Unavailable: ${ctx.prefs.unavailable.join(", ")}`] : []),
+        ...(ctx.prefs.cookSlots.length
+          ? [`Cook slots: ${ctx.prefs.cookSlots.map((s) => `day${s.weekday} ${s.part}`).join(", ")}`]
+          : []),
+        ...(ctx.targets ? [`Targets: ${targetsArithmetic(ctx.targets)}`] : []),
+        ...(summary?.warning ? [`Note: ${summary.warning}`] : []),
+      ];
   return ok({ health: ctx.health, prefs: ctx.prefs, targets: ctx.targets, summary, sodiumMaxMg: 2000 }, lines.join("\n"));
 }
 
@@ -251,6 +312,7 @@ export interface ProfilePatchInput {
   dislikes?: string[];
   unavailable?: string[];
   cookingOil?: string;
+  preferredStaples?: string[];
   effort?: Effort;
   shops?: string[];
   region?: "CN" | "other";
@@ -466,12 +528,25 @@ export async function updateProfile(
     warnings.push(`Cleared cooking oil ${nextPrefs.cookingOil} due to updated dislikes.`);
     delete nextPrefs.cookingOil;
   }
+  if (Array.isArray(patch.preferredStaples)) {
+    const cleaned: string[] = [];
+    for (const raw of patch.preferredStaples) {
+      const w = raw.trim();
+      if (!w || /^(none|clear|default)$/i.test(w)) continue;
+      if (!cleaned.includes(w)) cleaned.push(w);
+    }
+    if (cleaned.length) nextPrefs.preferredStaples = cleaned;
+    else delete nextPrefs.preferredStaples;
+  }
   if (!nextPrefs.consentedAt) nextPrefs.consentedAt = new Date(now).toISOString();
+  applyRegionLocale(nextPrefs.region);
 
   if (!ctx.health && !healthTouched) {
     await saveCookingPrefs(nextPrefs, root);
     const lines = [
-      "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
+      isZh()
+        ? "已保存烹饪偏好（尚未建立健康档案；请提供性别、年龄、身高、体重以计算营养目标）。"
+        : "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
       ...warnings,
     ];
     return ok({ health: null, prefs: nextPrefs, targets: null, notes: warnings }, lines.join("\n"));
@@ -683,11 +758,17 @@ export async function updateProfile(
     }
   }
 
-  const lines = [
-    `Saved profile (${nextHealth.sex === "m" ? "Male" : "Female"}, ${nextHealth.age}y, ${nextHealth.heightCm}cm, ${nextHealth.weightKg}kg, goal=${nextHealth.goal}).`,
-    ...(targets ? [`Targets: ${targetsArithmetic(targets)}`] : []),
-    ...notes,
-  ];
+  const lines = isZh()
+    ? [
+        `已保存档案（${nextHealth.sex === "m" ? "男" : "女"}，${nextHealth.age}岁，${nextHealth.heightCm}cm，${nextHealth.weightKg}kg，目标=${goalLabelText(nextHealth.goal)}）。`,
+        ...(targets ? [`营养目标：${targetsArithmetic(targets)}`] : []),
+        ...notes,
+      ]
+    : [
+        `Saved profile (${nextHealth.sex === "m" ? "Male" : "Female"}, ${nextHealth.age}y, ${nextHealth.heightCm}cm, ${nextHealth.weightKg}kg, goal=${nextHealth.goal}).`,
+        ...(targets ? [`Targets: ${targetsArithmetic(targets)}`] : []),
+        ...notes,
+      ];
   return ok({ health: nextHealth, prefs: nextPrefs, targets, notes }, lines.join("\n"));
 }
 
@@ -890,8 +971,11 @@ export async function rateDish(
 type DishDraftFile = Extract<DraftFile, { mode?: "dish" }>;
 
 function formatDraftText(draftFile: DishDraftFile, result: DraftResult, lib: PlanLibrary, changed: readonly string[]): string {
+  const zh = isZh();
   const lines: string[] = [
-    `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`,
+    zh
+      ? `草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${draftFile.draft.days.length} 天）：`
+      : `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`,
   ];
   const d = draftFile.draft;
   if (d.sessions.length) {
@@ -900,44 +984,60 @@ function formatDraftText(draftFile: DishDraftFile, result: DraftResult, lib: Pla
       const pots = d.batches.filter((b) => b.session === s.id);
       const dishes = pots.flatMap((b) => lib.dish(b.dish) ?? []);
       const est = dishes.length ? prepMinutes(dishes) : { activeMin: 0, totalMin: 0 };
-      lines.push(
-        `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots
-          .map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`)
-          .join("; ")}`,
-      );
+      if (zh) {
+        lines.push(
+          `备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}，动手约 ${est.activeMin} 分钟 / 总计约 ${est.totalMin} 分钟）：${pots
+            .map((b) => `${b.id}=${dishLabel(lib.dish(b.dish), b.dish)}（${b.meals.length} 顿）`)
+            .join("；")}`,
+        );
+      } else {
+        lines.push(
+          `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots
+            .map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`)
+            .join("; ")}`,
+        );
+      }
     }
   }
   if (d.prepDinner) {
     const m = d.prepDinner.main;
     const label = isBatchMain(m)
-      ? lib.dish(d.batches.find((b) => b.id === m.batch)?.dish ?? "")?.ways?.[m.way - 1]?.nameEn ?? m.batch
-      : lib.dish(m.dish)?.nameEn ?? m.dish;
-    lines.push(`Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
+      ? (() => {
+          const dish = lib.dish(d.batches.find((b) => b.id === m.batch)?.dish ?? "");
+          const way = dish?.ways?.[m.way - 1];
+          return (way ? (zh ? way.name : way.nameEn) : undefined) ?? m.batch;
+        })()
+      : dishLabel(lib.dish(m.dish), m.dish);
+    lines.push(zh ? `备餐日晚餐（${addDays(draftFile.startDate, -1)}）：${label}` : `Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
   }
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
-    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const bf = dishLabel(lib.dish(day.breakfast), day.breakfast);
     const mealStr = (m: typeof day.lunch) => {
       const main = m.main;
       const mainName = isBatchMain(main)
-        ? lib.dish(d.batches.find((b) => b.id === main.batch)?.dish ?? "")?.ways?.[main.way - 1]?.nameEn ?? main.batch
-        : `${lib.dish(main.dish)?.nameEn ?? main.dish}${main.staple ? ` + ${foodById(main.staple)?.en ?? lib.dish(main.staple)?.nameEn ?? main.staple}` : ""}`;
-      const sides = m.sides.map((sid) => lib.dish(sid)?.nameEn ?? sid);
-      return sides.length ? `${mainName} + ${sides.join(", ")}` : mainName;
+        ? (() => {
+            const dish = lib.dish(d.batches.find((b) => b.id === main.batch)?.dish ?? "");
+            const way = dish?.ways?.[main.way - 1];
+            return (way ? (zh ? way.name : way.nameEn) : undefined) ?? main.batch;
+          })()
+        : `${dishLabel(lib.dish(main.dish), main.dish)}${main.staple ? ` + ${foodById(main.staple) ? foodLabel(main.staple) : dishLabel(lib.dish(main.staple), main.staple)}` : ""}`;
+      const sides = m.sides.map((sid) => dishLabel(lib.dish(sid), sid));
+      return sides.length ? `${mainName} + ${sides.join(zh ? "、" : ", ")}` : mainName;
     };
-    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh ? "、" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals = solvedDay
       ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.sodium)}mg Na)`
       : "";
-    lines.push(`Day ${idx + 1} (${date})${totals}:`);
-    lines.push(`  Breakfast: ${bf}`);
-    lines.push(`  Lunch: ${mealStr(day.lunch)}`);
-    lines.push(`  Dinner: ${mealStr(day.dinner)}`);
-    if (fruit) lines.push(`  Fruit: ${fruit}`);
+    lines.push(zh ? `第 ${idx + 1} 天（${date}）${totals}：` : `Day ${idx + 1} (${date})${totals}:`);
+    lines.push(zh ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    lines.push(zh ? `  午餐：${mealStr(day.lunch)}` : `  Lunch: ${mealStr(day.lunch)}`);
+    lines.push(zh ? `  晚餐：${mealStr(day.dinner)}` : `  Dinner: ${mealStr(day.dinner)}`);
+    if (fruit) lines.push(zh ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
   });
-  if (changed.length) lines.push(`Auto-adjusted: ${changed.join("; ")}`);
-  if (result.notes.length) lines.push(`Notes: ${result.notes.join("; ")}`);
+  if (changed.length) lines.push(zh ? `自动调整：${changed.join("；")}` : `Auto-adjusted: ${changed.join("; ")}`);
+  if (result.notes.length) lines.push(zh ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
   return lines.join("\n");
 }
 
@@ -1007,50 +1107,62 @@ function formatComponentDraftText(
   result: ComponentDraftResult,
   lib: PlanLibrary,
 ): string {
+  const zh = isZh();
   const d = draftFile.draft;
+  const kindLabel = (k: ComponentKind) => (k === "protein" ? "蛋白" : k === "staple" ? "主食" : "蔬菜");
   const lines: string[] = [
-    `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`,
+    zh
+      ? `组件草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${d.days.length} 天）：`
+      : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`,
   ];
   if (d.sessions.length) {
     for (const s of d.sessions) {
       const date = addDays(draftFile.startDate, s.day - 1);
       const bs = d.batches.filter((b) => b.session === s.id);
-      lines.push(
-        `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs
-          .map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`)
-          .join("; ")}`,
-      );
+      if (zh) {
+        lines.push(
+          `备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}）：${bs
+            .map((b) => `${b.id}=${foodLabel(b.food)} [${kindLabel(b.kind)}]（${b.meals.length} 顿）`)
+            .join("；")}`,
+        );
+      } else {
+        lines.push(
+          `Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs
+            .map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`)
+            .join("; ")}`,
+        );
+      }
     }
   }
   const refLabel = (ref: { batch: string } | { food: string }) => {
     if (isBatchRef(ref)) {
       const b = d.batches.find((x) => x.id === ref.batch);
-      return `[${ref.batch}] ${foodById(b?.food ?? "")?.en ?? b?.food ?? ref.batch}`;
+      return `[${ref.batch}] ${foodLabel(b?.food ?? ref.batch)}`;
     }
-    return `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
+    return zh ? `${foodLabel(ref.food)}（现做）` : `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
   };
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
-    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const bf = dishLabel(lib.dish(day.breakfast), day.breakfast);
     const plateStr = (p: ComponentDraft["days"][number]["lunch"]) => {
       const ps = p.proteins.map(refLabel).join(" + ");
-      const st = p.staple ? refLabel(p.staple) : "no staple";
+      const st = p.staple ? refLabel(p.staple) : zh ? "无主食" : "no staple";
       const vs = p.vegs.map(refLabel).join(" + ");
-      const sauce = DIPPING_SAUCES.find((s) => s.id === p.sauce)?.nameEn ?? p.sauce;
-      return `${ps} | ${st} | ${vs} | dip: ${sauce}`;
+      const sauce = sauceLabel(p.sauce);
+      return zh ? `${ps} | ${st} | ${vs} | 蘸汁：${sauce}` : `${ps} | ${st} | ${vs} | dip: ${sauce}`;
     };
-    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh ? "、" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals = solvedDay
       ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)`
       : "";
-    lines.push(`Day ${idx + 1} (${date})${totals}:`);
-    lines.push(`  Breakfast: ${bf}`);
-    lines.push(`  Lunch: ${plateStr(day.lunch)}`);
-    lines.push(`  Dinner: ${plateStr(day.dinner)}`);
-    if (fruit) lines.push(`  Fruit: ${fruit}`);
+    lines.push(zh ? `第 ${idx + 1} 天（${date}）${totals}：` : `Day ${idx + 1} (${date})${totals}:`);
+    lines.push(zh ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    lines.push(zh ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
+    lines.push(zh ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
+    if (fruit) lines.push(zh ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
   });
-  if (result.notes.length) lines.push(`Notes: ${result.notes.join("; ")}`);
+  if (result.notes.length) lines.push(zh ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
   return lines.join("\n");
 }
 
@@ -1124,8 +1236,11 @@ function formatCandidateListText(
   lib: PlanLibrary,
   startDate: string,
 ): string {
+  const zh = isZh();
   const lines: string[] = [
-    `Generated ${candidates.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`,
+    zh
+      ? `已生成 ${candidates.length} 组候选组件计划（${startDate} 起，仅预览未保存）：`
+      : `Generated ${candidates.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`,
   ];
   candidates.forEach((cand, idx) => {
     const sc = cand.score;
@@ -1142,7 +1257,7 @@ function formatCandidateListText(
           d[sl].proteins
             .map((r) => {
               const fid = isBatchRef(r) ? (cand.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food;
-              return foodById(fid)?.en || fid;
+              return foodLabel(fid);
             })
             .join("+"),
         );
@@ -1150,9 +1265,11 @@ function formatCandidateListText(
       })
       .join(" | ");
     lines.push(
-      `\n#${idx + 1} [score=${sc.total}] avg ${avgK} kcal, ${avgP}g P (diff ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g), max Na ${sc.maxSodiumMg}mg`,
+      zh
+        ? `\n#${idx + 1} [评分=${sc.total}] 日均 ${avgK} kcal，蛋白质 ${avgP}g（差值 ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g），最高钠 ${sc.maxSodiumMg}mg`
+        : `\n#${idx + 1} [score=${sc.total}] avg ${avgK} kcal, ${avgP}g P (diff ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g), max Na ${sc.maxSodiumMg}mg`,
     );
-    lines.push(`  Proteins: ${seq}`);
+    lines.push(zh ? `  蛋白：${seq}` : `  Proteins: ${seq}`);
     const dummyFile: Extract<DraftFile, { mode: "component" }> = {
       mode: "component",
       draftId: "preview",
@@ -1274,9 +1391,15 @@ export async function autoComponentDraft(
 
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
+  const effectiveStaples = opts.staples?.length
+    ? opts.staples
+    : ctx.prefs.preferredStaples?.length
+      ? ctx.prefs.preferredStaples
+      : undefined;
   const generated = autoGenerateComponentDraft(
     {
       ...opts,
+      ...(effectiveStaples ? { staples: effectiveStaples } : {}),
       days,
       startOffset: offset,
       recentFoods,
@@ -1489,12 +1612,19 @@ export async function applyDraft(
     const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
     const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
     const warnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
-    const lines = [
-      `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
-      `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
-      ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
-      ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
-    ];
+    const lines = isZh()
+      ? [
+          `已应用 ${ctx.draft.draft.days.length} 天组件计划（${ctx.draft.startDate} 起）。`,
+          `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
+          ...(result.notes.length ? [`提示：${result.notes.join("；")}`] : []),
+          ...(warnings.length ? [`参考警告：${warnings.join("；")}`] : []),
+        ]
+      : [
+          `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
+          `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
+          ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
+          ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
+        ];
     return ok({ mode: "component", draftId: ctx.draft.draftId, plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
   }
 
@@ -1543,25 +1673,34 @@ export async function applyDraft(
   const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
   const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
   const warnings = result.problems.map((p) => p.message);
-  const lines = [
-    `Applied ${ctx.draft.draft.days.length}-day plan starting ${ctx.draft.startDate}.`,
-    `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
-    ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
-    ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
-  ];
+  const lines = isZh()
+    ? [
+        `已应用 ${ctx.draft.draft.days.length} 天计划（${ctx.draft.startDate} 起）。`,
+        `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
+        ...(result.notes.length ? [`提示：${result.notes.join("；")}`] : []),
+        ...(warnings.length ? [`参考警告：${warnings.join("；")}`] : []),
+      ]
+    : [
+        `Applied ${ctx.draft.draft.days.length}-day plan starting ${ctx.draft.startDate}.`,
+        `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
+        ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
+        ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
+      ];
   return ok({ plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
 }
 
 export async function showPlan(opts: { day?: string } = {}, root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
+  const zh = isZh();
+  const locale = getLocale();
   if (!ctx.planFile.plan) {
-    return ok({ plan: null }, "No active meal plan. Propose and apply a draft first.");
+    return ok({ plan: null }, zh ? "当前没有生效的饮食计划。请先生成并应用草稿。" : "No active meal plan. Propose and apply a draft first.");
   }
   const view = mealsView(ctx.state, ctx.today, ctx.prefs.region);
   const profile = ctx.charter?.profile ?? null;
   const days = opts.day ? view.week.filter((d) => d.date === opts.day) : view.week;
   if (opts.day && days.length === 0) {
-    return fail({ error: "date_not_in_plan" }, `Date ${opts.day} is not in the current plan.`);
+    return fail({ error: "date_not_in_plan" }, zh ? `日期 ${opts.day} 不在当前计划中。` : `Date ${opts.day} is not in the current plan.`);
   }
 
   const lines: string[] = [];
@@ -1577,27 +1716,29 @@ export async function showPlan(opts: { day?: string } = {}, root = dataDir()): P
         );
         continue;
       }
-      const fin = profile ? finishingFor(meal, profile, "en") : null;
+      const fin = profile ? finishingFor(meal, profile, locale) : null;
       const kcal = meal.totals ? `${Math.round(meal.totals.kcal)} kcal, ${Math.round(meal.totals.protein)}g P` : "";
-      const min = meal.minutes ? `${meal.minutes}m` : "";
+      const min = meal.minutes ? (zh ? `${meal.minutes} 分钟` : `${meal.minutes}m`) : "";
       const meta = [kcal, min].filter(Boolean).join(", ");
-      lines.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? " [post-workout]" : ""}`);
+      lines.push(
+        `  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? (zh ? " [练后]" : " [post-workout]") : ""}`,
+      );
       if (fin) {
-        lines.push(`    Finish: ${fin.line}`);
+        lines.push(zh ? `    完成方式：${fin.line}` : `    Finish: ${fin.line}`);
       } else if (meal.method) {
-        lines.push(`    How: ${meal.method}`);
+        lines.push(zh ? `    做法：${meal.method}` : `    How: ${meal.method}`);
       }
       if (meal.rows.length) {
         const ing = meal.rows
-          .map((r) => `${r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`)
-          .join(", ");
-        lines.push(`    Ingredients: ${ing}`);
+          .map((r) => `${zh ? r.name.replace(/（[^）]*）$/, "") : r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`)
+          .join(zh ? "、" : ", ");
+        lines.push(zh ? `    食材：${ing}` : `    Ingredients: ${ing}`);
       }
     }
   }
-  const tonight = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
+  const tonight = tonightNotes(ctx.state, ctx.today, locale, ctx.prefs.region);
   if (tonight.length) {
-    lines.push("Tonight reminders:");
+    lines.push(zh ? "今晚提醒：" : "Tonight reminders:");
     for (const note of tonight) lines.push(`  - ${note}`);
   }
   return ok({ days, tonight }, lines.join("\n"));
@@ -1605,11 +1746,16 @@ export async function showPlan(opts: { day?: string } = {}, root = dataDir()): P
 
 export async function tonightReminders(root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
-  if (!ctx.planFile.plan) return ok({ notes: [] }, "No active meal plan.");
-  const notes = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
+  const zh = isZh();
+  if (!ctx.planFile.plan) return ok({ notes: [] }, zh ? "当前没有生效的饮食计划。" : "No active meal plan.");
+  const notes = tonightNotes(ctx.state, ctx.today, getLocale(), ctx.prefs.region);
   return ok(
     { date: ctx.today, notes },
-    notes.length ? `Tonight (${ctx.today}):\n${notes.map((n) => `- ${n}`).join("\n")}` : "Nothing to prep tonight for tomorrow.",
+    notes.length
+      ? `${zh ? `今晚提醒（${ctx.today}）：` : `Tonight (${ctx.today}):`}\n${notes.map((n) => `- ${n}`).join("\n")}`
+      : zh
+        ? "今晚无需为明天提前准备。"
+        : "Nothing to prep tonight for tomorrow.",
   );
 }
 
@@ -1923,9 +2069,10 @@ export async function undoPlan(root = dataDir()): Promise<OpResult> {
 
 export async function showShopping(root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
+  const zh = isZh();
   const list = currentList(ctx.planFile.shopping);
   if (list.length === 0) {
-    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, "Shopping list is empty.");
+    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, zh ? "采买清单为空。" : "Shopping list is empty.");
   }
   const toBuy = list.filter((i) => !isOnHand(i));
   const onHand = list.filter((i) => isOnHand(i));
@@ -1938,23 +2085,33 @@ export async function showShopping(root = dataDir()): Promise<OpResult> {
   }
   const lines: string[] = [];
   if (ctx.planFile.shopping.doneOn) {
-    lines.push(`Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
+    lines.push(
+      zh
+        ? `本次主采买已于 ${ctx.planFile.shopping.doneOn} 标记完成。`
+        : `Main trip marked done on ${ctx.planFile.shopping.doneOn}.`,
+    );
   }
-  lines.push(`To buy (${toBuy.length} items):`);
+  lines.push(zh ? `待采买（${toBuy.length} 项）：` : `To buy (${toBuy.length} items):`);
   for (const cat of CATEGORY_ORDER) {
     const rows = byCat.get(cat);
     if (!rows?.length) continue;
     lines.push(`  [${categoryLabel(cat)}]`);
     for (const r of rows) {
       const note = shoppingNote(r);
-      const after = r.afterDone ? " (extra trip)" : "";
-      lines.push(`    - ${r.en || r.name}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`);
+      const after = r.afterDone ? (zh ? "（补买）" : " (extra trip)") : "";
+      const label = zh ? r.name : r.en || r.name;
+      lines.push(
+        zh
+          ? `    - ${label}：${r.qty} — ${note}（需在 ${r.neededBy} 前备齐）${after}`
+          : `    - ${label}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`,
+      );
     }
   }
   if (onHand.length) {
-    lines.push(`Already at home / pantry (${onHand.length}):`);
+    lines.push(zh ? `家里已有 / 常备（${onHand.length} 项）：` : `Already at home / pantry (${onHand.length}):`);
     for (const r of onHand) {
-      lines.push(`  - ${r.en || r.name}: ${shoppingNote(r)}`);
+      const label = zh ? r.name : r.en || r.name;
+      lines.push(zh ? `  - ${label}：${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
     }
   }
   return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines.join("\n"));
@@ -2246,22 +2403,24 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
       people,
     });
     const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+    const zh = isZh();
     const pots: PrepPotView[] = sessionBatches.map((b) => {
       const sb = solved.batches.find((x) => x.id === b.id);
       const food = foodById(b.food);
-      const route = pickMethodForFood(b.food, b.kind, checked.lib.kitchen, b.method);
       const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+      const route = pickMethodForFood(b.food, b.kind, checked.lib.kitchen, b.method, measured.prepGrams);
+      const name = food ? shownName(food) : b.food;
       return {
         id: b.id,
         dish: b.food,
-        name: food?.en || b.food,
-        method: route.en,
+        name,
+        method: zh ? route.zh : route.en,
         equipment: route.device === "counter" ? [] : [route.device],
         portions: b.meals.length * people,
         rows: [
           {
             food: b.food,
-            name: food?.en || b.food,
+            name,
             grams: measured.prepGrams,
             ...(measured.basis === "dry_for_cooked"
               ? { weightBasis: measured.basis, cookedGrams: measured.cookedGrams }
@@ -2319,19 +2478,20 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
     ? { ...formatted, rice: sessionRice ? { name: sessionRice.name, detail: sessionRice.detail } : null }
     : formatted;
   const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+  const zh = isZh();
   const pots: PrepPotView[] = sessionBatches.map((b) => {
     const dish = checked.lib.dish(b.dish);
     const solvedBatch = solved.batches.find((sb) => sb.id === b.id);
     return {
       id: b.id,
       dish: b.dish,
-      name: dish?.nameEn ?? b.dish,
-      method: dish?.summaryEn ?? "",
+      name: dishLabel(dish, b.dish),
+      method: dish ? (zh ? dish.summary : dish.summaryEn) : "",
       equipment: dish?.equipment ?? [],
       portions: b.meals.length * people,
       rows: (solvedBatch?.lines ?? []).map((l) => ({
         food: l.food,
-        name: foodById(l.food)?.en ?? l.food,
+        name: foodLabel(l.food),
         grams: Math.round(l.grams * people),
       })),
     };
@@ -2384,18 +2544,33 @@ function nextWaitDue(view: TimelineView, nowMin: number): { stepId: string; text
 }
 
 function formatTimelineLines(view: TimelineView): string[] {
+  const zh = isZh();
+  const statusLabel = (st: TimelineView["steps"][number]["status"]) => {
+    if (!zh) return st;
+    if (st === "done") return "已完成";
+    if (st === "waiting") return "等待中";
+    if (st === "doing") return "进行中";
+    return "待开始";
+  };
   const lines: string[] = [];
   for (const s of view.steps) {
-    const tag = s.n !== null ? `${s.n}.` : "   after:";
-    const dur = `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
-    const timing = view.started ? `t+${s.start}..${s.end}m` : `min ${s.start}..${s.end}`;
-    lines.push(`${tag} [${s.status}] ${s.text} (${s.deviceLabel}, ${dur || "0m"}, ${timing})`);
+    const tag = s.n !== null ? `${s.n}.` : zh ? "   随后：" : "   after:";
+    const dur = zh
+      ? `${s.activeMin ? `动手 ${s.activeMin} 分钟` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `等待 ${s.waitMin} 分钟` : ""}`
+      : `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
+    const timing = view.started
+      ? `t+${s.start}..${s.end}m`
+      : zh
+        ? `第 ${s.start}..${s.end} 分钟`
+        : `min ${s.start}..${s.end}`;
+    lines.push(`${tag} [${statusLabel(s.status)}] ${s.text} (${s.deviceLabel}, ${dur || (zh ? "0 分钟" : "0m")}, ${timing})`);
   }
   return lines;
 }
 
 export async function showPrep(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
+  const zh = isZh();
   const resolved = resolvePrepContext(ctx, sessionId);
   if (!resolved.ok) {
     if (resolved.error === "unknown_session") {
@@ -2420,43 +2595,80 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
     : null;
 
   const sessionIdx = prep.sessions.findIndex((s) => s.id === prep.sessionId) + 1;
-  const sessionHeader =
-    prep.sessions.length > 1
+  const sessionHeader = zh
+    ? prep.sessions.length > 1
+      ? `备餐场次 ${prep.sessionId}（${sessionIdx}/${prep.sessions.length}）：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}`
+      : `备餐场次 ${prep.sessionId}：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}`
+    : prep.sessions.length > 1
       ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`
       : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
-  const lines: string[] = [
-    sessionHeader,
-    ...(prep.sessions.length > 1
-      ? [
-          `Sessions: ${prep.sessions
-            .map((s) => `${s.id} (${s.date} ${s.part}, ${s.prepped ? "done" : "pending"})`)
-            .join(", ")}`,
-        ]
-      : []),
-    `Kitchen: ${prep.devices.join(", ")} (${prep.burners} burners) | Boxes: ${prep.profile.boxes !== false}`,
-    "Pots:",
-    ...pots.map(
-      (p) =>
-        `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}\n    Ingredients: ${p.rows
-          .map((r) =>
-            r.weightBasis === "dry_for_cooked" && r.cookedGrams
-              ? `${r.name} ${r.grams}g dry (~${r.cookedGrams}g cooked)`
-              : `${r.name} ${r.grams}g`,
-          )
-          .join(", ")}`,
-    ),
-    ...(prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : []),
-    "Containers:",
-    ...prep.storage.containers.map((c) => `  - ${c.name}: ${c.count}`),
-    "Storage:",
-    ...prep.storage.places.flatMap((pl) => [
-      `  [${pl.label}]`,
-      ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`),
-    ]),
-    ...(view
-      ? ["Timeline:", ...formatTimelineLines(view)]
-      : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]),
-  ];
+  const lines: string[] = zh
+    ? [
+        sessionHeader,
+        ...(prep.sessions.length > 1
+          ? [
+              `场次：${prep.sessions
+                .map((s) => `${s.id}（${s.date} ${partLabel(s.part)}，${s.prepped ? "已完成" : "待办"}）`)
+                .join("，")}`,
+            ]
+          : []),
+        `厨具：${prep.devices.map(equipLabel).join("、")}（${prep.burners} 个灶眼）| 分装餐盒：${prep.profile.boxes !== false ? "是" : "否"}`,
+        "本轮备餐：",
+        ...pots.map(
+          (p) =>
+            `  - [${p.id}] ${p.name}（${p.portions} 份）：${p.method}\n    食材：${p.rows
+              .map((r) =>
+                r.weightBasis === "dry_for_cooked" && r.cookedGrams
+                  ? `${r.name} ${r.grams}g 干米 → 约 ${r.cookedGrams}g 熟`
+                  : `${r.name} ${r.grams}g`,
+              )
+              .join("、")}`,
+        ),
+        ...(prep.storage.rice ? [`米饭：${prep.storage.rice.detail}`] : []),
+        "容器：",
+        ...prep.storage.containers.map((c) => `  - ${c.name}：${c.count}`),
+        "收纳方式：",
+        ...prep.storage.places.flatMap((pl) => [
+          `  [${pl.label}]`,
+          ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`),
+        ]),
+        ...(view
+          ? ["并行时间线：", ...formatTimelineLines(view)]
+          : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]),
+      ]
+    : [
+        sessionHeader,
+        ...(prep.sessions.length > 1
+          ? [
+              `Sessions: ${prep.sessions
+                .map((s) => `${s.id} (${s.date} ${s.part}, ${s.prepped ? "done" : "pending"})`)
+                .join(", ")}`,
+            ]
+          : []),
+        `Kitchen: ${prep.devices.join(", ")} (${prep.burners} burners) | Boxes: ${prep.profile.boxes !== false}`,
+        "Pots:",
+        ...pots.map(
+          (p) =>
+            `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}\n    Ingredients: ${p.rows
+              .map((r) =>
+                r.weightBasis === "dry_for_cooked" && r.cookedGrams
+                  ? `${r.name} ${r.grams}g dry (~${r.cookedGrams}g cooked)`
+                  : `${r.name} ${r.grams}g`,
+              )
+              .join(", ")}`,
+        ),
+        ...(prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : []),
+        "Containers:",
+        ...prep.storage.containers.map((c) => `  - ${c.name}: ${c.count}`),
+        "Storage:",
+        ...prep.storage.places.flatMap((pl) => [
+          `  [${pl.label}]`,
+          ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`),
+        ]),
+        ...(view
+          ? ["Timeline:", ...formatTimelineLines(view)]
+          : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]),
+      ];
 
   return ok(
     {
@@ -2708,8 +2920,9 @@ export async function prepStatus(root = dataDir(), now: number = Date.now(), ses
 
 export async function finishPrep(root = dataDir(), now: number = Date.now(), sessionId?: string): Promise<OpResult> {
   const ctx = await loadContext(root, now);
+  const zh = isZh();
   const plan = ctx.planFile.plan;
-  if (!plan?.planner) return fail({ error: "no_prep" }, "No planner meal plan to mark prepped.");
+  if (!plan?.planner) return fail({ error: "no_prep" }, zh ? "当前没有可标记完成的备餐计划。" : "No planner meal plan to mark prepped.");
   const resolved = resolvePrepContext(ctx, sessionId);
   if (!resolved.ok) {
     if (resolved.error === "unknown_session") {
@@ -2724,7 +2937,7 @@ export async function finishPrep(root = dataDir(), now: number = Date.now(), ses
       revision: plan.revision + 1,
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
-    return ok({ preppedAt: now }, "Batch prep marked complete.");
+    return ok({ preppedAt: now }, zh ? "已标记备餐完成。" : "Batch prep marked complete.");
   }
 
   const prep = resolved.prep;
@@ -2749,8 +2962,13 @@ export async function finishPrep(root = dataDir(), now: number = Date.now(), ses
   };
   await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
 
-  const msg =
-    updatedSessions.length > 1
+  const msg = zh
+    ? updatedSessions.length > 1
+      ? nextPending
+        ? `已标记备餐场次 ${prep.sessionId} 完成。下一待办场次：${nextPending.id}（${nextPending.date}，${partLabel(nextPending.part)}）。`
+        : `已标记备餐场次 ${prep.sessionId} 完成。全部 ${updatedSessions.length} 场备餐均已完成。`
+      : `已标记备餐场次 ${prep.sessionId} 完成。`
+    : updatedSessions.length > 1
       ? nextPending
         ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).`
         : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.`

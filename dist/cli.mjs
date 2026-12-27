@@ -5475,29 +5475,290 @@ var messages_en_default = {
   "errors.extractorFailed": "The article extractor could not be loaded. Try again."
 };
 
+// src/cooking/messages-zh.ts
+var messagesZh = {
+  "mode.make": "自己做",
+  "mode.out": "外食",
+  "mode.delivery": "外卖",
+  "mode.bought": "外购",
+  "mode.skip": "跳过",
+  "meal.breakfast": "早餐",
+  "meal.lunch": "午餐",
+  "meal.dinner": "晚餐",
+  "meal.snack": "加餐",
+  "goal.cut": "减脂",
+  "goal.gain": "增肌",
+  "goal.steady": "稳定精力",
+  "keeps.d1-2": "1–2 天",
+  "keeps.d3-5": "3–5 天",
+  "keeps.w1": "1 周",
+  "keeps.w2plus": "2 周以上",
+  "keeps.pantry": "常温",
+  "category.produce": "蔬果",
+  "category.protein": "蛋白",
+  "category.grains": "主食",
+  "category.dairy": "乳制品",
+  "category.pantry": "干货调味",
+  "category.frozen": "冷冻",
+  "category.other": "其他",
+  today: "今天",
+  tomorrow: "明天",
+  trainingDay: "训练日",
+  restDay: "休息日",
+  arrangementTraining: "加餐移到训练后紧接着吃；之后那一餐承担当天更多热量。",
+  arrangementRest: "今天不训练：食量略少，蛋白质不变。",
+  shoppingNoteFreeze: "{keeps} · 买回冷冻",
+  "targetsLine.cut": "周均每天 {avg} kcal，约低于维持热量 {gap} kcal：大约每周减 {kg} kg。",
+  "targetsLine.gain": "周均每天 {avg} kcal，约高于维持热量 {gap} kcal。",
+  "targetsLine.steady": "周均每天 {avg} kcal，按维持热量吃。",
+  overweightWarning: "BMI {bmi} 处于超重范围，通常先减脂或维持体重更合适。",
+  pinch: "少许",
+  "pot.label": "{name}这锅的 1/{count}",
+  "pot.box": "{weekday}{meal}",
+  "pot.thaw": "今晚把{name}的「{box}」盒从冷冻挪到冷藏。",
+  "flavour.soy-ginger": "姜葱酱油",
+  "flavour.garlic": "蒜香",
+  "flavour.scallion-oil": "葱油",
+  "flavour.tomato": "番茄",
+  "flavour.curry": "咖喱",
+  "flavour.sesame": "芝麻",
+  "flavour.teriyaki": "照烧",
+  "flavour.sweet-sour": "酸甜",
+  "flavour.spicy-sichuan": "川式麻辣",
+  "flavour.hot-sour": "酸辣",
+  "flavour.black-pepper": "黑椒",
+  "flavour.lemon-pepper": "柠檬黑椒",
+  "flavour.vinaigrette": "油醋汁",
+  "flavour.miso": "味噌",
+  "flavour.pesto": "青酱",
+  "flavour.sweet": "甜口",
+  "flavour.plain": "原味",
+  "flavour.herb": "香草",
+  "flavour.cajun": "卡真",
+  "flavour.tex-mex": "墨西哥风味",
+  "flavour.smoked-paprika": "烟熏红椒",
+  "flavour.cumin": "孜然",
+  "flavour.bbq": "烧烤",
+  listJoin: "、",
+  "applied.week": "已保存本周计划 · 需买 {count} 项",
+  "applied.change": "已修改{meals} · 需买 {count} 项",
+  "applied.freeze": "{count} 项买回需冷冻",
+  "pack.box": "{count} 盒",
+  "pack.bag": "{count} 袋",
+  "pack.block": "{count} 块",
+  "pack.carton": "{count} 盒",
+  "pack.head": "{count} 颗",
+  "pack.bunch": "{count} 把",
+  "pack.loaf": "{count} 袋",
+  "pack.can": "{count} 罐",
+  "pack.bottle": "{count} 瓶",
+  "pack.jar": "{count} 罐",
+  "pack.piece": "{count} 个",
+  "pack.about": "{qty}（约 {grams} g）",
+  "pack.aboutWeight": "约 {grams} g",
+  "pack.needOf": "需约 {grams} g · 买 {buy}",
+  "pack.onHand": "家里常备",
+  "pack.have": "家里已有 {grams} g",
+  "pack.freeze": "买回当天分装冷冻",
+  "pack.keepFrozen": "买冷冻装，直接冷冻",
+  "pack.leftover": "开封后约剩 {grams} g，{weekday}前用完",
+  "pack.pot": "一锅分 {count} 顿",
+  "store.place.fridge": "冷藏",
+  "store.place.freezer": "冷冻",
+  "store.place.cupboard": "常温",
+  "store.day": "第 {day} 天",
+  "store.meal": "第 {day} 天{slot}",
+  "store.prep": "第 {day} 天备餐",
+  "store.prepDay": "备餐日",
+  "store.prepDayPrep": "备餐日备餐时",
+  "store.prepDayMeal": "备餐日{slot}",
+  "store.count": "{count}",
+  "store.box.name": "分装餐盒",
+  "store.box.spec": "约 {ml} ml，带盖可微波，玻璃盒优先",
+  "store.box.split": "锅里共 {total} 份；备餐当天吃 {now} 份；分装 {count} 盒",
+  "store.box.what": "仅{dish}，{count} 份",
+  "store.box.whatRice": "{dish}（{count} 份）+ {rice}",
+  "store.box.with": "吃时现做：{items}",
+  "store.box.keep": "冷藏 · {meal}前吃完",
+  "store.container.name": "带盖大保鲜盒",
+  "store.container.detail": "每锅一个，装锅里剩下的份量",
+  "store.riceBox.name": "米饭保鲜盒",
+  "store.riceBox.detail": "{rice}，供{meals}吃",
+  "store.bag.name": "冷冻密封袋",
+  "store.bag.detail": "用于把生肉、生鱼压平冷冻：{foods}",
+  "store.fridgeLede": "等锅不再冒热气后加盖，2 小时内放进冷藏。",
+  "store.pot.boxed": "{dish} · {count} 盒",
+  "store.pot.boxedDo": "盖紧，放冷藏下层。",
+  "store.pot.left": "{dish} · 剩 {count} 份",
+  "store.pot.leftDo": "连汤汁倒进一个带盖保鲜盒冷藏，吃时按顿舀出热透。",
+  "store.eatBy": "{meal}前吃完",
+  "store.useOn": "用于{when}",
+  "store.useBy": "第 {day} 天前用完",
+  "store.rice.left": "{rice} · {count} 份",
+  "store.rice.boxes": "放进各菜餐盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
+  "store.rice.split": "{boxes} 份放进各菜餐盒，其余 {rest} 份放进带盖保鲜盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
+  "store.rice.container": "装进带盖保鲜盒。摊凉后 1 小时内冷藏，吃时按顿取出彻底热透。",
+  "store.rice.cook": "{rice} · 一锅煮 {count} 份",
+  "store.rice.cookDo": "{when}一次煮好，供{meals}吃",
+  "store.raw.name": "{food}（生）",
+  "store.raw.do": "连原包装放冷藏最下层。",
+  "store.opened.produce": "开封后折口夹紧，放蔬果抽屉。",
+  "store.opened.water": "开封后浸清水放带盖盒冷藏，每天换水。",
+  "store.opened.lid": "开封后拧紧或盖紧，放冷藏。",
+  "store.opened.bread": "袋口夹紧，常温保存。",
+  "store.chilled.produce": "放蔬果抽屉。",
+  "store.chilled.other": "放冷藏。",
+  "store.jars.name": "{foods} · 已开封瓶罐",
+  "store.jars.do": "盖紧，放冷藏。",
+  "store.leftover.name": "{food}（生）· 约剩 {grams} g",
+  "store.leftover.do": "装进冷冻袋压平排空气，写上日期。",
+  "store.leftover.until": "{count} 周内用完",
+  "store.frozen.portion": "买回当天分出{meals}要用的份量，压平装袋标日期冷冻，前一晚挪到冷藏。",
+  "store.frozen.fish": "保持冷冻；前一晚挪到冷藏，或冷冻直接多煎几分钟。",
+  "store.frozen.keep": "保持冷冻；前一晚挪到冷藏。",
+  "store.frozen.other": "袋口夹紧，继续冷冻。",
+  "store.room.do": "不要放冷藏，放在阴凉通风处。",
+  "store.pantry.do": "盖紧或夹好袋口，放回橱柜。",
+  "store.night.title": "第 {day} 天晚上",
+  "store.night.prepDayTitle": "备餐日晚上",
+  "store.night.soyMilk": "把{foods}和水放进豆浆机，定时好（{meal}）",
+  "store.night.thawFish": "把{food}从冷冻挪到冷藏（{meal}）；忘了也可以冷冻直接煎熟",
+  "store.night.thaw": "把分装好的{food}从冷冻挪到冷藏（{meal}）",
+  "draft.part.morning": "上午",
+  "draft.part.afternoon": "下午",
+  "draft.part.evening": "晚上",
+  "equipment.stove": "灶台",
+  "equipment.oven": "烤箱",
+  "equipment.air_fryer": "空气炸锅",
+  "equipment.rice_cooker": "电饭煲",
+  "equipment.pressure_cooker": "电压力锅",
+  "equipment.slow_cooker": "慢炖锅",
+  "equipment.steamer": "蒸锅",
+  "equipment.microwave": "微波炉",
+  "equipment.kettle": "电热水壶",
+  "equipment.soy_milk_maker": "豆浆机",
+  "equipment.toaster": "烤面包机",
+  "cuisine.chinese": "中式",
+  "cuisine.japanese": "日式",
+  "cuisine.southeast_asian": "东南亚",
+  "cuisine.american": "美式",
+  "cuisine.mexican": "墨西哥",
+  "cuisine.italian": "意式",
+  "cuisine.mediterranean": "地中海",
+  "cuisine.other": "其他",
+  "timeline.counter": "操作台",
+  "timeline.packBoxes": "等锅不再冒热气后，2 小时内分装餐盒并全部收进冰箱。",
+  "timeline.packPots": "等锅不再冒热气后，2 小时内加盖并全部收进冰箱。",
+  "timeline.minutes": "{count} 分钟",
+  "timeline.sayNow": "现在：{step}",
+  "timeline.sayNext": "下一步：{step}",
+  "timeline.sayNextIn": "{minutes}后下一步：{step}",
+  "timeline.sayWaiting": "现在不用动手。{device}还要 {minutes}。",
+  "timeline.sayLeft": "大约还要 {minutes}，其中动手 {hands}，预计 {time} 完成。",
+  "timeline.sayLeftBefore": "全程 {minutes}，其中动手 {hands}。",
+  "timeline.sayDone": "全部步骤完成了，都收好就点「完成」。",
+  "timeline.sayLast": "这是最后一步。",
+  "timeline.sayDue": "{device}到点了。",
+  "timeline.title": "时间线",
+  "timeline.writing": "正在生成步骤…",
+  "timeline.start": "开始备餐",
+  "timeline.startedAt": "{time} 开始",
+  "timeline.hands": "动手 {minutes} 分钟",
+  "timeline.wait": "等待 {minutes} 分钟",
+  "timeline.started": "进行中",
+  "timeline.stepDone": "完成",
+  "timeline.late": "已超时",
+  "timeline.lateBy": "+{minutes} 分钟",
+  "timeline.ends": "{time} 结束",
+  "timeline.legendHands": "动手",
+  "timeline.resumeVoice": "恢复语音",
+  "timeline.voiceOff": "当前设备不支持语音，时间线将静音运行。",
+  "timeline.graph": "按锅查看步骤",
+  "timeline.legendBackground": "锅具自动运行",
+  "timeline.legendIdle": "等待其他锅完成",
+  "timeline.atMinute": "第 {minute} 分钟",
+  "timeline.untilMinute": "至第 {minute} 分钟",
+  "timeline.untilClock": "至 {time}",
+  "timeline.handsTo": "转手处理：{pot}",
+  "timeline.mergeInto": "合并 {from} → {to}",
+  "timeline.background": "后台：{device} {minutes} 分钟，{until}",
+  "timeline.thenWait": "随后等待 {minutes} 分钟，{until}",
+  "timeline.potDone": "{pot}完成",
+  "timeline.handsFree": "空手 {minutes} 分钟",
+  "timeline.handsFreeAway": "空手 {minutes} 分钟，可以先走开",
+  "timeline.readyAt": "{pot} {at} 就绪",
+  "timeline.backAt": "{at} 回来做第 {n} 步（{pot}）",
+  "timeline.riceShort": "米饭",
+  "timeline.cardHands": "动手",
+  "timeline.cardBackground": "后台",
+  "timeline.cardNext": "下一步",
+  "timeline.leftMin": "还剩 {minutes} 分钟",
+  "timeline.handsFreeNow": "现在空手，可以先走开",
+  "timeline.potRunning": "{device}，还剩 {minutes} 分钟",
+  "timeline.potIdle": "等待中，{at} 回来",
+  "timeline.potLater": "{at} 开始",
+  "timeline.potReady": "已完成",
+  "timeline.nextIn": "{minutes} 分钟后",
+  "timeline.nextRightAfter": "紧接着",
+  "timeline.allDone": "全部步骤已完成",
+  "finish.need": "先拿出",
+  "finish.potCook": "这锅怎么做的",
+  "finish.box": "{name}餐盒",
+  "finish.portion": "一份{name}",
+  "finish.and": "{a}和{b}",
+  "finish.needBox": "{name}餐盒",
+  "finish.needBoxes": "{name}餐盒 ×{count}",
+  "finish.needContainer": "{name}（从大保鲜盒取一份）",
+  "finish.needRice": "{name}（从米饭保鲜盒取一份）",
+  "finish.needPot": "{name}（从锅里盛一份）",
+  "finish.reheatMicrowave": "把{what}盖子留条缝放进微波炉{water}，高火 {min} 分钟，中间拌一次，热透到中心无凉意。",
+  "finish.reheatStove": "把{what}倒入锅中加一点水，加盖中小火加热 {min} 分钟，中间拌一次，彻底热透。",
+  "finish.riceWater": "，米饭上淋一点水",
+  "finish.ladle": "从锅里盛出{what}。",
+  "finish.lineLadle": "从锅里盛出{what}",
+  "finish.lineHeat": "{what}加热 {min} 分钟",
+  "finish.lineAct": "{act} {min} 分钟",
+  "finish.lineJoin": "，",
+  "finish.plate": "装盘即可。",
+  "finish.wrap": "把{what}和蔬菜卷进{staple}里。",
+  "finish.oil": "食用油",
+  "finish.tonightThaw": "今晚把明天{meal}要用的{food}从冷冻挪到冷藏。",
+  "finish.tonightSoyMilk": "今晚把{foods}和水放进豆浆机，定时明天早餐。",
+  "finish.prepSession": "备餐"
+};
+var messages_zh_default = messagesZh;
+
 // src/cooking/messages.ts
-var CATALOG = messages_en_default;
+var CATALOG_EN = messages_en_default;
+var CATALOG_ZH = messages_zh_default;
 var PLACEHOLDER = /\{(\w+)\}/g;
-var rules = new Intl.PluralRules("en");
-function formatMessage(msg, params) {
+var rulesEn = new Intl.PluralRules("en");
+var rulesZh = new Intl.PluralRules("zh-CN");
+var currentLocale = "en";
+function formatMessage(msg, rules, params) {
   const raw = typeof msg === "string" ? msg : typeof params?.count === "number" ? msg[rules.select(params.count)] ?? msg.other : msg.other;
   if (!params)
     return raw;
   return raw.replace(PLACEHOLDER, (whole, name) => (name in params) ? String(params[name]) : whole);
 }
 function getLocale() {
-  return "en";
+  return currentLocale;
 }
-function translate(_locale, key, params) {
+function setLocale(locale) {
+  currentLocale = locale;
+}
+function translate(locale, key, params) {
   const name = key.startsWith("meals.") ? key.slice("meals.".length) : key;
-  const msg = CATALOG[name];
-  return msg === undefined ? key : formatMessage(msg, params);
+  const isZh = locale === "zh-CN";
+  const fromZh = isZh ? CATALOG_ZH[name] : undefined;
+  const msg = fromZh ?? CATALOG_EN[name];
+  return msg === undefined ? key : formatMessage(msg, fromZh !== undefined ? rulesZh : rulesEn, params);
 }
 function t(key, params) {
-  return translate("en", key, params);
+  return translate(currentLocale, key, params);
 }
 function formatDateTime(value, options) {
-  return new Intl.DateTimeFormat("en-US", options).format(value);
+  return new Intl.DateTimeFormat(currentLocale === "zh-CN" ? "zh-CN" : "en-US", options).format(value);
 }
 
 // src/cooking/planner/packs.ts
@@ -7547,7 +7808,7 @@ function canBatchFood(foodId, kind) {
   return canUseComponentFood(foodId, kind, "batch");
 }
 var DEFAULT_SET = new Set(DEFAULT_KITCHEN);
-function routesForFood(foodId, kind) {
+function routesForFood(foodId, kind, grams) {
   const food = foodById(foodId);
   if (foodId === "quinoa_cooked") {
     return [
@@ -7633,6 +7894,15 @@ function routesForFood(foodId, kind) {
     ];
   }
   if (kind === "staple") {
+    if (grams !== undefined && grams > 500) {
+      const batches = Math.ceil(grams / 450);
+      return [
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
+      ];
+    }
     return [
       { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
       { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
@@ -7646,6 +7916,17 @@ function routesForFood(foodId, kind) {
     ];
   }
   if (kind === "veg") {
+    if (grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+      ];
+    }
     return [
       { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
       { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
@@ -7658,8 +7939,8 @@ function routesForFood(foodId, kind) {
     { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "锅中煮熟后沥干冷藏", en: "cook on stove until tender and chill" }
   ];
 }
-function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested) {
-  const routes = routesForFood(foodId, kind);
+function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested, grams) {
+  const routes = routesForFood(foodId, kind, grams);
   const fits = (r) => r.device === "counter" || kitchen.has(r.device);
   if (requested) {
     const exact = routes.find((r) => r.method === requested && fits(r));
@@ -8388,7 +8669,9 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
             const { food: fid, batch } = resolveRefFood(draft, p.stapleRef);
             const sf = foodById(fid);
             if (sf) {
-              const g2 = clamp2(Math.max(0, p.want) / sf.kcal * 100 * boost2, sf.minG, mealStapleCapG(sf, target.kcal));
+              const baseCap = mealStapleCapG(sf, target.kcal);
+              const stapleCap = sf.kcal < 110 ? Math.min(baseCap, Math.max(sf.maxG, 350)) : baseCap;
+              const g2 = clamp2(Math.max(0, p.want) / sf.kcal * 100 * boost2, sf.minG, stapleCap);
               sLines.push({
                 food: fid,
                 grams: round52(g2),
@@ -8952,9 +9235,10 @@ function formatComponentStorageText(sp, _draft, _lib) {
       };
     }
     if (c.kind === "potContainer") {
+      const zh2 = getLocale() === "zh-CN";
       return {
-        name: "Component containers",
-        detail: "1 lidded fridge container per prepped component (protein, staple, root veg)",
+        name: zh2 ? "大保鲜盒" : "Component containers",
+        detail: zh2 ? "每种预制组件装 1 个带盖大保鲜盒冷藏，吃时按顿舀出复热" : "1 lidded fridge container per prepped component (protein, staple, root veg)",
         count: t("meals.store.count", { count: c.count })
       };
     }
@@ -8986,26 +9270,31 @@ function formatComponentStorageText(sp, _draft, _lib) {
 }
 function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId) {
   const kitchen = new Set(devices);
+  const zh2 = getLocale() === "zh-CN";
   const steps = [];
   let idx = 1;
   const scopedBatches = sessionId ? draft.batches.filter((b) => b.session === sessionId) : draft.batches;
+  const measureFor = (b) => {
+    const sb = solved.batches.find((x) => x.id === b.id);
+    return prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+  };
   const sortedBatches = [...scopedBatches].sort((a, b) => {
-    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method);
-    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method);
+    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method, measureFor(a).prepGrams);
+    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method, measureFor(b).prepGrams);
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);
   });
   for (const b of sortedBatches) {
-    const sb = solved.batches.find((x) => x.id === b.id);
-    const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+    const measured = measureFor(b);
     const food = foodById(b.food);
-    const weightNote = measured.prepGrams > 0 ? measured.basis === "dry_for_cooked" ? ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)` : ` (${measured.prepGrams}g)` : "";
-    const label = food ? `${food.en || b.food}${weightNote}` : b.food;
-    const route2 = pickMethodForFood(b.food, b.kind, kitchen, b.method);
+    const weightNote = measured.prepGrams > 0 ? measured.basis === "dry_for_cooked" ? zh2 ? ` (${measured.prepGrams}g 干米 → 约 ${measured.cookedGrams}g 熟)` : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)` : ` (${measured.prepGrams}g)` : "";
+    const label = zh2 ? `${foodName2(b.food)}${weightNote}` : food ? `${food.en || b.food}${weightNote}` : b.food;
+    const route2 = pickMethodForFood(b.food, b.kind, kitchen, b.method, measured.prepGrams);
+    const actionText = zh2 ? route2.zh : route2.en;
     const prepId = String(idx++);
     if (route2.device === "counter" || route2.waitMin === 0) {
       steps.push({
         id: prepId,
-        text: `${label}: ${route2.en}`,
+        text: `${label}: ${actionText}`,
         device: route2.device === "counter" ? "counter" : route2.device,
         pot: b.id,
         active: Math.max(1, route2.activeMin),
@@ -9015,7 +9304,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     } else {
       const cutId = prepId;
       const cookId = String(idx++);
-      const cutVerb = isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
+      const cutVerb = zh2 ? isRiceFood(b.food) ? "淘洗称重" : b.kind === "protein" ? "改刀分装" : "洗净切块" : isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -9027,7 +9316,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       });
       steps.push({
         id: cookId,
-        text: `${label}: ${route2.en}`,
+        text: `${label}: ${actionText}`,
         device: route2.device,
         pot: b.id,
         active: 1,
@@ -9434,6 +9723,7 @@ function solvedProblems2(plan, lib, shopping) {
   if (servings > 0 && whole < WHOLE_GRAIN_SHARE * servings) {
     out.push({
       rule: "whole_grain",
+      severity: "warning",
       over: Math.ceil(WHOLE_GRAIN_SHARE * servings) - whole,
       message: `${whole} of ${servings} staple servings are whole grain; at least half must be.`
     });
@@ -9614,6 +9904,43 @@ function checkComponentDraft(input, ctx, opts = {}) {
 
 // src/cooking/component/auto.ts
 var FRUIT_ORDER = ["apple", "banana", "orange", "mandarin", "pear", "kiwi"];
+var DEFAULT_SAUCE_PRIORITY = [
+  "chopped_chili_soy",
+  "sesame_soy",
+  "black_pepper_garlic",
+  "lemon_herb_olive",
+  "teriyaki_ginger"
+];
+var PROTEIN_FAMILY = {
+  chicken_breast: "chicken_breast",
+  chicken_tender: "chicken_breast",
+  ready_chicken_breast: "chicken_breast",
+  beef_shank_raw: "beef",
+  lean_beef: "beef",
+  braised_beef_shank: "beef",
+  beef_hotpot_slices: "beef",
+  lean_pork_leg: "pork",
+  pork_tenderloin: "pork",
+  frozen_shrimp: "shrimp",
+  white_shrimp: "shrimp",
+  basa_fillet: "white_fish",
+  frozen_tilapia_fillet: "white_fish",
+  cod: "white_fish",
+  salmon: "salmon",
+  canned_salmon: "salmon",
+  dried_tofu: "dried_tofu",
+  spiced_dried_tofu: "dried_tofu"
+};
+var FOOD_HINT_ALIASES = {
+  白米饭: "rice_cooked",
+  米饭: "rice_cooked",
+  大米: "rice_cooked",
+  "white rice": "rice_cooked",
+  糙米饭: "brown_rice_cooked",
+  糙米: "brown_rice_cooked",
+  杂粮饭: "multigrain_rice_raw"
+};
+var proteinFamily = (id) => PROTEIN_FAMILY[id] ?? id;
 var PRIMARY_PROTEIN_POOL = [
   "chicken_thigh",
   "chicken_breast",
@@ -9815,16 +10142,6 @@ function autoBatchRepeats(draft) {
     }
   }
 }
-function plateCalcium(draft, plate) {
-  const foods = [];
-  for (const p of plate.proteins) {
-    foods.push(isBatchRef(p) ? draft.batches.find((b) => b.id === p.batch)?.food ?? "" : p.food);
-  }
-  for (const v of plate.vegs) {
-    foods.push(isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food);
-  }
-  return foods.reduce((s, fid) => s + (foodById(fid)?.calciumSourceG ? 0.5 : 0), 0);
-}
 function fillComponentDraft(picks, ctx, opts = {}) {
   const lib = ctx.library ?? planLibrary(ctx.profile);
   const draft = cloneDraft2(picks);
@@ -9839,18 +10156,27 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   }
   autoBatchRepeats(draft);
   const breakfasts = usableBreakfasts(lib);
-  const fruits = usableFruits(lib);
+  const fruits = usableFruits(lib).slice(0, 3);
   const pinnedBf = new Set(draft.days.flatMap((d, i) => d.breakfast ? [i + 1] : []));
   const bfHasLeftoverRisk = (d) => d.ingredients.some((l) => {
     const f = foodById(l.food);
     return !!f && leftoverChecked(f);
   });
+  const bfHasLegume = (bfId) => lib.dish(bfId)?.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) ?? false;
   const bfSodium = (d, day) => {
     const t2 = ctx.targets[day - 1];
     if (!t2)
       return 9999;
     const grown = growBreakfast(d.ingredients, t2);
     return grown.reduce((s, l) => s + (foodById(l.food)?.sodium ?? 0) * l.grams / 100, 0);
+  };
+  const bfOverlap = (a, b) => {
+    const setA = new Set(a.ingredients.map((l) => l.food));
+    let hit = 0;
+    for (const l of b.ingredients)
+      if (setA.has(l.food))
+        hit++;
+    return hit;
   };
   const syncFruit = (dayIdx) => {
     if (!fruits.length)
@@ -9863,21 +10189,43 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       d.fruit.push(fruits[(2 * dayIdx + d.fruit.length) % fruits.length]);
     }
   };
+  const bfPool = [];
+  if (breakfasts.length) {
+    const ranked1 = [...breakfasts].sort((a, b) => {
+      const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
+      if (loDiff !== 0)
+        return loDiff;
+      const caDiff = (breakfastCalcium(b) >= 1 ? 1 : 0) - (breakfastCalcium(a) >= 1 ? 1 : 0);
+      if (caDiff !== 0)
+        return caDiff;
+      return bfSodium(a, 1) - bfSodium(b, 1);
+    });
+    const bf1 = ranked1[0];
+    if (bf1) {
+      bfPool.push(bf1);
+      if (n >= 3 && breakfasts.length > 1) {
+        const ranked2 = breakfasts.filter((b) => b.id !== bf1.id).sort((a, b) => {
+          const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
+          if (loDiff !== 0)
+            return loDiff;
+          const legDiff = (bfHasLegume(b.id) ? 1 : 0) - (bfHasLegume(a.id) ? 1 : 0);
+          if (legDiff !== 0)
+            return legDiff;
+          const ovDiff = bfOverlap(bf1, b) - bfOverlap(bf1, a);
+          if (ovDiff !== 0)
+            return ovDiff;
+          return bfSodium(a, 1) - bfSodium(b, 1);
+        });
+        if (ranked2[0])
+          bfPool.push(ranked2[0]);
+      }
+    }
+  }
+  let unpinnedIdx = 0;
   draft.days.forEach((d, idx) => {
-    const day = idx + 1;
-    if (!d.breakfast && breakfasts.length) {
-      const taken = new Set(draft.days.map((x) => x.breakfast).filter(Boolean));
-      const mainCa = plateCalcium(draft, d.lunch) + plateCalcium(draft, d.dinner);
-      const ranked = [...breakfasts].sort((a, b) => {
-        const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
-        if (loDiff !== 0)
-          return loDiff;
-        const caNeed = mainCa < 1 ? (breakfastCalcium(b) >= 1 ? 1 : 0) - (breakfastCalcium(a) >= 1 ? 1 : 0) : 0;
-        if (caNeed !== 0)
-          return caNeed;
-        return bfSodium(a, day) - bfSodium(b, day);
-      });
-      d.breakfast = (ranked.find((b) => !taken.has(b.id) && !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !bfHasLeftoverRisk(b)) ?? ranked.find((b) => !taken.has(b.id)) ?? ranked[0])?.id ?? "";
+    if (!d.breakfast && bfPool.length) {
+      d.breakfast = bfPool[unpinnedIdx % bfPool.length].id;
+      unpinnedIdx++;
     }
     if (!d.fruit.length && fruits.length) {
       syncFruit(idx);
@@ -9885,7 +10233,6 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   });
   let res = checkComponentDraft(draft, ctx, { storage: false });
   const allowedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
-  const bfHasLegume = (bfId) => lib.dish(bfId)?.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) ?? false;
   const dayHasLegume = (dayNum) => {
     const dy = draft.days[dayNum - 1];
     if (!dy)
@@ -9917,8 +10264,9 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   };
   const safeBreakfasts = breakfasts.filter((b) => !bfHasLeftoverRisk(b));
   const preferredBreakfasts = safeBreakfasts.length ? safeBreakfasts : breakfasts;
+  const hasActiveProblems = (probs) => (opts.respectStaples ? hardComponentProblems(probs) : probs).length > 0;
   const maxRepairSteps = Math.max(16, n * 6);
-  for (let step = 0;step < maxRepairSteps && res.problems.length > 0 && res.plan; step++) {
+  for (let step = 0;step < maxRepairSteps && hasActiveProblems(res.problems) && res.plan; step++) {
     let changed = false;
     for (const p of res.problems) {
       if (p.rule === "calcium" && p.day) {
@@ -9965,7 +10313,19 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           changed = true;
           break;
         }
-        const pantryPulse = ["canned_chickpeas", "canned_black_beans", "canned_kidney_beans"].find((fid) => proteinAllowedOnPlate(fid));
+        const pulseCounts = new Map;
+        for (const dy of draft.days) {
+          for (const sl of ["lunch", "dinner"]) {
+            for (const pr2 of dy[sl].proteins) {
+              const fid = isBatchRef(pr2) ? draft.batches.find((b) => b.id === pr2.batch)?.food ?? "" : pr2.food;
+              if (["soy", "legume"].includes(foodById(fid)?.proteinCategory ?? "")) {
+                pulseCounts.set(fid, (pulseCounts.get(fid) ?? 0) + 1);
+              }
+            }
+          }
+        }
+        const reusablePulse = [...pulseCounts.entries()].find(([fid, cnt]) => cnt < sameProteinMaxMeals(n) && proteinAllowedOnPlate(fid))?.[0];
+        const pantryPulse = reusablePulse ?? ["canned_chickpeas", "canned_black_beans", "canned_kidney_beans"].find((fid) => proteinAllowedOnPlate(fid));
         if (pantryPulse && d.lunch.proteins.length < 2) {
           d.lunch.proteins.push({ food: pantryPulse });
           changed = true;
@@ -10050,7 +10410,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
         if (changed)
           break;
       }
-      if (p.rule === "whole_grain") {
+      if (p.rule === "whole_grain" && !opts.respectStaples) {
         const wgFood = ["quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla", "brown_rice_cooked"].find((id) => !lib.foodBlocked(id));
         if (wgFood) {
           for (const d of draft.days) {
@@ -10123,6 +10483,12 @@ function resolveFoodHint(query, kind, lib) {
   const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
   if (exact && ok(exact))
     return exact.id;
+  const aliasId = FOOD_HINT_ALIASES[q] ?? FOOD_HINT_ALIASES[q.toLowerCase()];
+  if (aliasId) {
+    const aliasFood = foodById(aliasId);
+    if (aliasFood && ok(aliasFood))
+      return aliasFood.id;
+  }
   const candidates = findFoodCandidates(q).filter(ok);
   return candidates[0]?.id ?? null;
 }
@@ -10250,7 +10616,7 @@ function scoreComponentPlan(res, preferSet, recent) {
   for (const f of distinctProteins)
     if (recent.has(f))
       recentOverlap++;
-  const variety = distinctProteins.size * 10 + sauces.size * 4 - consecutivePairs * 40 - (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) - recentOverlap * 6;
+  const variety = distinctProteins.size * 10 + Math.min(3, sauces.size) * 4 - consecutivePairs * 40 - (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) - recentOverlap * 6;
   const proteinBatches = res.draft.batches.filter((b) => b.kind === "protein").length;
   const sessionsCount = Math.max(1, res.draft.sessions.length);
   const wastePenalty = res.problems.some((p) => p.rule === "leftover") ? 10 : 0;
@@ -10342,7 +10708,17 @@ function autoGenerateComponentDraft(opts, ctx) {
     ...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent),
     ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)
   ];
-  const proteinPool = onlyRes.ids.length ? [...onlyRes.ids] : [...new Set([...reqRes.ids, ...preferProteins, ...baseCatalogPool])];
+  const seedProteins = [...new Set([...reqRes.ids, ...preferProteins])];
+  const seenFamilies = new Set(seedProteins.map(proteinFamily));
+  const dedupBase = [];
+  for (const id of baseCatalogPool) {
+    const fam = proteinFamily(id);
+    if (seenFamilies.has(fam))
+      continue;
+    seenFamilies.add(fam);
+    dedupBase.push(id);
+  }
+  const proteinPool = onlyRes.ids.length ? [...onlyRes.ids] : [...seedProteins, ...dedupBase];
   const seafoodIdsInLib = [
     "salmon",
     "cod",
@@ -10425,14 +10801,19 @@ function autoGenerateComponentDraft(opts, ctx) {
   const hintedSauces = (opts.sauces ?? []).map((q) => resolveSauceHint(q, lib)).filter((x) => !!x);
   const wgPool = rotatePick(["brown_rice_cooked", "quinoa_cooked", "multigrain_rice_raw", "whole_wheat_pita", "whole_wheat_tortilla"], lib, recent);
   const rootPool = rotatePick(["potato", "sweet_potato", "waxy_corn_cob", "baby_potato"], lib, recent);
-  const chosenStaples = [...hintedStaples];
-  if (!chosenStaples.some((id) => foodById(id)?.wholeGrain) && wgPool[0]) {
-    chosenStaples.unshift(wgPool[0]);
-  }
-  if (chosenStaples.length < 2) {
-    const alt = rootPool.find((id) => !chosenStaples.includes(id)) ?? wgPool.find((id) => !chosenStaples.includes(id) && !isRiceFood(id));
-    if (alt)
-      chosenStaples.push(alt);
+  const respectStaples = hintedStaples.length > 0;
+  let chosenStaples;
+  if (respectStaples) {
+    chosenStaples = [...hintedStaples];
+  } else {
+    const avgTargetKcal = ctx.targets.reduce((s, t2) => s + t2.kcal, 0) / Math.max(1, ctx.targets.length);
+    const grain = wgPool[0];
+    const root = rootPool.find((id) => id !== grain) ?? wgPool.find((id) => id !== grain && !isRiceFood(id));
+    if (grain && root && avgTargetKcal >= 2200) {
+      chosenStaples = [grain, grain, root];
+    } else {
+      chosenStaples = [grain, root].filter((id) => !!id);
+    }
   }
   const catalogVegs = listCatalogFoods(lib, "veg");
   const fallbackBatchVegs = catalogVegs.filter((v) => v.batchable && v.food.id !== "kelp_knot").map((v) => v.food.id);
@@ -10460,8 +10841,11 @@ function autoGenerateComponentDraft(opts, ctx) {
   const chosenFreshVegs = [
     ...hintedVegs.filter((v) => !canBatchFood(v, "veg").ok),
     ...freshVegPool.filter((v) => !hintedVegs.includes(v))
-  ].slice(0, days >= 5 ? 6 : 4);
-  const saucesPool = hintedSauces.length ? hintedSauces : DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium).map((s) => s.id);
+  ].slice(0, days >= 5 ? 5 : 4);
+  const unblockedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null);
+  const prioritizedSauces = DEFAULT_SAUCE_PRIORITY.map((id) => unblockedSauces.find((s) => s.id === id)).filter((s) => !!s);
+  const extraSauces = unblockedSauces.filter((s) => !prioritizedSauces.some((p) => p.id === s.id)).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
+  const saucesPool = hintedSauces.length ? hintedSauces : [...prioritizedSauces, ...extraSauces].slice(0, 3).map((s) => s.id);
   const fallbackSauce = saucesPool[0] ?? "black_pepper_garlic";
   const mealSlots = [];
   for (let day = 1;day <= days; day++) {
@@ -10475,11 +10859,17 @@ function autoGenerateComponentDraft(opts, ctx) {
   }
   const preferSet = new Set(preferProteins);
   const candidatePool = proteinPool.slice(0, 16);
-  const freshSeafoodChoices = candidatePool.filter((id) => foodById(id)?.proteinCategory === "seafood");
   let beam = [{ picks: [], counts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
   const BEAM_WIDTH = 18;
   for (let slotIdx = 0;slotIdx < mealSlots.length; slotIdx++) {
     const owner = slotSession[slotIdx] ?? null;
+    let remainingInSession = 0;
+    if (owner) {
+      for (let k = slotIdx + 1;k < mealSlots.length; k++) {
+        if (slotSession[k]?.id === owner.id)
+          remainingInSession++;
+      }
+    }
     const nextBeam = [];
     for (const node of beam) {
       const openBatches = owner ? node.batchesUsedBySession[owner.id] ?? [] : [];
@@ -10521,18 +10911,30 @@ function autoGenerateComponentDraft(opts, ctx) {
           for (const fid of foods) {
             const cnt = node.counts[fid] ?? 0;
             const isBatchOpen = openBatches.includes(fid);
+            let cntInSession = 0;
+            if (owner) {
+              for (let k = 0;k < node.picks.length; k++) {
+                if (slotSession[k]?.id === owner.id && node.picks[k].includes(fid))
+                  cntInSession++;
+              }
+            }
             if (cnt === 0 && requireSet.has(fid))
               stepCost -= 14;
             else if (cnt === 0 && preferSet.has(fid))
               stepCost -= 10;
             else if (cnt === 1 && preferSet.has(fid))
               stepCost -= 5;
-            else if (cnt === 1 && isBatchOpen)
+            else if (isBatchOpen && cntInSession === 1)
+              stepCost -= 8;
+            else if (isBatchOpen && cntInSession === 2)
               stepCost -= 3;
             else if (cnt === 0)
-              stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 6 : 1;
+              stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
             else
               stepCost += cnt * 8;
+            if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
+              stepCost += 6;
+            }
             if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
               const f = foodById(fid);
               if (foods.length === 1 && (f?.protein ?? 0) < 14)
@@ -10553,10 +10955,6 @@ function autoGenerateComponentDraft(opts, ctx) {
           });
         };
         pushChoice([p], 0);
-        const comboPartner = batchable && pf.proteinCategory !== "seafood" ? freshSeafoodChoices.find((sf) => sf !== p && (node.counts[sf] ?? 0) < maxPerProtein && consecutiveRunCount(node.picks, sf) < maxConsecutive) : undefined;
-        if (comboPartner && (slotIdx === 0 || fishWanted > 0 && node.fishUsed < fishWanted)) {
-          pushChoice([p, comboPartner], -3);
-        }
       }
     }
     nextBeam.sort((a, b) => a.cost - b.cost);
@@ -10627,9 +11025,8 @@ function autoGenerateComponentDraft(opts, ctx) {
     for (const { sessionId, food, meals } of pMealsBySessionFood.values()) {
       if (!canBatchFood(food, "protein").ok)
         continue;
-      const batchedForSession = new Set(node.batchesUsedBySession[sessionId] ?? []);
       const canApplyRaw = rawOverrides.has(food) && !appliedRaw.has(food);
-      if (!batchedForSession.has(food) && meals.length < 2 && !canApplyRaw)
+      if (meals.length < 2 && !canApplyRaw && days !== 1)
         continue;
       if (meals.length < 1)
         continue;
@@ -10739,7 +11136,8 @@ function autoGenerateComponentDraft(opts, ctx) {
     const rawDraft = buildDraftFromSchedule(validSchedules[i], i % 2);
     const filled = fillComponentDraft(rawDraft, effectiveCtx, {
       startOffset,
-      allowedMainProteins: onlySet
+      allowedMainProteins: onlySet,
+      respectStaples
     });
     let whitelistOk = true;
     if (onlySet || requireSet.size) {
@@ -13080,6 +13478,7 @@ function parseCookingPrefs(raw) {
     return [];
   }) : base.cookSlots;
   const strList = (v, fallback) => Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim().length > 0) : fallback;
+  const preferredStaples = strList(raw.preferredStaples, []);
   return {
     people: typeof raw.people === "number" && raw.people >= 1 ? Math.round(raw.people) : base.people,
     kitchen: strList(raw.kitchen, base.kitchen),
@@ -13092,6 +13491,7 @@ function parseCookingPrefs(raw) {
     effort: raw.effort === "homestyle" ? "homestyle" : "simple",
     shops: strList(raw.shops, []),
     region: raw.region === "CN" ? "CN" : raw.region === "other" ? "other" : base.region,
+    ...preferredStaples.length ? { preferredStaples } : {},
     ...typeof raw.notes === "string" ? { notes: raw.notes } : {},
     ...typeof raw.consentedAt === "string" ? { consentedAt: raw.consentedAt } : {},
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : base.updatedAt
@@ -13300,6 +13700,18 @@ async function saveHistory(history, root = dataDir()) {
     recent: history.recent.slice(-200)
   });
 }
+var localeOverride = null;
+function localeForRegion(region) {
+  return region === "CN" ? "zh-CN" : "en";
+}
+function setLocaleOverride(locale) {
+  localeOverride = locale;
+  if (locale !== null)
+    setLocale(locale);
+}
+function applyRegionLocale(region) {
+  setLocale(localeOverride ?? localeForRegion(region));
+}
 async function loadContext(root = dataDir(), now = Date.now()) {
   await loadUserDishes(root);
   const [health, prefs, planFile, draft, history] = await Promise.all([
@@ -13309,6 +13721,7 @@ async function loadContext(root = dataDir(), now = Date.now()) {
     loadDraftFile(root),
     loadHistory(root)
   ]);
+  applyRegionLocale(prefs.region);
   const charter = health ? toCharter(health, prefs) : null;
   const targets = targetsOf(charter, prefs.region);
   const state = {
@@ -13873,6 +14286,28 @@ function libraryContextProfile(ctx) {
     ...ctx.prefs.cookingOil ? { cookingOil: ctx.prefs.cookingOil } : {}
   };
 }
+var isZh = () => getLocale() === "zh-CN";
+var foodLabel = (id) => {
+  const f = foodById(id);
+  return f ? shownName(f) : id;
+};
+var dishLabel = (d, fallback) => d ? isZh() ? d.name : d.nameEn : fallback;
+var sauceLabel = (id) => {
+  const s = DIPPING_SAUCES.find((x) => x.id === id);
+  return s ? isZh() ? s.name : s.nameEn : id;
+};
+var partLabel = (part) => isZh() ? translate(getLocale(), `meals.draft.part.${part}`) : part;
+var goalLabelText = (goal) => isZh() ? goal === "cut" ? "减脂" : goal === "gain" ? "增肌" : "维持" : goal;
+var workLabelText = (work) => isZh() ? work === "sedentary" ? "久坐" : work === "standing" ? "站立" : "体力劳动" : work;
+var trainTimeLabelText = (time) => isZh() ? time === "morning" ? "早晨" : time === "midday" ? "中午" : time === "evening" ? "晚上" : "无" : time;
+var equipLabel = (eq) => {
+  if (!isZh())
+    return eq;
+  if (eq === "thermometer")
+    return "温度计";
+  const tr = translate(getLocale(), `meals.equipment.${eq}`);
+  return tr.startsWith("meals.equipment.") ? eq : tr;
+};
 function targetsArithmetic(targets) {
   const bmr = Math.round(targets.bmr);
   const tdee = Math.round(targets.tdeeAverage);
@@ -13884,6 +14319,12 @@ function targetsArithmetic(targets) {
   const trCarbFloor = Math.round(targets.training.carbFloor);
   const rsFatFloor = Math.round(targets.rest.fatFloor);
   const rsCarbFloor = Math.round(targets.rest.carbFloor);
+  if (isZh()) {
+    return `基础代谢 ${bmr}（${method}）→ TDEE ${tdee} → 日均目标 ${week} kcal
+` + `  训练日：${targets.training.kcal} kcal | 蛋白质 ${targets.training.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.training.fat}g（下限 ${trFatFloor}g）| 碳水参考 ${targets.training.carbs}g（下限 ${trCarbFloor}g）
+` + `  休息日：${targets.rest.kcal} kcal | 蛋白质 ${targets.rest.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.rest.fat}g（下限 ${rsFatFloor}g）| 碳水参考 ${targets.rest.carbs}g（下限 ${rsCarbFloor}g）
+` + `  钠上限：≤ 2000 mg/天（软目标 ≤ 1800 mg）`;
+  }
   return `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg
 ` + `  Training: ${targets.training.kcal} kcal | P ${targets.training.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.training.fat}g (floor ${trFatFloor}g) | C guide ${targets.training.carbs}g (floor ${trCarbFloor}g)
 ` + `  Rest: ${targets.rest.kcal} kcal | P ${targets.rest.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.rest.fat}g (floor ${rsFatFloor}g) | C guide ${targets.rest.carbs}g (floor ${rsCarbFloor}g)
@@ -13892,18 +14333,32 @@ function targetsArithmetic(targets) {
 async function showProfile(root = dataDir()) {
   const ctx = await loadContext(root);
   if (!ctx.health) {
-    return ok({ profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 }, "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.");
+    return ok({ profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 }, isZh() ? "尚未设置健康档案。请先设置性别、年龄、身高、体重、活动量、训练日、训练时间与目标。" : "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.");
   }
   const legacy = toLegacyProfile(ctx.health, ctx.prefs);
   const summary = ctx.targets ? targetsSummary(ctx.targets, legacy) : null;
   const trend = weightTrendText(ctx.health.weightLog);
-  const lines2 = [
+  const lines2 = isZh() ? [
+    `档案：${ctx.health.sex === "m" ? "男" : "女"}，${ctx.health.age}岁，${ctx.health.heightCm}cm，${ctx.health.weightKg}kg` + (ctx.health.bodyFatPct !== undefined ? `，体脂 ${ctx.health.bodyFatPct}%` : "") + (ctx.health.waistCm !== undefined ? `，腰围 ${ctx.health.waistCm}cm` : ""),
+    `目标：${goalLabelText(ctx.health.goal)} | 活动：${workLabelText(ctx.health.work)} | 训练日：${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "无"}（${trainTimeLabelText(ctx.health.trainingTime)}）`,
+    ...trend ? [`体重记录：${trend}`] : [],
+    `烹饪：${ctx.prefs.people} 人，难度=${ctx.prefs.effort}，餐盒=${ctx.prefs.boxes ? "是" : "否"}，灶眼=${ctx.prefs.burners}，地区=${ctx.prefs.region}`,
+    `厨具：${ctx.prefs.kitchen.map(equipLabel).join("、")}`,
+    ...ctx.prefs.cookingOil ? [`烹饪油：${foodLabel(ctx.prefs.cookingOil)}`] : [],
+    ...ctx.prefs.preferredStaples?.length ? [`偏好主食：${ctx.prefs.preferredStaples.join("、")}`] : [],
+    ...ctx.prefs.dislikes.length ? [`忌口：${ctx.prefs.dislikes.join("、")}`] : [],
+    ...ctx.prefs.unavailable.length ? [`买不到：${ctx.prefs.unavailable.join("、")}`] : [],
+    ...ctx.prefs.cookSlots.length ? [`备餐时段：${ctx.prefs.cookSlots.map((s) => `第${s.weekday}天 ${partLabel(s.part)}`).join("，")}`] : [],
+    ...ctx.targets ? [`营养目标：${targetsArithmetic(ctx.targets)}`] : [],
+    ...summary?.warning ? [`提示：${summary.warning}`] : []
+  ] : [
     `Profile: ${ctx.health.sex === "m" ? "Male" : "Female"}, ${ctx.health.age}y, ${ctx.health.heightCm}cm, ${ctx.health.weightKg}kg` + (ctx.health.bodyFatPct !== undefined ? `, ${ctx.health.bodyFatPct}% BF` : "") + (ctx.health.waistCm !== undefined ? `, waist ${ctx.health.waistCm}cm` : ""),
     `Goal: ${ctx.health.goal} | Work: ${ctx.health.work} | Training days: ${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "none"} (${ctx.health.trainingTime})`,
     ...trend ? [`Weight log: ${trend}`] : [],
     `Cooking: ${ctx.prefs.people} ${ctx.prefs.people === 1 ? "person" : "people"}, effort=${ctx.prefs.effort}, boxes=${ctx.prefs.boxes}, burners=${ctx.prefs.burners}, region=${ctx.prefs.region}`,
     `Kitchen: ${ctx.prefs.kitchen.join(", ")}`,
     ...ctx.prefs.cookingOil ? [`Cooking oil: ${ctx.prefs.cookingOil}`] : [],
+    ...ctx.prefs.preferredStaples?.length ? [`Preferred staples: ${ctx.prefs.preferredStaples.join(", ")}`] : [],
     ...ctx.prefs.dislikes.length ? [`Dislikes: ${ctx.prefs.dislikes.join(", ")}`] : [],
     ...ctx.prefs.unavailable.length ? [`Unavailable: ${ctx.prefs.unavailable.join(", ")}`] : [],
     ...ctx.prefs.cookSlots.length ? [`Cook slots: ${ctx.prefs.cookSlots.map((s) => `day${s.weekday} ${s.part}`).join(", ")}`] : [],
@@ -14120,12 +14575,27 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
     warnings.push(`Cleared cooking oil ${nextPrefs.cookingOil} due to updated dislikes.`);
     delete nextPrefs.cookingOil;
   }
+  if (Array.isArray(patch.preferredStaples)) {
+    const cleaned = [];
+    for (const raw of patch.preferredStaples) {
+      const w2 = raw.trim();
+      if (!w2 || /^(none|clear|default)$/i.test(w2))
+        continue;
+      if (!cleaned.includes(w2))
+        cleaned.push(w2);
+    }
+    if (cleaned.length)
+      nextPrefs.preferredStaples = cleaned;
+    else
+      delete nextPrefs.preferredStaples;
+  }
   if (!nextPrefs.consentedAt)
     nextPrefs.consentedAt = new Date(now).toISOString();
+  applyRegionLocale(nextPrefs.region);
   if (!ctx.health && !healthTouched) {
     await saveCookingPrefs(nextPrefs, root);
     const lines3 = [
-      "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
+      isZh() ? "已保存烹饪偏好（尚未建立健康档案；请提供性别、年龄、身高、体重以计算营养目标）。" : "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
       ...warnings
     ];
     return ok({ health: null, prefs: nextPrefs, targets: null, notes: warnings }, lines3.join(`
@@ -14282,7 +14752,11 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
       await savePlanFile({ ...ctx.planFile, plan: updatedPlan, shopping: updatedShopping }, root, "profile-update");
     }
   }
-  const lines2 = [
+  const lines2 = isZh() ? [
+    `已保存档案（${nextHealth.sex === "m" ? "男" : "女"}，${nextHealth.age}岁，${nextHealth.heightCm}cm，${nextHealth.weightKg}kg，目标=${goalLabelText(nextHealth.goal)}）。`,
+    ...targets ? [`营养目标：${targetsArithmetic(targets)}`] : [],
+    ...notes
+  ] : [
     `Saved profile (${nextHealth.sex === "m" ? "Male" : "Female"}, ${nextHealth.age}y, ${nextHealth.heightCm}cm, ${nextHealth.weightKg}kg, goal=${nextHealth.goal}).`,
     ...targets ? [`Targets: ${targetsArithmetic(targets)}`] : [],
     ...notes
@@ -14446,8 +14920,9 @@ async function rateDish(dishId, vote, note, root = dataDir(), now = Date.now()) 
   return ok({ dishId, rating: next.ratings[dishId] }, `Recorded ${vote === "up" ? "thumbs up" : "thumbs down"} for ${dish2.nameEn} (${dishId}).`);
 }
 function formatDraftText(draftFile, result, lib, changed) {
+  const zh4 = isZh();
   const lines2 = [
-    `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`
+    zh4 ? `草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${draftFile.draft.days.length} 天）：` : `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`
   ];
   const d = draftFile.draft;
   if (d.sessions.length) {
@@ -14456,37 +14931,49 @@ function formatDraftText(draftFile, result, lib, changed) {
       const pots = d.batches.filter((b) => b.session === s.id);
       const dishes = pots.flatMap((b) => lib.dish(b.dish) ?? []);
       const est = dishes.length ? prepMinutes(dishes) : { activeMin: 0, totalMin: 0 };
-      lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots.map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`).join("; ")}`);
+      if (zh4) {
+        lines2.push(`备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}，动手约 ${est.activeMin} 分钟 / 总计约 ${est.totalMin} 分钟）：${pots.map((b) => `${b.id}=${dishLabel(lib.dish(b.dish), b.dish)}（${b.meals.length} 顿）`).join("；")}`);
+      } else {
+        lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots.map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`).join("; ")}`);
+      }
     }
   }
   if (d.prepDinner) {
     const m = d.prepDinner.main;
-    const label = isBatchMain(m) ? lib.dish(d.batches.find((b) => b.id === m.batch)?.dish ?? "")?.ways?.[m.way - 1]?.nameEn ?? m.batch : lib.dish(m.dish)?.nameEn ?? m.dish;
-    lines2.push(`Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
+    const label = isBatchMain(m) ? (() => {
+      const dish2 = lib.dish(d.batches.find((b) => b.id === m.batch)?.dish ?? "");
+      const way2 = dish2?.ways?.[m.way - 1];
+      return (way2 ? zh4 ? way2.name : way2.nameEn : undefined) ?? m.batch;
+    })() : dishLabel(lib.dish(m.dish), m.dish);
+    lines2.push(zh4 ? `备餐日晚餐（${addDays(draftFile.startDate, -1)}）：${label}` : `Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
   }
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
-    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const bf = dishLabel(lib.dish(day.breakfast), day.breakfast);
     const mealStr = (m) => {
       const main = m.main;
-      const mainName2 = isBatchMain(main) ? lib.dish(d.batches.find((b) => b.id === main.batch)?.dish ?? "")?.ways?.[main.way - 1]?.nameEn ?? main.batch : `${lib.dish(main.dish)?.nameEn ?? main.dish}${main.staple ? ` + ${foodById(main.staple)?.en ?? lib.dish(main.staple)?.nameEn ?? main.staple}` : ""}`;
-      const sides = m.sides.map((sid) => lib.dish(sid)?.nameEn ?? sid);
-      return sides.length ? `${mainName2} + ${sides.join(", ")}` : mainName2;
+      const mainName2 = isBatchMain(main) ? (() => {
+        const dish2 = lib.dish(d.batches.find((b) => b.id === main.batch)?.dish ?? "");
+        const way2 = dish2?.ways?.[main.way - 1];
+        return (way2 ? zh4 ? way2.name : way2.nameEn : undefined) ?? main.batch;
+      })() : `${dishLabel(lib.dish(main.dish), main.dish)}${main.staple ? ` + ${foodById(main.staple) ? foodLabel(main.staple) : dishLabel(lib.dish(main.staple), main.staple)}` : ""}`;
+      const sides = m.sides.map((sid) => dishLabel(lib.dish(sid), sid));
+      return sides.length ? `${mainName2} + ${sides.join(zh4 ? "、" : ", ")}` : mainName2;
     };
-    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "、" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals2 = solvedDay ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.sodium)}mg Na)` : "";
-    lines2.push(`Day ${idx + 1} (${date})${totals2}:`);
-    lines2.push(`  Breakfast: ${bf}`);
-    lines2.push(`  Lunch: ${mealStr(day.lunch)}`);
-    lines2.push(`  Dinner: ${mealStr(day.dinner)}`);
+    lines2.push(zh4 ? `第 ${idx + 1} 天（${date}）${totals2}：` : `Day ${idx + 1} (${date})${totals2}:`);
+    lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    lines2.push(zh4 ? `  午餐：${mealStr(day.lunch)}` : `  Lunch: ${mealStr(day.lunch)}`);
+    lines2.push(zh4 ? `  晚餐：${mealStr(day.dinner)}` : `  Dinner: ${mealStr(day.dinner)}`);
     if (fruit)
-      lines2.push(`  Fruit: ${fruit}`);
+      lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
   });
   if (changed.length)
-    lines2.push(`Auto-adjusted: ${changed.join("; ")}`);
+    lines2.push(zh4 ? `自动调整：${changed.join("；")}` : `Auto-adjusted: ${changed.join("; ")}`);
   if (result.notes.length)
-    lines2.push(`Notes: ${result.notes.join("; ")}`);
+    lines2.push(zh4 ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
   return lines2.join(`
 `);
 }
@@ -14540,46 +15027,52 @@ ${filled.unfilled.map((u) => `- ${u}`).join(`
   }, formatDraftText(file, filled.result, lib, filled.changed));
 }
 function formatComponentDraftText(draftFile, result, lib) {
+  const zh4 = isZh();
   const d = draftFile.draft;
+  const kindLabel = (k) => k === "protein" ? "蛋白" : k === "staple" ? "主食" : "蔬菜";
   const lines2 = [
-    `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`
+    zh4 ? `组件草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${d.days.length} 天）：` : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`
   ];
   if (d.sessions.length) {
     for (const s of d.sessions) {
       const date = addDays(draftFile.startDate, s.day - 1);
       const bs = d.batches.filter((b) => b.session === s.id);
-      lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs.map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`).join("; ")}`);
+      if (zh4) {
+        lines2.push(`备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}）：${bs.map((b) => `${b.id}=${foodLabel(b.food)} [${kindLabel(b.kind)}]（${b.meals.length} 顿）`).join("；")}`);
+      } else {
+        lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs.map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`).join("; ")}`);
+      }
     }
   }
   const refLabel = (ref) => {
     if (isBatchRef(ref)) {
       const b = d.batches.find((x) => x.id === ref.batch);
-      return `[${ref.batch}] ${foodById(b?.food ?? "")?.en ?? b?.food ?? ref.batch}`;
+      return `[${ref.batch}] ${foodLabel(b?.food ?? ref.batch)}`;
     }
-    return `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
+    return zh4 ? `${foodLabel(ref.food)}（现做）` : `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
   };
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
-    const bf = lib.dish(day.breakfast)?.nameEn ?? day.breakfast;
+    const bf = dishLabel(lib.dish(day.breakfast), day.breakfast);
     const plateStr = (p) => {
       const ps = p.proteins.map(refLabel).join(" + ");
-      const st2 = p.staple ? refLabel(p.staple) : "no staple";
+      const st2 = p.staple ? refLabel(p.staple) : zh4 ? "无主食" : "no staple";
       const vs = p.vegs.map(refLabel).join(" + ");
-      const sauce = DIPPING_SAUCES.find((s) => s.id === p.sauce)?.nameEn ?? p.sauce;
-      return `${ps} | ${st2} | ${vs} | dip: ${sauce}`;
+      const sauce = sauceLabel(p.sauce);
+      return zh4 ? `${ps} | ${st2} | ${vs} | 蘸汁：${sauce}` : `${ps} | ${st2} | ${vs} | dip: ${sauce}`;
     };
-    const fruit = day.fruit.map((f) => foodById(f)?.en ?? f).join(", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "、" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals2 = solvedDay ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)` : "";
-    lines2.push(`Day ${idx + 1} (${date})${totals2}:`);
-    lines2.push(`  Breakfast: ${bf}`);
-    lines2.push(`  Lunch: ${plateStr(day.lunch)}`);
-    lines2.push(`  Dinner: ${plateStr(day.dinner)}`);
+    lines2.push(zh4 ? `第 ${idx + 1} 天（${date}）${totals2}：` : `Day ${idx + 1} (${date})${totals2}:`);
+    lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    lines2.push(zh4 ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
+    lines2.push(zh4 ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
     if (fruit)
-      lines2.push(`  Fruit: ${fruit}`);
+      lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
   });
   if (result.notes.length)
-    lines2.push(`Notes: ${result.notes.join("; ")}`);
+    lines2.push(zh4 ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
   return lines2.join(`
 `);
 }
@@ -14637,8 +15130,9 @@ function staleDraftNote(draft) {
   return `Note: your previous pending ${draft.mode ?? "dish"} draft (draftId=${draft.draftId}, v${draft.version}) remains unchanged on file.`;
 }
 function formatCandidateListText(candidates2, lib, startDate) {
+  const zh4 = isZh();
   const lines2 = [
-    `Generated ${candidates2.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`
+    zh4 ? `已生成 ${candidates2.length} 组候选组件计划（${startDate} 起，仅预览未保存）：` : `Generated ${candidates2.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`
   ];
   candidates2.forEach((cand, idx) => {
     const sc = cand.score;
@@ -14648,13 +15142,14 @@ function formatCandidateListText(candidates2, lib, startDate) {
     const seq = cand.draft.days.map((d) => {
       const mealNames = ["lunch", "dinner"].map((sl) => d[sl].proteins.map((r) => {
         const fid = isBatchRef(r) ? cand.draft.batches.find((b) => b.id === r.batch)?.food ?? "" : r.food;
-        return foodById(fid)?.en || fid;
+        return foodLabel(fid);
       }).join("+"));
       return `D${cand.draft.days.indexOf(d) + 1}: ${mealNames.join(" / ")}`;
     }).join(" | ");
-    lines2.push(`
+    lines2.push(zh4 ? `
+#${idx + 1} [评分=${sc.total}] 日均 ${avgK} kcal，蛋白质 ${avgP}g（差值 ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g），最高钠 ${sc.maxSodiumMg}mg` : `
 #${idx + 1} [score=${sc.total}] avg ${avgK} kcal, ${avgP}g P (diff ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g), max Na ${sc.maxSodiumMg}mg`);
-    lines2.push(`  Proteins: ${seq}`);
+    lines2.push(zh4 ? `  蛋白：${seq}` : `  Proteins: ${seq}`);
     const dummyFile = {
       mode: "component",
       draftId: "preview",
@@ -14751,8 +15246,10 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
   }
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
+  const effectiveStaples = opts.staples?.length ? opts.staples : ctx.prefs.preferredStaples?.length ? ctx.prefs.preferredStaples : undefined;
   const generated = autoGenerateComponentDraft({
     ...opts,
+    ...effectiveStaples ? { staples: effectiveStaples } : {},
     days,
     startOffset: offset,
     recentFoods
@@ -14930,7 +15427,12 @@ ${hard.map((p) => `- ${p.message}`).join(`
     const toBuy2 = currentList(shopping2).filter((i) => !isOnHand(i));
     const freeze2 = toBuy2.filter((i) => i.freezeOnArrival).length;
     const warnings2 = result2.problems.filter((p) => p.severity === "warning").map((p) => p.message);
-    const lines3 = [
+    const lines3 = isZh() ? [
+      `已应用 ${ctx.draft.draft.days.length} 天组件计划（${ctx.draft.startDate} 起）。`,
+      `采买清单已生成：待采买 ${toBuy2.length} 项${freeze2 ? `（${freeze2} 项买回当天分装冷冻）` : ""}。`,
+      ...result2.notes.length ? [`提示：${result2.notes.join("；")}`] : [],
+      ...warnings2.length ? [`参考警告：${warnings2.join("；")}`] : []
+    ] : [
       `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
       `Shopping list ready: ${toBuy2.length} item(s) to buy${freeze2 ? ` (${freeze2} freeze on arrival)` : ""}.`,
       ...result2.notes.length ? [`Notes: ${result2.notes.join("; ")}`] : [],
@@ -14979,7 +15481,12 @@ ${result.problems.map((p) => `- ${p.message}`).join(`
   const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
   const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
   const warnings = result.problems.map((p) => p.message);
-  const lines2 = [
+  const lines2 = isZh() ? [
+    `已应用 ${ctx.draft.draft.days.length} 天计划（${ctx.draft.startDate} 起）。`,
+    `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
+    ...result.notes.length ? [`提示：${result.notes.join("；")}`] : [],
+    ...warnings.length ? [`参考警告：${warnings.join("；")}`] : []
+  ] : [
     `Applied ${ctx.draft.draft.days.length}-day plan starting ${ctx.draft.startDate}.`,
     `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
     ...result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : [],
@@ -14990,14 +15497,16 @@ ${result.problems.map((p) => `- ${p.message}`).join(`
 }
 async function showPlan(opts = {}, root = dataDir()) {
   const ctx = await loadContext(root);
+  const zh4 = isZh();
+  const locale = getLocale();
   if (!ctx.planFile.plan) {
-    return ok({ plan: null }, "No active meal plan. Propose and apply a draft first.");
+    return ok({ plan: null }, zh4 ? "当前没有生效的饮食计划。请先生成并应用草稿。" : "No active meal plan. Propose and apply a draft first.");
   }
   const view = mealsView(ctx.state, ctx.today, ctx.prefs.region);
   const profile = ctx.charter?.profile ?? null;
   const days = opts.day ? view.week.filter((d) => d.date === opts.day) : view.week;
   if (opts.day && days.length === 0) {
-    return fail({ error: "date_not_in_plan" }, `Date ${opts.day} is not in the current plan.`);
+    return fail({ error: "date_not_in_plan" }, zh4 ? `日期 ${opts.day} 不在当前计划中。` : `Date ${opts.day} is not in the current plan.`);
   }
   const lines2 = [];
   for (const day of days) {
@@ -15008,25 +15517,25 @@ async function showPlan(opts = {}, root = dataDir()) {
         lines2.push(`  - ${meal.label}: ${meal.word}${meal.name ? ` (${meal.name})` : ""}${meal.note ? ` [${meal.note}]` : ""}`);
         continue;
       }
-      const fin2 = profile ? finishingFor(meal, profile, "en") : null;
+      const fin2 = profile ? finishingFor(meal, profile, locale) : null;
       const kcal = meal.totals ? `${Math.round(meal.totals.kcal)} kcal, ${Math.round(meal.totals.protein)}g P` : "";
-      const min = meal.minutes ? `${meal.minutes}m` : "";
+      const min = meal.minutes ? zh4 ? `${meal.minutes} 分钟` : `${meal.minutes}m` : "";
       const meta = [kcal, min].filter(Boolean).join(", ");
-      lines2.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? " [post-workout]" : ""}`);
+      lines2.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? zh4 ? " [练后]" : " [post-workout]" : ""}`);
       if (fin2) {
-        lines2.push(`    Finish: ${fin2.line}`);
+        lines2.push(zh4 ? `    完成方式：${fin2.line}` : `    Finish: ${fin2.line}`);
       } else if (meal.method) {
-        lines2.push(`    How: ${meal.method}`);
+        lines2.push(zh4 ? `    做法：${meal.method}` : `    How: ${meal.method}`);
       }
       if (meal.rows.length) {
-        const ing = meal.rows.map((r) => `${r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`).join(", ");
-        lines2.push(`    Ingredients: ${ing}`);
+        const ing = meal.rows.map((r) => `${zh4 ? r.name.replace(/（[^）]*）$/, "") : r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`).join(zh4 ? "、" : ", ");
+        lines2.push(zh4 ? `    食材：${ing}` : `    Ingredients: ${ing}`);
       }
     }
   }
-  const tonight = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
+  const tonight = tonightNotes(ctx.state, ctx.today, locale, ctx.prefs.region);
   if (tonight.length) {
-    lines2.push("Tonight reminders:");
+    lines2.push(zh4 ? "今晚提醒：" : "Tonight reminders:");
     for (const note of tonight)
       lines2.push(`  - ${note}`);
   }
@@ -15035,12 +15544,13 @@ async function showPlan(opts = {}, root = dataDir()) {
 }
 async function tonightReminders(root = dataDir()) {
   const ctx = await loadContext(root);
+  const zh4 = isZh();
   if (!ctx.planFile.plan)
-    return ok({ notes: [] }, "No active meal plan.");
-  const notes = tonightNotes(ctx.state, ctx.today, "en", ctx.prefs.region);
-  return ok({ date: ctx.today, notes }, notes.length ? `Tonight (${ctx.today}):
+    return ok({ notes: [] }, zh4 ? "当前没有生效的饮食计划。" : "No active meal plan.");
+  const notes = tonightNotes(ctx.state, ctx.today, getLocale(), ctx.prefs.region);
+  return ok({ date: ctx.today, notes }, notes.length ? `${zh4 ? `今晚提醒（${ctx.today}）：` : `Tonight (${ctx.today}):`}
 ${notes.map((n) => `- ${n}`).join(`
-`)}` : "Nothing to prep tonight for tomorrow.");
+`)}` : zh4 ? "今晚无需为明天提前准备。" : "Nothing to prep tonight for tomorrow.");
 }
 async function setBatchRaw(batchId, rawG, opts = {}, root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
@@ -15267,9 +15777,10 @@ async function undoPlan(root = dataDir()) {
 }
 async function showShopping(root = dataDir()) {
   const ctx = await loadContext(root);
+  const zh4 = isZh();
   const list4 = currentList(ctx.planFile.shopping);
   if (list4.length === 0) {
-    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, "Shopping list is empty.");
+    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, zh4 ? "采买清单为空。" : "Shopping list is empty.");
   }
   const toBuy = list4.filter((i) => !isOnHand(i));
   const onHand = list4.filter((i) => isOnHand(i));
@@ -15281,9 +15792,9 @@ async function showShopping(root = dataDir()) {
   }
   const lines2 = [];
   if (ctx.planFile.shopping.doneOn) {
-    lines2.push(`Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
+    lines2.push(zh4 ? `本次主采买已于 ${ctx.planFile.shopping.doneOn} 标记完成。` : `Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
   }
-  lines2.push(`To buy (${toBuy.length} items):`);
+  lines2.push(zh4 ? `待采买（${toBuy.length} 项）：` : `To buy (${toBuy.length} items):`);
   for (const cat of CATEGORY_ORDER) {
     const rows = byCat.get(cat);
     if (!rows?.length)
@@ -15291,14 +15802,16 @@ async function showShopping(root = dataDir()) {
     lines2.push(`  [${categoryLabel(cat)}]`);
     for (const r of rows) {
       const note = shoppingNote(r);
-      const after = r.afterDone ? " (extra trip)" : "";
-      lines2.push(`    - ${r.en || r.name}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`);
+      const after = r.afterDone ? zh4 ? "（补买）" : " (extra trip)" : "";
+      const label = zh4 ? r.name : r.en || r.name;
+      lines2.push(zh4 ? `    - ${label}：${r.qty} — ${note}（需在 ${r.neededBy} 前备齐）${after}` : `    - ${label}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`);
     }
   }
   if (onHand.length) {
-    lines2.push(`Already at home / pantry (${onHand.length}):`);
+    lines2.push(zh4 ? `家里已有 / 常备（${onHand.length} 项）：` : `Already at home / pantry (${onHand.length}):`);
     for (const r of onHand) {
-      lines2.push(`  - ${r.en || r.name}: ${shoppingNote(r)}`);
+      const label = zh4 ? r.name : r.en || r.name;
+      lines2.push(zh4 ? `  - ${label}：${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
     }
   }
   return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines2.join(`
@@ -15486,22 +15999,24 @@ function resolvePrepContext(ctx, requestedSessionId) {
       people
     });
     const sessionBatches2 = draft2.batches.filter((b) => b.session === session2.id);
+    const zh5 = isZh();
     const pots2 = sessionBatches2.map((b) => {
       const sb = solved2.batches.find((x) => x.id === b.id);
       const food = foodById(b.food);
-      const route2 = pickMethodForFood(b.food, b.kind, checked2.lib.kitchen, b.method);
       const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
+      const route2 = pickMethodForFood(b.food, b.kind, checked2.lib.kitchen, b.method, measured.prepGrams);
+      const name = food ? shownName(food) : b.food;
       return {
         id: b.id,
         dish: b.food,
-        name: food?.en || b.food,
-        method: route2.en,
+        name,
+        method: zh5 ? route2.zh : route2.en,
         equipment: route2.device === "counter" ? [] : [route2.device],
         portions: b.meals.length * people,
         rows: [
           {
             food: b.food,
-            name: food?.en || b.food,
+            name,
             grams: measured.prepGrams,
             ...measured.basis === "dry_for_cooked" ? { weightBasis: measured.basis, cookedGrams: measured.cookedGrams } : {}
           }
@@ -15552,19 +16067,20 @@ function resolvePrepContext(ctx, requestedSessionId) {
   const sessionRice = formatted.rices?.find((r) => r.sessionId === session.id) ?? null;
   const storage = hasRiceBatches ? { ...formatted, rice: sessionRice ? { name: sessionRice.name, detail: sessionRice.detail } : null } : formatted;
   const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+  const zh4 = isZh();
   const pots = sessionBatches.map((b) => {
     const dish2 = checked.lib.dish(b.dish);
     const solvedBatch = solved.batches.find((sb) => sb.id === b.id);
     return {
       id: b.id,
       dish: b.dish,
-      name: dish2?.nameEn ?? b.dish,
-      method: dish2?.summaryEn ?? "",
+      name: dishLabel(dish2, b.dish),
+      method: dish2 ? zh4 ? dish2.summary : dish2.summaryEn : "",
       equipment: dish2?.equipment ?? [],
       portions: b.meals.length * people,
       rows: (solvedBatch?.lines ?? []).map((l) => ({
         food: l.food,
-        name: foodById(l.food)?.en ?? l.food,
+        name: foodLabel(l.food),
         grams: Math.round(l.grams * people)
       }))
     };
@@ -15615,17 +16131,30 @@ function nextWaitDue(view, nowMin) {
   return { stepId: first.id, text: first.text, inMin: Math.max(0, first.end - nowMin) };
 }
 function formatTimelineLines(view) {
+  const zh4 = isZh();
+  const statusLabel = (st2) => {
+    if (!zh4)
+      return st2;
+    if (st2 === "done")
+      return "已完成";
+    if (st2 === "waiting")
+      return "等待中";
+    if (st2 === "doing")
+      return "进行中";
+    return "待开始";
+  };
   const lines2 = [];
   for (const s of view.steps) {
-    const tag2 = s.n !== null ? `${s.n}.` : "   after:";
-    const dur = `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
-    const timing = view.started ? `t+${s.start}..${s.end}m` : `min ${s.start}..${s.end}`;
-    lines2.push(`${tag2} [${s.status}] ${s.text} (${s.deviceLabel}, ${dur || "0m"}, ${timing})`);
+    const tag2 = s.n !== null ? `${s.n}.` : zh4 ? "   随后：" : "   after:";
+    const dur = zh4 ? `${s.activeMin ? `动手 ${s.activeMin} 分钟` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `等待 ${s.waitMin} 分钟` : ""}` : `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
+    const timing = view.started ? `t+${s.start}..${s.end}m` : zh4 ? `第 ${s.start}..${s.end} 分钟` : `min ${s.start}..${s.end}`;
+    lines2.push(`${tag2} [${statusLabel(s.status)}] ${s.text} (${s.deviceLabel}, ${dur || (zh4 ? "0 分钟" : "0m")}, ${timing})`);
   }
   return lines2;
 }
 async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
+  const zh4 = isZh();
   const resolved = resolvePrepContext(ctx, sessionId);
   if (!resolved.ok) {
     if (resolved.error === "unknown_session") {
@@ -15645,8 +16174,26 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     now
   }) : null;
   const sessionIdx = prep.sessions.findIndex((s) => s.id === prep.sessionId) + 1;
-  const sessionHeader = prep.sessions.length > 1 ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}` : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
-  const lines2 = [
+  const sessionHeader = zh4 ? prep.sessions.length > 1 ? `备餐场次 ${prep.sessionId}（${sessionIdx}/${prep.sessions.length}）：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}` : `备餐场次 ${prep.sessionId}：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}` : prep.sessions.length > 1 ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}` : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
+  const lines2 = zh4 ? [
+    sessionHeader,
+    ...prep.sessions.length > 1 ? [
+      `场次：${prep.sessions.map((s) => `${s.id}（${s.date} ${partLabel(s.part)}，${s.prepped ? "已完成" : "待办"}）`).join("，")}`
+    ] : [],
+    `厨具：${prep.devices.map(equipLabel).join("、")}（${prep.burners} 个灶眼）| 分装餐盒：${prep.profile.boxes !== false ? "是" : "否"}`,
+    "本轮备餐：",
+    ...pots.map((p) => `  - [${p.id}] ${p.name}（${p.portions} 份）：${p.method}
+    食材：${p.rows.map((r) => r.weightBasis === "dry_for_cooked" && r.cookedGrams ? `${r.name} ${r.grams}g 干米 → 约 ${r.cookedGrams}g 熟` : `${r.name} ${r.grams}g`).join("、")}`),
+    ...prep.storage.rice ? [`米饭：${prep.storage.rice.detail}`] : [],
+    "容器：",
+    ...prep.storage.containers.map((c) => `  - ${c.name}：${c.count}`),
+    "收纳方式：",
+    ...prep.storage.places.flatMap((pl) => [
+      `  [${pl.label}]`,
+      ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`)
+    ]),
+    ...view ? ["并行时间线：", ...formatTimelineLines(view)] : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]
+  ] : [
     sessionHeader,
     ...prep.sessions.length > 1 ? [
       `Sessions: ${prep.sessions.map((s) => `${s.id} (${s.date} ${s.part}, ${s.prepped ? "done" : "pending"})`).join(", ")}`
@@ -15871,9 +16418,10 @@ async function prepStatus(root = dataDir(), now = Date.now(), sessionId) {
 }
 async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
   const ctx = await loadContext(root, now);
+  const zh4 = isZh();
   const plan = ctx.planFile.plan;
   if (!plan?.planner)
-    return fail({ error: "no_prep" }, "No planner meal plan to mark prepped.");
+    return fail({ error: "no_prep" }, zh4 ? "当前没有可标记完成的备餐计划。" : "No planner meal plan to mark prepped.");
   const resolved = resolvePrepContext(ctx, sessionId);
   if (!resolved.ok) {
     if (resolved.error === "unknown_session") {
@@ -15888,7 +16436,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
       revision: plan.revision + 1
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan2 }, root, "prep-done");
-    return ok({ preppedAt: now }, "Batch prep marked complete.");
+    return ok({ preppedAt: now }, zh4 ? "已标记备餐完成。" : "Batch prep marked complete.");
   }
   const prep = resolved.prep;
   const nextPreppedBySession = {
@@ -15911,7 +16459,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
     revision: plan.revision + 1
   };
   await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
-  const msg = updatedSessions.length > 1 ? nextPending ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).` : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.` : `Batch prep session ${prep.sessionId} marked complete.`;
+  const msg = zh4 ? updatedSessions.length > 1 ? nextPending ? `已标记备餐场次 ${prep.sessionId} 完成。下一待办场次：${nextPending.id}（${nextPending.date}，${partLabel(nextPending.part)}）。` : `已标记备餐场次 ${prep.sessionId} 完成。全部 ${updatedSessions.length} 场备餐均已完成。` : `已标记备餐场次 ${prep.sessionId} 完成。` : updatedSessions.length > 1 ? nextPending ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).` : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.` : `Batch prep session ${prep.sessionId} marked complete.`;
   return ok({
     sessionId: prep.sessionId,
     preppedAt: allDone2 ? now : plan.planner.preppedAt ?? null,
@@ -15977,6 +16525,14 @@ function runUsdaCommand(args, stdinText) {
 }
 
 // src/cooking/cli.ts
+function parseLang(raw) {
+  const v = raw.trim().toLowerCase();
+  if (v === "zh" || v === "zh-cn" || v === "zh_cn" || v === "cn")
+    return "zh-CN";
+  if (v === "en" || v === "en-us" || v === "en_us")
+    return "en";
+  return null;
+}
 var BOOLEAN_FLAGS = new Set([
   "json",
   "all",
@@ -15994,6 +16550,7 @@ function parseCliArgs(argv) {
   const flags = {};
   let json = false;
   let dir = dataDir();
+  let lang;
   for (let i = 0;i < argv.length; i++) {
     const tok = argv[i];
     if (tok === "--json") {
@@ -16002,6 +16559,15 @@ function parseCliArgs(argv) {
     }
     if (tok === "--dir" && i + 1 < argv.length) {
       dir = argv[++i];
+      continue;
+    }
+    if (tok === "--lang" && i + 1 < argv.length) {
+      const raw = argv[++i];
+      const parsed = parseLang(raw);
+      if (parsed)
+        lang = parsed;
+      else
+        flags.lang = raw;
       continue;
     }
     if (tok.startsWith("--no-")) {
@@ -16021,7 +16587,13 @@ function parseCliArgs(argv) {
           json = v !== "false" && v !== "0";
         else if (k === "dir")
           dir = v;
-        else
+        else if (k === "lang") {
+          const parsed = parseLang(v);
+          if (parsed)
+            lang = parsed;
+          else
+            flags.lang = v;
+        } else
           flags[k] = v;
       } else {
         const k = tok.slice(2);
@@ -16044,7 +16616,7 @@ function parseCliArgs(argv) {
     }
     positional.push(tok);
   }
-  return { positional, flags, json, dir };
+  return { positional, flags, json, dir, ...lang ? { lang } : {} };
 }
 function boolFlag(flags, name) {
   const v = flags[name];
@@ -16178,6 +16750,9 @@ function buildProfilePatchFromFlags(flags) {
   const shops = listFlag(flags, "shops");
   if (shops)
     patch.shops = shops;
+  const staples = listFlag(flags, "staples") ?? listFlag(flags, "preferred-staples") ?? listFlag(flags, "preferredStaples");
+  if (staples !== undefined)
+    patch.preferredStaples = staples;
   const slots = parseCookSlots(strFlag(flags, "cook-slots") ?? strFlag(flags, "cookSlots"));
   if (slots)
     patch.cookSlots = slots;
@@ -16210,12 +16785,14 @@ var PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`health-pa
   --dislikes <comma list>
   --unavailable <comma list>
   --oil <cooking oil foodId or none>
+  --staples <comma list, e.g. rice_cooked or 白米饭, or none to clear>
   --effort simple|homestyle
   --region CN|other
+  --lang zh|zh-CN|en   (global output language override)
   --file <profile.json> | -
 `;
-var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
-  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "7:evening"]
+var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \`--lang zh|en\`):
+  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --staples ... --boxes true|false --burners N --cook-slots "7:evening"]
   foods search <query>
   dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
@@ -16277,6 +16854,9 @@ var PROFILE_SET_FLAGS = [
   "dislikes",
   "unavailable",
   "shops",
+  "staples",
+  "preferred-staples",
+  "preferredStaples",
   "cook-slots",
   "cookSlots",
   "notes",
@@ -16320,41 +16900,54 @@ var COMPONENT_AUTO_FLAGS = [
   "help"
 ];
 async function runProfileCommand(args) {
-  const [sub, ...rest] = args.positional;
-  if (args.flags.help || sub === "help") {
-    printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
-    return;
-  }
-  if (!sub || sub === "show") {
-    if (rejectUnknownFlags(args.flags, ["help"], args.json, "profile show"))
+  setLocaleOverride(args.lang ?? null);
+  try {
+    const [sub, ...rest] = args.positional;
+    if (args.flags.help || sub === "help") {
+      printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
       return;
-    emit(await showProfile(args.dir), args.json);
-    return;
-  }
-  if (sub === "set") {
-    if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "profile set"))
+    }
+    if (!sub || sub === "show") {
+      if (rejectUnknownFlags(args.flags, ["help"], args.json, "profile show"))
+        return;
+      emit(await showProfile(args.dir), args.json);
       return;
-    const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
-    const patch = hasJsonInput ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
-    if (!hasJsonInput && Object.keys(patch).length === 0) {
-      return failOutput(args.json, `No profile fields provided.
+    }
+    if (sub === "set") {
+      if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "profile set"))
+        return;
+      const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+      const patch = hasJsonInput ? readJsonPayload(args.flags, rest[0]) : buildProfilePatchFromFlags(args.flags);
+      if (!hasJsonInput && Object.keys(patch).length === 0) {
+        return failOutput(args.json, `No profile fields provided.
 
 ${PROFILE_HELP}`);
-    }
-    emit(await updateProfile(patch, args.dir), args.json);
-    return;
-  }
-  if (sub === "weight") {
-    if (rejectUnknownFlags(args.flags, ["kg", "note", "help"], args.json, "profile weight"))
+      }
+      emit(await updateProfile(patch, args.dir), args.json);
       return;
-    const kg = Number(rest[0] ?? numFlag(args.flags, "kg"));
-    const note = strFlag(args.flags, "note");
-    emit(await logWeight(kg, note, args.dir), args.json);
-    return;
+    }
+    if (sub === "weight") {
+      if (rejectUnknownFlags(args.flags, ["kg", "note", "help"], args.json, "profile weight"))
+        return;
+      const kg = Number(rest[0] ?? numFlag(args.flags, "kg"));
+      const note = strFlag(args.flags, "note");
+      emit(await logWeight(kg, note, args.dir), args.json);
+      return;
+    }
+    failOutput(args.json, `Unknown profile subcommand "${sub}". Use: show, set, weight.`);
+  } finally {
+    setLocaleOverride(null);
   }
-  failOutput(args.json, `Unknown profile subcommand "${sub}". Use: show, set, weight.`);
 }
 async function runCookingCommand(args) {
+  setLocaleOverride(args.lang ?? null);
+  try {
+    await runCookingCommandInner(args);
+  } finally {
+    setLocaleOverride(null);
+  }
+}
+async function runCookingCommandInner(args) {
   const [group, sub, ...rest] = args.positional;
   if (!group || group === "--help" || group === "help" || args.flags.help && group !== "usda" && group !== "profile") {
     printOutput(args.json, { help: COOKING_HELP }, COOKING_HELP);

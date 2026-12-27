@@ -520,3 +520,154 @@ test("twice-a-week default 7-day 2-session component lifecycle and flexible shor
     rmSync(freshDir, { recursive: true, force: true });
   }
 });
+
+test("CN region zh-CN output, ergonomics, preferred staples, and --lang en override", () => {
+  const prof = runCli([
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "172",
+    "--weight",
+    "65",
+    "--goal",
+    "gain",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,2,3,4,5",
+    "--training-time",
+    "morning",
+    "--people",
+    "1",
+    "--burners",
+    "2",
+    "--boxes",
+    "true",
+    "--kitchen",
+    "stove,microwave,pressure_cooker",
+    "--region",
+    "CN",
+  ]);
+  expect(prof.status).toBe(0);
+  expect(prof.stdout).toContain("已保存档案");
+  expect(prof.stdout).toContain("增肌");
+
+  // 1. 7-day apply under region=CN outputs Simplified Chinese and obeys ergonomics
+  const applied = runCli(["cooking", "component", "auto", "--days", "7", "--start", "1", "--apply"]);
+  expect(applied.status).toBe(0);
+  expect(applied.stdout).toContain("组件草稿");
+  expect(applied.stdout).toContain("待采买");
+
+  const shopText = runCli(["cooking", "shopping", "show"]);
+  expect(shopText.status).toBe(0);
+  expect(shopText.stdout).toContain("待采买");
+
+  const shopJsonRes = runCli(["--json", "cooking", "shopping", "show"]);
+  expect(shopJsonRes.status).toBe(0);
+  const shopJson = JSON.parse(shopJsonRes.stdout) as { toBuy: unknown[] };
+  expect(shopJson.toBuy.length).toBeLessThanOrEqual(35);
+
+  const planShowText = runCli(["cooking", "plan", "show"]);
+  expect(planShowText.status).toBe(0);
+  expect(planShowText.stdout).not.toContain("Tonight reminders:");
+
+  const draftJsonRes = runCli(["--json", "cooking", "draft", "show"]);
+  expect(draftJsonRes.status).toBe(0);
+  const draftJson = JSON.parse(draftJsonRes.stdout) as {
+    draft: { draft: { batches: { id: string; kind: string; food: string; meals: unknown[] }[] } };
+  };
+  const oneMealProteins = draftJson.draft.draft.batches.filter(
+    (b) => b.kind === "protein" && b.meals.length === 1,
+  );
+  expect(oneMealProteins).toEqual([]);
+
+  const prepText = runCli(["cooking", "prep", "show"]);
+  expect(prepText.status).toBe(0);
+  expect(prepText.stdout).toContain("备餐场次");
+  expect(prepText.stdout).toContain("厨具：");
+  expect(prepText.stdout).toContain("本轮备餐：");
+  expect(prepText.stdout).toContain("收纳方式：");
+
+  // Any potato batch > 500g in any session must NOT route to microwave (uses pressure_cooker)
+  const prepS1Json = JSON.parse(runCli(["--json", "cooking", "prep", "show", "--session", "s1"]).stdout) as {
+    sessions: { id: string }[];
+    pots: { id: string; dish: string; equipment: string[]; rows: { grams: number }[] }[];
+  };
+  for (const sess of prepS1Json.sessions) {
+    const sj = JSON.parse(runCli(["--json", "cooking", "prep", "show", "--session", sess.id]).stdout) as {
+      pots: { id: string; dish: string; equipment: string[]; rows: { grams: number }[] }[];
+    };
+    for (const pot of sj.pots) {
+      const g = pot.rows[0]?.grams ?? 0;
+      if ((pot.dish === "potato" || pot.dish === "baby_potato") && g > 500) {
+        expect(pot.equipment).not.toContain("microwave");
+        expect(pot.equipment).toContain("pressure_cooker");
+      }
+    }
+  }
+
+  // 2. --staples 白米饭 --dry-run uses rice_cooked and NOT brown_rice_cooked
+  const whiteRiceDry = runCli([
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "7",
+    "--start",
+    "1",
+    "--staples",
+    "白米饭",
+    "--dry-run",
+  ]);
+  expect(whiteRiceDry.status).toBe(0);
+  expect(whiteRiceDry.stdout).toContain("rice_cooked");
+  expect(whiteRiceDry.stdout).not.toContain("brown_rice_cooked");
+
+  // 3. profile set --staples rice_cooked persists and becomes the default
+  const setStaples = runCli(["profile", "set", "--staples", "rice_cooked"]);
+  expect(setStaples.status).toBe(0);
+  expect(setStaples.stdout).toContain("已保存档案");
+
+  const showProf = runCli(["profile", "show"]);
+  expect(showProf.status).toBe(0);
+  expect(showProf.stdout).toContain("偏好主食：rice_cooked");
+
+  const showProfJson = JSON.parse(runCli(["--json", "profile", "show"]).stdout) as {
+    prefs: { preferredStaples?: string[] };
+  };
+  expect(showProfJson.prefs.preferredStaples).toEqual(["rice_cooked"]);
+
+  const autoDefaultStaple = runCli([
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "7",
+    "--start",
+    "1",
+    "--dry-run",
+  ]);
+  expect(autoDefaultStaple.status).toBe(0);
+  expect(autoDefaultStaple.stdout).toContain("rice_cooked");
+  expect(autoDefaultStaple.stdout).not.toContain("brown_rice_cooked");
+
+  // Clearing staples with --staples none works
+  const clearStaples = runCli(["--json", "profile", "set", "--staples", "none"]);
+  expect(clearStaples.status).toBe(0);
+  expect(JSON.parse(clearStaples.stdout).prefs.preferredStaples).toBeUndefined();
+
+  // 4. --lang en overrides --region CN cleanly
+  const shopEn = runCli(["--lang", "en", "cooking", "shopping", "show"]);
+  expect(shopEn.status).toBe(0);
+  expect(shopEn.stdout).toContain("To buy");
+
+  const prepEn = runCli(["--lang=en", "cooking", "prep", "show"]);
+  expect(prepEn.status).toBe(0);
+  expect(prepEn.stdout).toContain("Prep session");
+});

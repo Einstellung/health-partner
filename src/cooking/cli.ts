@@ -38,6 +38,7 @@ import {
   type OpResult,
   type ProfilePatchInput,
 } from "./ops";
+import { setLocaleOverride } from "./state";
 import { runUsdaCommand } from "./usda";
 
 export interface ParsedArgs {
@@ -45,6 +46,14 @@ export interface ParsedArgs {
   flags: Record<string, string | boolean>;
   json: boolean;
   dir: string;
+  lang?: "zh-CN" | "en";
+}
+
+function parseLang(raw: string): "zh-CN" | "en" | null {
+  const v = raw.trim().toLowerCase();
+  if (v === "zh" || v === "zh-cn" || v === "zh_cn" || v === "cn") return "zh-CN";
+  if (v === "en" || v === "en-us" || v === "en_us") return "en";
+  return null;
 }
 
 const BOOLEAN_FLAGS = new Set<string>([
@@ -65,6 +74,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
   const flags: Record<string, string | boolean> = {};
   let json = false;
   let dir = dataDir();
+  let lang: "zh-CN" | "en" | undefined;
 
   for (let i = 0; i < argv.length; i++) {
     const tok = argv[i]!;
@@ -74,6 +84,13 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
     }
     if (tok === "--dir" && i + 1 < argv.length) {
       dir = argv[++i]!;
+      continue;
+    }
+    if (tok === "--lang" && i + 1 < argv.length) {
+      const raw = argv[++i]!;
+      const parsed = parseLang(raw);
+      if (parsed) lang = parsed;
+      else flags.lang = raw;
       continue;
     }
     if (tok.startsWith("--no-")) {
@@ -89,6 +106,11 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
         const v = tok.slice(eq + 1);
         if (k === "json") json = v !== "false" && v !== "0";
         else if (k === "dir") dir = v;
+        else if (k === "lang") {
+          const parsed = parseLang(v);
+          if (parsed) lang = parsed;
+          else flags.lang = v;
+        }
         else flags[k] = v;
       } else {
         const k = tok.slice(2);
@@ -111,7 +133,7 @@ export function parseCliArgs(argv: readonly string[]): ParsedArgs {
     }
     positional.push(tok);
   }
-  return { positional, flags, json, dir };
+  return { positional, flags, json, dir, ...(lang ? { lang } : {}) };
 }
 
 function boolFlag(flags: Record<string, string | boolean>, name: string): { present: boolean; value: boolean; invalid?: string } {
@@ -231,6 +253,8 @@ export function buildProfilePatchFromFlags(flags: Record<string, string | boolea
   if (unavailable) patch.unavailable = unavailable;
   const shops = listFlag(flags, "shops");
   if (shops) patch.shops = shops;
+  const staples = listFlag(flags, "staples") ?? listFlag(flags, "preferred-staples") ?? listFlag(flags, "preferredStaples");
+  if (staples !== undefined) patch.preferredStaples = staples;
   const slots = parseCookSlots(strFlag(flags, "cook-slots") ?? strFlag(flags, "cookSlots"));
   if (slots) patch.cookSlots = slots;
   const notes = strFlag(flags, "notes");
@@ -262,13 +286,15 @@ export const PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`
   --dislikes <comma list>
   --unavailable <comma list>
   --oil <cooking oil foodId or none>
+  --staples <comma list, e.g. rice_cooked or 白米饭, or none to clear>
   --effort simple|homestyle
   --region CN|other
+  --lang zh|zh-CN|en   (global output language override)
   --file <profile.json> | -
 `;
 
-export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`):
-  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --boxes true|false --burners N --cook-slots "7:evening"]
+export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \`--lang zh|en\`):
+  profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --staples ... --boxes true|false --burners N --cook-slots "7:evening"]
   foods search <query>
   dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
@@ -307,7 +333,7 @@ const PROFILE_SET_FLAGS = [
   "sex", "age", "height", "heightCm", "weight", "weightKg", "bf", "bodyFatPct", "waist", "waistCm",
   "work", "goal", "training-days", "trainingDays", "training-time", "trainingTime", "people",
   "burners", "boxes", "effort", "region", "oil", "cookingOil", "kitchen", "dislikes", "unavailable",
-  "shops", "cook-slots", "cookSlots", "notes", "file", "help",
+  "shops", "staples", "preferred-staples", "preferredStaples", "cook-slots", "cookSlots", "notes", "file", "help",
 ] as const;
 
 const COMPONENT_AUTO_FLAGS = [
@@ -320,39 +346,53 @@ const COMPONENT_AUTO_FLAGS = [
 ] as const;
 
 export async function runProfileCommand(args: ParsedArgs): Promise<void> {
-  const [sub, ...rest] = args.positional;
-  if (args.flags.help || sub === "help") {
-    printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
-    return;
-  }
-  if (!sub || sub === "show") {
-    if (rejectUnknownFlags(args.flags, ["help"], args.json, "profile show")) return;
-    emit(await showProfile(args.dir), args.json);
-    return;
-  }
-  if (sub === "set") {
-    if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "profile set")) return;
-    const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
-    const patch = hasJsonInput
-      ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
-      : buildProfilePatchFromFlags(args.flags);
-    if (!hasJsonInput && Object.keys(patch).length === 0) {
-      return failOutput(args.json, `No profile fields provided.\n\n${PROFILE_HELP}`);
+  setLocaleOverride(args.lang ?? null);
+  try {
+    const [sub, ...rest] = args.positional;
+    if (args.flags.help || sub === "help") {
+      printOutput(args.json, { help: PROFILE_HELP }, PROFILE_HELP);
+      return;
     }
-    emit(await updateProfile(patch, args.dir), args.json);
-    return;
+    if (!sub || sub === "show") {
+      if (rejectUnknownFlags(args.flags, ["help"], args.json, "profile show")) return;
+      emit(await showProfile(args.dir), args.json);
+      return;
+    }
+    if (sub === "set") {
+      if (rejectUnknownFlags(args.flags, PROFILE_SET_FLAGS, args.json, "profile set")) return;
+      const hasJsonInput = Boolean(args.flags.file || rest[0] === "-");
+      const patch = hasJsonInput
+        ? (readJsonPayload(args.flags, rest[0]) as ProfilePatchInput)
+        : buildProfilePatchFromFlags(args.flags);
+      if (!hasJsonInput && Object.keys(patch).length === 0) {
+        return failOutput(args.json, `No profile fields provided.\n\n${PROFILE_HELP}`);
+      }
+      emit(await updateProfile(patch, args.dir), args.json);
+      return;
+    }
+    if (sub === "weight") {
+      if (rejectUnknownFlags(args.flags, ["kg", "note", "help"], args.json, "profile weight")) return;
+      const kg = Number(rest[0] ?? numFlag(args.flags, "kg"));
+      const note = strFlag(args.flags, "note");
+      emit(await logWeight(kg, note, args.dir), args.json);
+      return;
+    }
+    failOutput(args.json, `Unknown profile subcommand "${sub}". Use: show, set, weight.`);
+  } finally {
+    setLocaleOverride(null);
   }
-  if (sub === "weight") {
-    if (rejectUnknownFlags(args.flags, ["kg", "note", "help"], args.json, "profile weight")) return;
-    const kg = Number(rest[0] ?? numFlag(args.flags, "kg"));
-    const note = strFlag(args.flags, "note");
-    emit(await logWeight(kg, note, args.dir), args.json);
-    return;
-  }
-  failOutput(args.json, `Unknown profile subcommand "${sub}". Use: show, set, weight.`);
 }
 
 export async function runCookingCommand(args: ParsedArgs): Promise<void> {
+  setLocaleOverride(args.lang ?? null);
+  try {
+    await runCookingCommandInner(args);
+  } finally {
+    setLocaleOverride(null);
+  }
+}
+
+async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
   const [group, sub, ...rest] = args.positional;
   if (!group || group === "--help" || group === "help" || (args.flags.help && group !== "usda" && group !== "profile")) {
     printOutput(args.json, { help: COOKING_HELP }, COOKING_HELP);

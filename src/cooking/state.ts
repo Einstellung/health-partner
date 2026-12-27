@@ -29,6 +29,7 @@ import {
   type WeekPlan,
 } from "./plan/types";
 import { parseComponentDraft, type ComponentDraft } from "./component/types";
+import { setLocale, type Locale } from "./messages";
 import { parseDraft, type PlanDraft } from "./planner/draft";
 import { hostRegion } from "./region";
 import { isStepList, type PrepStep } from "./timeline/steps";
@@ -45,6 +46,7 @@ export interface CookingPrefs {
   effort: Effort;
   shops: string[];
   region: Region;
+  preferredStaples?: string[];
   notes?: string;
   consentedAt?: string;
   updatedAt: string;
@@ -150,6 +152,8 @@ export function parseCookingPrefs(raw: unknown): CookingPrefs {
   const strList = (v: unknown, fallback: string[]) =>
     Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.trim().length > 0) : fallback;
 
+  const preferredStaples = strList(raw.preferredStaples, []);
+
   return {
     people: typeof raw.people === "number" && raw.people >= 1 ? Math.round(raw.people) : base.people,
     kitchen: strList(raw.kitchen, base.kitchen),
@@ -162,6 +166,7 @@ export function parseCookingPrefs(raw: unknown): CookingPrefs {
     effort: raw.effort === "homestyle" ? "homestyle" : "simple",
     shops: strList(raw.shops, []),
     region: raw.region === "CN" ? "CN" : raw.region === "other" ? "other" : base.region,
+    ...(preferredStaples.length ? { preferredStaples } : {}),
     ...(typeof raw.notes === "string" ? { notes: raw.notes } : {}),
     ...(typeof raw.consentedAt === "string" ? { consentedAt: raw.consentedAt } : {}),
     updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : base.updatedAt,
@@ -393,6 +398,21 @@ export interface LoadedCookingContext {
   history: CookingHistory;
 }
 
+let localeOverride: Locale | null = null;
+
+export function localeForRegion(region: Region): Locale {
+  return region === "CN" ? "zh-CN" : "en";
+}
+
+export function setLocaleOverride(locale: Locale | null): void {
+  localeOverride = locale;
+  if (locale !== null) setLocale(locale);
+}
+
+export function applyRegionLocale(region: Region): void {
+  setLocale(localeOverride ?? localeForRegion(region));
+}
+
 export async function loadContext(root = dataDir(), now: number = Date.now()): Promise<LoadedCookingContext> {
   await loadUserDishes(root);
   const [health, prefs, planFile, draft, history] = await Promise.all([
@@ -402,6 +422,7 @@ export async function loadContext(root = dataDir(), now: number = Date.now()): P
     loadDraftFile(root),
     loadHistory(root),
   ]);
+  applyRegionLocale(prefs.region);
   const charter = health ? toCharter(health, prefs) : null;
   const targets = targetsOf(charter, prefs.region);
   const state: MealsState = {
