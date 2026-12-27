@@ -6,6 +6,7 @@ import { defaultComponentPrepSteps, planComponentStorage } from "../../../src/co
 import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
 import { parseComponentDraft, type ComponentDraft } from "../../../src/cooking/component/types";
 import { totals } from "../../../src/cooking/dishes/serving";
+import { getLocale, setLocale } from "../../../src/cooking/messages";
 import { foodById } from "../../../src/cooking/nutrition/foods";
 import { addDays } from "../../../src/cooking/plan/week";
 import { planLibrary } from "../../../src/cooking/planner/library";
@@ -665,5 +666,113 @@ describe("component solver & checks", () => {
     const bigCarrot = pickMethodForFood("carrot", "veg", new Set(["stove", "microwave", "steamer"]), undefined, 800);
     expect(bigCarrot.device).toBe("steamer");
     expect(bigCarrot.device).not.toBe("microwave");
+  });
+
+  test("does not push high-protein --raw days over proteinCap with milk snacks and localizes snack notes", () => {
+    const lib = planLibrary(PROFILE);
+    const baseTargets = targetsFor(PROFILE, 2);
+    // High-protein raw batches on Day 1 + tight proteinCap so milk (8.3g P) would exceed cap while nuts (3.9-6.8g P) fit.
+    const highKcalTargets = baseTargets.map((t) => ({
+      ...t,
+      kcal: 2550,
+      protein: 110,
+      proteinCap: 132,
+      fat: 80,
+      fatFloor: 55,
+      fatCap: 100,
+      carbFloor: 190,
+    }));
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [
+        {
+          id: "b1",
+          kind: "protein",
+          food: "chicken_breast",
+          session: "s1",
+          rawG: 400, // 200g/meal = 46.6g P on lunch
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+          ],
+        },
+        {
+          id: "b2",
+          kind: "protein",
+          food: "chicken_tender",
+          session: "s1",
+          rawG: 320, // 160g/meal = 37.9g P on dinner
+          meals: [
+            { day: 1, slot: "dinner" },
+            { day: 2, slot: "dinner" },
+          ],
+        },
+      ],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ batch: "b1" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ batch: "b2" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: {
+            proteins: [{ batch: "b1" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "cucumber" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ batch: "b2" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_green_beans" }, { food: "red_cabbage" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["banana", "orange"],
+        },
+      ],
+    });
+
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const resZh = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets: highKcalTargets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resZh.plan).not.toBeNull();
+      const d1 = resZh.plan!.days[0]!;
+      const maxAllowed = Math.max(d1.target.protein * 1.32, (d1.target.proteinCap ?? d1.target.protein * 1.32) + 5);
+      expect(d1.totals.protein).toBeLessThanOrEqual(maxAllowed);
+      expect(d1.snack.length).toBeGreaterThan(0);
+      expect(d1.snack.some((l) => l.food === "low_fat_milk" || l.food === "greek_yogurt")).toBe(false);
+      expect(resZh.notes.some((n) => n.startsWith("第 1 天补充加餐（") && n.endsWith("）以满足热量目标。"))).toBe(true);
+
+      setLocale("en");
+      const resEn = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets: highKcalTargets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resEn.notes.some((n) => n.startsWith("Added snack (") && n.endsWith(") on Day 1 to meet calorie target."))).toBe(true);
+    } finally {
+      setLocale(prevLocale);
+    }
   });
 });

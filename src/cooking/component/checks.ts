@@ -1,5 +1,6 @@
 import { FRIDGE_DAYS_AFTER_COOK } from "../dishes/methods";
 import { isFishOrSeafood } from "../dishes/check";
+import { getLocale } from "../messages";
 import { foodById, type Food } from "../nutrition/foods";
 import { isCookingOil } from "../nutrition/targets";
 import { DAY_KCAL_FLOOR } from "../plan/checks";
@@ -669,7 +670,11 @@ export function checkComponentDraft(
   for (const d of plan.days) {
     if (d.snack.length) {
       const what = d.snack.map((l) => `${foodById(l.food)?.zh ?? l.food} ${g(l.grams)}g`).join(" + ");
-      notes.push(`Added snack (${what}) on Day ${d.day} to meet calorie target.`);
+      notes.push(
+        getLocale() === "zh-CN"
+          ? `第 ${d.day} 天补充加餐（${what}）以满足热量目标。`
+          : `Added snack (${what}) on Day ${d.day} to meet calorie target.`,
+      );
     }
   }
   return {
