@@ -10,14 +10,16 @@
 
 import type { CookPart } from "../nutrition/targets";
 
-/** A plan covers 1 to 3 days; a user who wants longer plans again after it. */
-export const MAX_PLAN_DAYS = 3;
-/** The day before Day 1, when the prep session may be cooked; not a plan day. */
+/** A plan covers 1 to 7 days; default is 7 days (twice-a-week prep). */
+export const MAX_PLAN_DAYS = 7;
+/** Default plan length when not specified. */
+export const DEFAULT_PLAN_DAYS = 7;
+/** The day before Day 1, when a prep session may be cooked; not a plan day. */
 export const PREP_DAY = 0;
 /** A pot feeds 1 to 3 meals, the meal it is cooked at counted. */
 export const POT_MEALS = { min: 1, max: 3 } as const;
-/** Every pot of a plan is cooked in one prep session. */
-export const MAX_PREP_SESSIONS = 1;
+/** Pots of a plan are cooked in up to two prep sessions. */
+export const MAX_PREP_SESSIONS = 2;
 /**
  * Drafts sent back to the model in one turn before it has to tell the user
  * (docs/671 对话). The turn's own round cap (legion DEFAULT_MAX_ROUNDS) is above
@@ -101,6 +103,20 @@ export interface PlanDraft {
 
 export function isBatchMain(main: DraftMain): main is { batch: string; way: number } {
   return "batch" in main;
+}
+
+/** Chronological ordering of CookPart values within a day. */
+export const SESSION_PART_ORDER: Readonly<Record<CookPart, number>> = {
+  morning: 0,
+  afternoon: 1,
+  evening: 2,
+};
+
+/** Return a copy of `sessions` sorted chronologically by day, then part. */
+export function sortSessions(sessions: readonly DraftSession[]): DraftSession[] {
+  return [...sessions].sort(
+    (a, b) => a.day - b.day || (SESSION_PART_ORDER[a.part] ?? 9) - (SESSION_PART_ORDER[b.part] ?? 9),
+  );
 }
 
 /** "Day 2 lunch"; the prep day's dinner is "Day 0 dinner (the prep day)". */

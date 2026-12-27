@@ -29,10 +29,21 @@ import type { Dish } from "../dishes/types";
 import { CHILL_AFTER_OPENING, ROOM_TEMPERATURE } from "../nutrition/food-columns";
 import { foodById, type Food } from "../nutrition/foods";
 import type { Profile } from "../nutrition/targets";
-import { draftMeal, isBatchMain, MAIN_SLOTS, PREP_DAY, type MainSlot, type MealAt, type PlanDraft, type PlanSlot } from "./draft";
+import {
+  draftMeal,
+  isBatchMain,
+  MAIN_SLOTS,
+  PREP_DAY,
+  SESSION_PART_ORDER,
+  sortSessions,
+  type MainSlot,
+  type MealAt,
+  type PlanDraft,
+  type PlanSlot,
+} from "./draft";
 import type { PlanLibrary } from "./library";
 import { boughtName, isRawFlesh, keptInCupboard, LEFTOVER_IGNORE, rawKeepsUntil, shopDay, shownName, type PackLine } from "./packs";
-import { planRice, riceMeals, stapleOf } from "./rice";
+import { planRice, planRiceBySession, riceMeals, sessionForMeal, stapleOf } from "./rice";
 import type { PlanLine, SolvedPlan } from "./solve";
 
 /** The box to get: about this many millilitres, lidded, microwave-safe, glass preferred. */
@@ -107,8 +118,10 @@ export interface NightBefore {
   items: NightItem[];
 }
 
-/** The plan's one batch of rice: every rice meal from its cooking time on. */
+/** A batch of rice: every rice meal in its prep session's window. */
 export interface RiceBatch {
+  /** The prep session id that cooks this batch; absent for a pre-session or sessionless batch. */
+  sessionId?: string;
   /** The rice staple dish id. */
   staple: string;
   /** The staple line's food and its grams for the whole batch (the food's own grams, cooked or dry), times the people eating. */
@@ -124,8 +137,10 @@ export interface RiceBatch {
 }
 
 export interface StoragePlan {
-  /** Null when no meal at or after the rice's cooking time has rice. */
+  /** First rice batch (backwards compatibility), or null when there is no batch rice. */
   rice: RiceBatch | null;
+  /** All rice batches, one per prep session with rice (plus a pre-session batch if any). */
+  riceBatches?: RiceBatch[];
   containers: Container[];
   /** Empty when the user does not box. */
   boxes: FoodBox[];
@@ -144,7 +159,7 @@ export interface StorageInput {
   people?: number;
 }
 
-const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
+const PART_AT = SESSION_PART_ORDER;
 const SLOT_AT = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 } as const;
 const OPENED_CHECKED: ReadonlySet<string> = new Set(["d1-2", "d3-5", "w1"]);
 
@@ -163,11 +178,6 @@ function sessionOf(draft: PlanDraft, batchId: string) {
   return draft.sessions.find((s) => s.id === batch?.session) ?? null;
 }
 
-/** True when the meal comes after the prep session, so it can be cooked or eaten at it. */
-function afterSession(s: PlanDraft["sessions"][number], meal: MealAt): boolean {
-  return meal.day > s.day || (meal.day === s.day && SLOT_AT[meal.slot] > (PART_AT[s.part] ?? 9));
-}
-
 /** The pot meal eaten at the prep session's own meal: the session day's first lunch or dinner after it. */
 export function prepMeal(draft: PlanDraft, batchId: string): MealAt | null {
   const s = sessionOf(draft, batchId);
@@ -176,13 +186,14 @@ export function prepMeal(draft: PlanDraft, batchId: string): MealAt | null {
   return slot ? { day: s.day, slot } : null;
 }
 
-/** The batch of the plan's rice, or null when no rice meal comes at or after its cooking time. */
-function riceBatch(draft: PlanDraft, plan: SolvedPlan, lib: PlanLibrary, people: number): RiceBatch | null {
-  const staple = planRice(draft, lib);
-  if (!staple) return null;
-  const all = riceMeals(draft, lib).filter((r) => r.staple === staple).map((r) => r.meal);
-  const session = draft.sessions[0];
-  const meals = session ? all.filter((m) => afterSession(session, m)) : all;
+function makeRiceBatch(
+  plan: SolvedPlan,
+  lib: PlanLibrary,
+  people: number,
+  staple: string,
+  meals: MealAt[],
+  session: PlanDraft["sessions"][number] | null,
+): RiceBatch | null {
   const first = meals[0];
   if (!first) return null;
   const lines = meals.flatMap((m) => linesAt(plan, m).filter((l) => l.source === "staple" && l.role === "staple" && l.dish === staple));
@@ -194,6 +205,7 @@ function riceBatch(draft: PlanDraft, plan: SolvedPlan, lib: PlanLibrary, people:
     eatenNow = slot && first.day === session.day && first.slot === slot ? { ...first } : null;
   }
   return {
+    ...(session ? { sessionId: session.id } : {}),
     staple,
     food,
     grams: Math.round(grams),
@@ -204,6 +216,40 @@ function riceBatch(draft: PlanDraft, plan: SolvedPlan, lib: PlanLibrary, people:
   };
 }
 
+/** Rice batches partitioned by prep session window (or a single batch when there are no sessions). */
+function riceBatches(draft: PlanDraft, plan: SolvedPlan, lib: PlanLibrary, people: number): RiceBatch[] {
+  const allRice = riceMeals(draft, lib);
+  if (!allRice.length) return [];
+  if (draft.sessions.length === 0) {
+    const staple = planRice(draft, lib);
+    if (!staple) return [];
+    const meals = allRice.filter((r) => r.staple === staple).map((r) => r.meal);
+    const batch = makeRiceBatch(plan, lib, people, staple, meals, null);
+    return batch ? [batch] : [];
+  }
+  const riceBySession = planRiceBySession(draft, lib);
+  const out: RiceBatch[] = [];
+  const preStaple = riceBySession.get("__pre__");
+  const preMeals = preStaple
+    ? allRice.filter((r) => !sessionForMeal(draft.sessions, r.meal) && r.staple === preStaple).map((r) => r.meal)
+    : [];
+  if (preStaple && preMeals.length) {
+    const batch = makeRiceBatch(plan, lib, people, preStaple, preMeals, null);
+    if (batch) out.push(batch);
+  }
+  for (const session of sortSessions(draft.sessions)) {
+    const staple = riceBySession.get(session.id);
+    if (!staple) continue;
+    const meals = allRice
+      .filter((r) => sessionForMeal(draft.sessions, r.meal)?.id === session.id && r.staple === staple)
+      .map((r) => r.meal);
+    if (!meals.length) continue;
+    const batch = makeRiceBatch(plan, lib, people, staple, meals, session);
+    if (batch) out.push(batch);
+  }
+  return out;
+}
+
 function addOnsOf(draft: PlanDraft, lib: PlanLibrary, day: number, slot: MainSlot): string[] {
   const main = draftMeal(draft, day, slot)?.main;
   if (!main || !isBatchMain(main)) return [];
@@ -211,19 +257,21 @@ function addOnsOf(draft: PlanDraft, lib: PlanLibrary, day: number, slot: MainSlo
   return (lib.dish(batch?.dish ?? "")?.ways?.[main.way - 1]?.addOns ?? []).map((l) => l.food);
 }
 
-/** When each food is cooked or eaten: a pot's main lines and the batch rice at their cooking time, everything else at its meal. */
-function usesByFood(draft: PlanDraft, plan: SolvedPlan, rice: RiceBatch | null): Map<string, PlanTime[]> {
+/** When each food is cooked or eaten: a pot's main lines and each batch rice at their cooking time, everything else at its meal. */
+function usesByFood(draft: PlanDraft, plan: SolvedPlan, rices: readonly RiceBatch[]): Map<string, PlanTime[]> {
   const out = new Map<string, PlanTime[]>();
   const add = (food: string, at: PlanTime) => {
     const list = out.get(food) ?? [];
     if (!list.some((x) => sameTime(x, at))) list.push(at);
     out.set(food, list);
   };
+  const riceFor = (day: number, slot: MainSlot) =>
+    rices.find((rb) => rb.meals.some((m) => m.day === day && m.slot === slot)) ?? null;
   for (const d of plan.days) {
     for (const slot of ["breakfast", "lunch", "dinner"] as const) {
       const main = slot === "breakfast" ? null : draft.days[d.day - 1]?.[slot].main;
       const pot = main && isBatchMain(main) ? sessionOf(draft, main.batch) : null;
-      const batchRice = rice && slot !== "breakfast" && rice.meals.some((m) => m.day === d.day && m.slot === slot) ? rice : null;
+      const batchRice = slot !== "breakfast" ? riceFor(d.day, slot) : null;
       for (const l of d.meals[slot].lines) {
         if (batchRice && l.source === "staple" && l.dish === batchRice.staple) add(l.food, batchRice.cookedAt);
         else add(l.food, pot && l.source === "main" ? { day: pot.day, slot: "prep" } : { day: d.day, slot });
@@ -235,7 +283,7 @@ function usesByFood(draft: PlanDraft, plan: SolvedPlan, rice: RiceBatch | null):
     const main = draft.prepDinner.main;
     const pot = isBatchMain(main) ? sessionOf(draft, main.batch) : null;
     const at: PlanTime = { day: PREP_DAY, slot: "dinner" };
-    const batchRice = rice && rice.meals.some((m) => sameTime(m, at)) ? rice : null;
+    const batchRice = riceFor(PREP_DAY, "dinner");
     for (const l of plan.prepDinner.lines) {
       if (batchRice && l.source === "staple" && l.dish === batchRice.staple) add(l.food, batchRice.cookedAt);
       else add(l.food, pot && l.source === "main" ? { day: pot.day, slot: "prep" } : at);
@@ -253,9 +301,10 @@ export function planStorage(input: StorageInput): StoragePlan {
   const people = input.people ?? 1;
   const boxed = profile.boxes !== false;
   const n = plan.days.length;
-  const rice = riceBatch(draft, plan, lib, people);
-  /** The batch rice of this meal is kept, not eaten as it is cooked. */
-  const riceKeptFor = (m: MealAt) => !!rice && rice.meals.some((r) => sameTime(r, m)) && !(rice.eatenNow && sameTime(rice.eatenNow, m));
+  const allRices = riceBatches(draft, plan, lib, people);
+  const rice = allRices[0] ?? null;
+  const riceBatchFor = (m: MealAt) => allRices.find((rb) => rb.meals.some((r) => sameTime(r, m))) ?? null;
+  const isRiceKeptIn = (rb: RiceBatch, m: MealAt) => rb.meals.some((r) => sameTime(r, m)) && !(rb.eatenNow && sameTime(rb.eatenNow, m));
   const riceInBoxes: MealAt[] = [];
 
   // Pots, boxes and containers.
@@ -278,7 +327,8 @@ export function planStorage(input: StorageInput): StoragePlan {
     if (!boxed) continue;
     for (const m of stored) {
       const staple = stapleOf(draft, lib, m.day, m.slot);
-      const withRice = riceKeptFor(m) && staple === rice?.staple;
+      const owner = riceBatchFor(m);
+      const withRice = !!owner && isRiceKeptIn(owner, m) && staple === owner.staple;
       if (withRice) riceInBoxes.push(m);
       boxes.push({
         batch: b.id,
@@ -296,15 +346,33 @@ export function planStorage(input: StorageInput): StoragePlan {
   boxes.sort((a, b) => byTime(a.meal, b.meal));
   fridge.sort((a, b) => (a.kind === "pot" && b.kind === "pot" ? byTime(a.eatBy, b.eatBy) : 0));
 
-  const riceKept = rice ? rice.meals.filter(riceKeptFor) : [];
-  const riceInContainer = riceKept.filter((m) => !riceInBoxes.some((x) => sameTime(x, m)));
-  const riceLast = riceKept[riceKept.length - 1];
-  if (rice && riceLast) {
-    fridge.push({ kind: "rice", staple: rice.staple, inBoxes: riceInBoxes.length * people, inContainer: riceInContainer.length * people, eatBy: { ...riceLast } });
+  const riceContainers: Container[] = [];
+  for (const rb of allRices) {
+    const kept = rb.meals.filter((m) => isRiceKeptIn(rb, m));
+    const boxedCount = kept.filter((m) => riceInBoxes.some((x) => sameTime(x, m))).length;
+    const inContainer = kept.filter((m) => !riceInBoxes.some((x) => sameTime(x, m)));
+    const lastMeal = kept[kept.length - 1];
+    if (lastMeal) {
+      fridge.push({
+        kind: "rice",
+        staple: rb.staple,
+        inBoxes: boxedCount * people,
+        inContainer: inContainer.length * people,
+        eatBy: { ...lastMeal },
+      });
+    }
+    if (inContainer.length) {
+      riceContainers.push({
+        kind: "riceContainer",
+        count: 1,
+        staple: rb.staple,
+        meals: inContainer.map((m) => ({ ...m })),
+      });
+    }
   }
 
   // Every shopping line, placed.
-  const uses = usesByFood(draft, plan, rice);
+  const uses = usesByFood(draft, plan, allRices);
   const freezer: StoreRow[] = [];
   const cupboard: StoreRow[] = [];
   const bagFoods: string[] = [];
@@ -389,7 +457,7 @@ export function planStorage(input: StorageInput): StoragePlan {
   const boxCount = boxes.reduce((s, b) => s + b.count, 0);
   if (boxed && boxCount) containers.push({ kind: "box", count: boxCount, potMeals, eatenAtPrep });
   if (!boxed && leftPots.length) containers.push({ kind: "potContainer", count: leftPots.length, batches: leftPots });
-  if (rice && riceInContainer.length) containers.push({ kind: "riceContainer", count: 1, staple: rice.staple, meals: riceInContainer.map((m) => ({ ...m })) });
+  containers.push(...riceContainers);
   if (bagFoods.length) containers.push({ kind: "freezerBag", count: bagFoods.length, foods: [...new Set(bagFoods)] });
 
   // The night before each day after the one the list is bought by.
@@ -407,7 +475,7 @@ export function planStorage(input: StorageInput): StoragePlan {
     if (items.length) nights.push({ day: day - 1, items });
   }
 
-  return { rice, containers, boxes, fridge, freezer, cupboard, nights };
+  return { rice, riceBatches: allRices, containers, boxes, fridge, freezer, cupboard, nights };
 }
 
 // --- what the reader sees ----------------------------------------------------
@@ -422,6 +490,8 @@ export interface StorageTextRow {
 export interface StorageText {
   /** The rice-cooker batch cooked at the prep session, or null. */
   rice: { name: string; detail: string } | null;
+  /** All rice-cooker batches, one per prep session with rice. */
+  rices?: { sessionId?: string; name: string; detail: string }[];
   containers: { name: string; detail: string; count: string }[];
   boxes: { meal: string; what: string; with: string; keep: string }[];
   /** The reminder said over the fridge list. */
@@ -569,11 +639,12 @@ export function storageText(sp: StoragePlan, lib: PlanLibrary): StorageText {
     title: nb.day === PREP_DAY ? t("meals.store.night.prepDayTitle") : t("meals.store.night.title", { day: nb.day }),
     lines: nb.items.map((i) => nightText(i)),
   }));
-  const rice = sp.rice
-    ? {
-        name: t("meals.store.rice.cook", { rice: refName(lib, sp.rice.staple), count: sp.rice.portions }),
-        detail: t("meals.store.rice.cookDo", { when: timeText(sp.rice.cookedAt), meals: list(sp.rice.meals.map(timeText)) }),
-      }
-    : null;
-  return { rice, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
+  const allRices = sp.riceBatches ?? (sp.rice ? [sp.rice] : []);
+  const rices = allRices.map((rb) => ({
+    ...(rb.sessionId ? { sessionId: rb.sessionId } : {}),
+    name: t("meals.store.rice.cook", { rice: refName(lib, rb.staple), count: rb.portions }),
+    detail: t("meals.store.rice.cookDo", { when: timeText(rb.cookedAt), meals: list(rb.meals.map(timeText)) }),
+  }));
+  const rice = rices[0] ? { name: rices[0].name, detail: rices[0].detail } : null;
+  return { rice, rices, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
 }

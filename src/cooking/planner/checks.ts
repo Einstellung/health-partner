@@ -28,6 +28,7 @@ import {
   PLAN_SLOTS,
   POT_MEALS,
   PREP_DAY,
+  SESSION_PART_ORDER,
   type DraftDay,
   type DraftMeal,
   type MainSlot,
@@ -35,7 +36,7 @@ import {
   type PlanSlot,
 } from "./draft";
 import { planLibrary, type DishBlock, type PlanLibrary } from "./library";
-import { planRice, riceMeals } from "./rice";
+import { planRice, planRiceBySession, riceMeals, sessionForMeal } from "./rice";
 import { leftoverMatters, packList, shownName, type PackLine } from "./packs";
 import { DAY_PROTEIN_FLOOR, DAY_SODIUM_MG, potRawRange, solveDraft, type PlanLine, type SolvedDay, type SolvedPlan } from "./solve";
 import { planStorage, type StoragePlan } from "./storage";
@@ -143,9 +144,14 @@ export function redMeatCap(days: number): number {
   return Math.ceil((3 * days) / 7);
 }
 
-/** Fish or shrimp meals a plan needs: 2 a week by docs/671, so one in a 3-day plan and none in a shorter one. */
+/** Fish or shrimp meals a plan needs: 2 a week by docs/671 (1–2 days: 0, 3–5 days: 1, 6–7 days: 2). */
 export function fishMinimum(days: number): number {
-  return days >= 3 ? 1 : 0;
+  return days >= 6 ? 2 : days >= 3 ? 1 : 0;
+}
+
+/** Maximum lunches and dinners sharing one protein food across a plan of `days` days. */
+export function sameProteinMaxMeals(days: number): number {
+  return days <= 3 ? 3 : days <= 5 ? 4 : 6;
 }
 
 /** Protein categories a plan needs: 2 for up to 3 days (docs/671 多样性). */
@@ -183,7 +189,7 @@ const FISH_FOODS = [
   "canned_tuna_water", "canned_salmon", "canned_sardine", "canned_mackerel_tomato",
 ];
 
-const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
+const PART_AT = SESSION_PART_ORDER;
 const SLOT_AT = { lunch: 0.5, dinner: 1.5 } as const;
 
 const isPulse = (f: Food | undefined) => f?.proteinCategory === "soy" || f?.proteinCategory === "legume";
@@ -306,9 +312,9 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
   // The prep day's dinner: only from a pot of the session cooked that day before it.
   if (draft.prepDinner) {
     const at = mealName(PREP_DAY, "dinner");
-    const s = draft.sessions[0];
+    const s = draft.sessions.find((x) => x.day === PREP_DAY);
     if (!s || s.day !== PREP_DAY || (s.part !== "morning" && s.part !== "afternoon")) {
-      const where = s ? `the session is on ${dayWord(s.day)} ${s.part}` : "there is no session";
+      const where = s ? `the session is on ${dayWord(s.day)} ${s.part}` : "there is no session on day 0";
       out.push({
         rule: "prep_dinner",
         message: `${at} is eaten only from a session cooked on day 0 in the morning or afternoon; ${where}. Drop prepDinner or move the session.`,
@@ -317,19 +323,51 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
       });
     } else if (!isBatchMain(draft.prepDinner.main)) {
       out.push({ rule: "prep_dinner", message: `${at} eats from a pot of the prep session ({batch, way}); no fresh main is planned on the prep day.`, day: PREP_DAY, slot: "dinner" });
-    } else mainMeal(PREP_DAY, "dinner", draft.prepDinner);
+    } else {
+      const batchId = draft.prepDinner.main.batch;
+      const batch = draft.batches.find((b) => b.id === batchId);
+      if (batch && batch.session !== s.id) {
+        out.push({
+          rule: "prep_dinner",
+          message: `${at} eats from pot ${batch.id}, which belongs to session "${batch.session}", not the day 0 session "${s.id}".`,
+          day: PREP_DAY,
+          slot: "dinner",
+          batch: batch.id,
+        });
+      } else {
+        mainMeal(PREP_DAY, "dinner", draft.prepDinner);
+      }
+    }
   }
 
   if (draft.sessions.length > MAX_PREP_SESSIONS) {
-    out.push({ rule: "sessions", message: `The draft has ${draft.sessions.length} prep sessions; a plan has at most ${MAX_PREP_SESSIONS}: cook every pot in it.` });
+    out.push({ rule: "sessions", message: `The draft has ${draft.sessions.length} prep sessions; a plan has at most ${MAX_PREP_SESSIONS}.` });
   }
+  const sessionIds = new Set<string>();
+  const sessionTimes = new Set<string>();
   for (const s of draft.sessions) {
+    if (!s.id) {
+      out.push({ rule: "session", message: "A prep session must have a non-empty id." });
+    } else if (sessionIds.has(s.id)) {
+      out.push({ rule: "session", message: `Duplicate prep session id "${s.id}".` });
+    } else {
+      sessionIds.add(s.id);
+    }
     if (!(s.day >= PREP_DAY && s.day <= n) || !(s.part in PART_AT)) {
       out.push({
         rule: "session",
         message: `Session ${s.id} is on day ${s.day} ${s.part}; it must be on a plan day (1 to ${n}) or day 0, the day before Day 1, and morning, afternoon or evening.`,
       });
       continue;
+    }
+    const timeKey = `${s.day}:${s.part}`;
+    if (sessionTimes.has(timeKey)) {
+      out.push({
+        rule: "sessions",
+        message: `Session ${s.id} shares ${dayWord(s.day)} ${s.part} with another prep session; put each session at a different time.`,
+      });
+    } else {
+      sessionTimes.add(timeKey);
     }
     const slots = ctx.profile.cookSlots ?? [];
     const weekday = ((ctx.startWeekday - 1 + s.day - 1 + 7) % 7) + 1;
@@ -338,11 +376,14 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
     }
   }
 
-  const potsByDish = new Map<string, string[]>();
+  const potsByDish = new Map<string, { session: string; dish: string; pots: string[] }>();
   for (const b of draft.batches) {
     const dish = known(b.dish, `Pot ${b.id}`, b.meals[0]?.day ?? 1);
     if (!dish) continue;
-    potsByDish.set(dish.id, [...(potsByDish.get(dish.id) ?? []), b.id]);
+    const potKey = `${b.session}:${dish.id}`;
+    const entry = potsByDish.get(potKey) ?? { session: b.session, dish: dish.id, pots: [] };
+    entry.pots.push(b.id);
+    potsByDish.set(potKey, entry);
     if (dish.role !== "main" || dish.prep !== "batch") {
       out.push({ rule: "pot", message: `Pot ${b.id}: ${dish.name} is made at the meal, never cooked in a pot.`, batch: b.id });
       continue;
@@ -418,21 +459,43 @@ function structureProblems(draft: PlanDraft, lib: PlanLibrary, ctx: DraftContext
       out.push({ rule: "ways_vary", message: `Pot ${b.id} (${dish.name}) is eaten ${b.meals.length} times with ${ways.size} way(s); it has ${open} ways they can eat, so use ${want} different ones.`, batch: b.id });
     }
   }
-  for (const [id, pots] of potsByDish) {
-    if (pots.length > 1) out.push({ rule: "one_pot_per_dish", message: `${lib.stored(id)?.name} is cooked in ${pots.length} pots (${pots.join(", ")}); a dish is cooked once per plan.` });
+  for (const { session, dish: id, pots } of potsByDish.values()) {
+    if (pots.length > 1) {
+      out.push({
+        rule: "one_pot_per_dish",
+        message: `${lib.stored(id)?.name} is cooked in ${pots.length} pots in session "${session}" (${pots.join(", ")}); a dish is cooked once per session.`,
+      });
+    }
   }
 
-  // One rice batch per plan, cooked at the prep session.
-  const rice = planRice(draft, lib);
+  // One rice batch per plan (or per prep session when there are 2 sessions).
   const riceName = (id: string) => `${(lib.dish(id)?.nameEn ?? id).toLowerCase()} (${id})`;
-  for (const { meal, staple } of riceMeals(draft, lib)) {
-    if (rice && staple !== rice) {
-      out.push({
-        rule: "one_rice",
-        message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but the plan's rice is ${riceName(rice)}; one rice batch per plan, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
-        day: meal.day,
-        slot: meal.slot,
-      });
+  if (draft.sessions.length <= 1) {
+    const rice = planRice(draft, lib);
+    for (const { meal, staple } of riceMeals(draft, lib)) {
+      if (rice && staple !== rice) {
+        out.push({
+          rule: "one_rice",
+          message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but the plan's rice is ${riceName(rice)}; one rice batch per plan, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
+          day: meal.day,
+          slot: meal.slot,
+        });
+      }
+    }
+  } else {
+    const riceBySession = planRiceBySession(draft, lib);
+    for (const { meal, staple } of riceMeals(draft, lib)) {
+      const owner = sessionForMeal(draft.sessions, meal);
+      const rice = riceBySession.get(owner?.id ?? "__pre__");
+      if (rice && staple !== rice) {
+        const scope = owner ? `session ${owner.id}'s rice` : "the pre-session rice";
+        out.push({
+          rule: "one_rice",
+          message: `${mealName(meal.day, meal.slot)} uses ${riceName(staple)} but ${scope} is ${riceName(rice)}; one rice batch per prep session, so use the same rice or a non-rice staple (steamed buns, tortillas, pita, noodles, potatoes, bread).`,
+          day: meal.day,
+          slot: meal.slot,
+        });
+      }
     }
   }
   return out;
@@ -577,9 +640,10 @@ function solvedProblems(plan: SolvedPlan, lib: PlanLibrary, shopping: readonly P
       perFood.set(l.food, (perFood.get(l.food) ?? new Set()).add(`${m.day}:${m.slot}`));
     }
   }
+  const maxPerProtein = sameProteinMaxMeals(n);
   for (const [food, at] of perFood) {
-    if (at.size > SAME_PROTEIN_MAX_MEALS) {
-      out.push({ rule: "same_protein", message: `${foodById(food)?.zh} (${food}) is the protein of ${at.size} lunches and dinners; at most ${SAME_PROTEIN_MAX_MEALS}.`, food, over: at.size - SAME_PROTEIN_MAX_MEALS });
+    if (at.size > maxPerProtein) {
+      out.push({ rule: "same_protein", message: `${foodById(food)?.zh} (${food}) is the protein of ${at.size} lunches and dinners; at most ${maxPerProtein}.`, food, over: at.size - maxPerProtein });
     }
   }
   const fishWanted = fishMinimum(n);

@@ -5,6 +5,7 @@ import {
   fishMinimum,
   proteinKindsMinimum,
   redMeatCap,
+  sameProteinMaxMeals,
   vegKindsMinimum,
   type DraftContext,
   type DraftRule,
@@ -48,12 +49,15 @@ describe("the good draft", () => {
   });
 });
 
-describe("span rules scaled to 1 to 3 days", () => {
-  test("red meat: 1 meal for 1 to 2 days, 2 for 3", () => {
-    expect([1, 2, 3].map(redMeatCap)).toEqual([1, 1, 2]);
+describe("span rules scaled to 1 to 7 days", () => {
+  test("red meat: 3 a week prorated and rounded up", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(redMeatCap)).toEqual([1, 1, 2, 2, 3, 3, 3]);
   });
-  test("fish once in 3 days, not required in fewer", () => {
-    expect([1, 2, 3].map(fishMinimum)).toEqual([0, 0, 1]);
+  test("fish: 0 for 1-2d, 1 for 3-5d, 2 for 6-7d", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(fishMinimum)).toEqual([0, 0, 1, 1, 1, 2, 2]);
+  });
+  test("same protein max meals: 3 for 1-3d, 4 for 4-5d, 6 for 6-7d", () => {
+    expect([1, 2, 3, 4, 5, 6, 7].map(sameProteinMaxMeals)).toEqual([3, 3, 3, 4, 4, 6, 6]);
   });
   test("two protein kinds; vegetable kinds days plus 2", () => {
     expect([1, 2, 3].map(proteinKindsMinimum)).toEqual([2, 2, 2]);
@@ -62,8 +66,10 @@ describe("span rules scaled to 1 to 3 days", () => {
 });
 
 describe("structure", () => {
-  test("more than three days goes back", () => {
-    const r = check((d) => d.days.push(structuredClone(d.days[2])));
+  test("more than MAX_PLAN_DAYS days goes back", () => {
+    const r = check((d) => {
+      while (d.days.length < MAX_PLAN_DAYS + 1) d.days.push(structuredClone(d.days[2]));
+    });
     expect(rules(r)).toEqual(["days"]);
     expect(r.problems[0].message).toContain(`1 to ${MAX_PLAN_DAYS}`);
     expect(r.plan).toBeNull();
@@ -138,9 +144,10 @@ describe("structure", () => {
     expect(r.problems[0].message).toContain("use 2 different ones");
   });
 
-  test("at most one prep session", () => {
+  test("at most two prep sessions", () => {
     const r = check((d) => {
       d.sessions.push({ id: "s2", day: 2, part: "morning" });
+      d.sessions.push({ id: "s3", day: 3, part: "morning" });
     });
     expect(rules(r)).toEqual(["sessions"]);
   });
@@ -168,13 +175,13 @@ describe("structure", () => {
       d.batches[0].meals.push({ day: 3, slot: "lunch" });
     };
     expect(rules(check(last))).not.toContain("fridge");
-    // Day 4 is past the plan's three days, so the draft never reaches the fridge check.
     const r = check((d) => {
-      last(d);
+      d.sessions[0] = { id: "s1", day: 0, part: "evening" };
       d.days.push(structuredClone(d.days[2]));
-      d.days[3].lunch.main = { dish: "green_pepper_pork_strips", staple: "steamed_sweet_potato" };
+      d.days[3].lunch.main = { batch: "chili", way: 2 };
+      d.batches[0].meals.push({ day: 4, slot: "lunch" });
     });
-    expect(rules(r)).toEqual(["days"]);
+    expect(rules(r)).toContain("fridge");
   });
 
   test("one rice per plan: every rice meal uses the plan's rice", () => {
@@ -244,15 +251,15 @@ describe("the prep day before day 1", () => {
     expect(r.plan?.prepDinner?.totals.kcal).toBeGreaterThan(300);
   });
 
-  test("an eighth meal goes back: a fourth day, a prep-day lunch, or that dinner after the session", () => {
-    const fourth = check((d) => {
+  test("a draft past MAX_PLAN_DAYS, a prep-day lunch, or that dinner after the session goes back", () => {
+    const tooLong = check((d) => {
       d.sessions[0] = { id: "s1", day: 0, part: "afternoon" };
       d.prepDinner = { main: { batch: "chili", way: 2 }, sides: [] };
       d.batches[0].meals.unshift({ day: 0, slot: "dinner" });
-      d.days.push(structuredClone(d.days[2]));
+      while (d.days.length < MAX_PLAN_DAYS + 1) d.days.push(structuredClone(d.days[2]));
     });
-    expect(rules(fourth)).toContain("days");
-    expect(fourth.plan).toBeNull();
+    expect(rules(tooLong)).toContain("days");
+    expect(tooLong.plan).toBeNull();
 
     const lunch = check((d) => {
       d.sessions[0] = { id: "s1", day: 0, part: "morning" };
