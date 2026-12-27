@@ -29,6 +29,7 @@ import {
   type WeekPlan,
 } from "./plan/types";
 import { parseComponentDraft, type ComponentDraft } from "./component/types";
+import { parseInventory, type CookingInventory } from "./inventory";
 import { setLocale, type Locale } from "./messages";
 import { parseDraft, type PlanDraft } from "./planner/draft";
 import { hostRegion } from "./region";
@@ -116,6 +117,10 @@ export function draftPath(root = dataDir()): string {
 
 export function historyPath(root = dataDir()): string {
   return join(cookingDir(root), "history.json");
+}
+
+export function inventoryPath(root = dataDir()): string {
+  return join(cookingDir(root), "inventory.json");
 }
 
 export function defaultPrefs(): CookingPrefs {
@@ -384,6 +389,18 @@ export async function saveHistory(history: CookingHistory, root = dataDir()): Pr
   });
 }
 
+export async function loadInventory(root = dataDir()): Promise<CookingInventory> {
+  const raw = await readJsonFile(inventoryPath(root));
+  return parseInventory(raw);
+}
+
+export async function saveInventory(inv: CookingInventory, root = dataDir()): Promise<void> {
+  await writeJsonAtomic(inventoryPath(root), {
+    items: inv.items,
+    updatedAt: new Date().toISOString(),
+  });
+}
+
 export interface LoadedCookingContext {
   root: string;
   today: string;
@@ -396,6 +413,7 @@ export interface LoadedCookingContext {
   state: MealsState;
   draft: DraftFile | null;
   history: CookingHistory;
+  inventory: CookingInventory;
 }
 
 let localeOverride: Locale | null = null;
@@ -415,12 +433,13 @@ export function applyRegionLocale(region: Region): void {
 
 export async function loadContext(root = dataDir(), now: number = Date.now()): Promise<LoadedCookingContext> {
   await loadUserDishes(root);
-  const [health, prefs, planFile, draft, history] = await Promise.all([
+  const [health, prefs, planFile, draft, history, inventory] = await Promise.all([
     loadHealthProfile(root),
     loadCookingPrefs(root),
     loadPlanFile(root),
     loadDraftFile(root),
     loadHistory(root),
+    loadInventory(root),
   ]);
   applyRegionLocale(prefs.region);
   const charter = health ? toCharter(health, prefs) : null;
@@ -443,6 +462,7 @@ export async function loadContext(root = dataDir(), now: number = Date.now()): P
     state,
     draft,
     history,
+    inventory,
   };
 }
 

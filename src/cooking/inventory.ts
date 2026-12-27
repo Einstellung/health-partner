@@ -1,0 +1,193 @@
+import { isObject } from "../shared/json";
+import { canBatchFood, isCatalogFood } from "./component/catalog";
+import { dryToPlannedGrams, foodById, type Food } from "./nutrition/foods";
+import { isOnHand } from "./plan/shopping";
+import type { ShoppingItem } from "./plan/types";
+import type { PlanLibrary } from "./planner/library";
+import type { StoragePlan } from "./planner/storage";
+
+export type InventoryPlace = "fridge" | "freezer" | "pantry";
+
+const INVENTORY_PLACES: ReadonlySet<string> = new Set(["fridge", "freezer", "pantry"]);
+
+export interface InventoryItem {
+  foodId: string;
+  grams: number;
+  where: InventoryPlace;
+  note?: string;
+  updatedAt: string;
+}
+
+export interface CookingInventory {
+  items: Record<string, InventoryItem>;
+  updatedAt: string;
+}
+
+export function emptyInventory(now = Date.now()): CookingInventory {
+  return {
+    items: {},
+    updatedAt: new Date(now).toISOString(),
+  };
+}
+
+export function defaultPlaceForFood(food: Food): InventoryPlace {
+  if (food.category === "frozen") return "freezer";
+  if (food.keeps === "pantry" || food.boughtDry || food.assumedHome) return "pantry";
+  return "fridge";
+}
+
+export function defaultGramsForFood(food: Food): number {
+  return food.pack?.labelG ?? food.pack?.grams ?? (food.unit ? food.unit.grams * 10 : 500);
+}
+
+export function parseInventory(raw: unknown): CookingInventory {
+  if (!isObject(raw)) return emptyInventory();
+  const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString();
+  const items: Record<string, InventoryItem> = {};
+  if (isObject(raw.items)) {
+    for (const [key, value] of Object.entries(raw.items)) {
+      if (!isObject(value)) continue;
+      const foodId = typeof value.foodId === "string" && value.foodId.trim() ? value.foodId.trim() : key;
+      const grams = typeof value.grams === "number" && Number.isFinite(value.grams) && value.grams >= 0 ? Math.round(value.grams) : null;
+      if (!foodId || grams === null) continue;
+      const food = foodById(foodId);
+      const where: InventoryPlace =
+        typeof value.where === "string" && INVENTORY_PLACES.has(value.where)
+          ? (value.where as InventoryPlace)
+          : food
+            ? defaultPlaceForFood(food)
+            : "pantry";
+      const item: InventoryItem = {
+        foodId,
+        grams,
+        where,
+        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
+        ...(typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}),
+      };
+      items[foodId] = item;
+    }
+  }
+  return { items, updatedAt };
+}
+
+export function inventoryToHaveMap(inv: CookingInventory): Record<string, number> {
+  const have: Record<string, number> = {};
+  for (const item of Object.values(inv.items)) {
+    if (item.grams <= 0) continue;
+    have[item.foodId] = dryToPlannedGrams(item.foodId, item.grams);
+  }
+  return have;
+}
+
+export function inventoryToAutoHints(
+  inv: CookingInventory,
+  lib: Pick<PlanLibrary, "foodBlocked">,
+): {
+  preferProteins: string[];
+  requireProteins: string[];
+  raw: Record<string, number>;
+  inventoryProteins: Record<string, number>;
+  staples: string[];
+  vegs: string[];
+} {
+  const preferProteins: string[] = [];
+  const requireProteins: string[] = [];
+  const raw: Record<string, number> = {};
+  const inventoryProteins: Record<string, number> = {};
+  const staples: string[] = [];
+  const vegs: string[] = [];
+
+  for (const item of Object.values(inv.items)) {
+    if (item.grams <= 0) continue;
+    const id = item.foodId;
+    if (lib.foodBlocked(id)) continue;
+    const food = foodById(id);
+    if (!food) continue;
+
+    if (isCatalogFood(id, "protein")) {
+      if (!preferProteins.includes(id)) preferProteins.push(id);
+      inventoryProteins[id] = item.grams;
+      if (
+        ((item.where === "fridge" || item.where === "freezer") && item.grams >= 120) ||
+        (food.keeps === "pantry" && item.grams >= 120)
+      ) {
+        if (!requireProteins.includes(id)) requireProteins.push(id);
+      }
+      if (canBatchFood(id, "protein").ok && food.category === "protein" && item.grams >= 250 && item.grams <= 1200) {
+        raw[id] = item.grams;
+      }
+    }
+
+    if (isCatalogFood(id, "staple") && item.grams >= 200) {
+      if (!staples.includes(id)) staples.push(id);
+    }
+
+    if (isCatalogFood(id, "veg") && item.grams >= 150) {
+      if (!vegs.includes(id)) vegs.push(id);
+    }
+  }
+
+  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs };
+}
+
+/**
+ * Updates home inventory after a shopping trip / week storage plan.
+ *
+ * Freezer `rawLeftover` rows are recorded at `where: "freezer"` using
+ * `Math.max(existing.grams, Math.round(row.grams))` so repeated calls remain
+ * idempotent rather than double-counting the same leftover.
+ * Bought pantry / boughtDry shopping items not already tracked are added at
+ * `where: "pantry"` with `defaultGramsForFood(food)`.
+ */
+export function carryoverFromStorage(
+  inv: CookingInventory,
+  storage: StoragePlan | null,
+  shoppingItems: readonly ShoppingItem[],
+  now: number,
+): { inventory: CookingInventory; added: { foodId: string; grams: number; where: InventoryPlace }[] } {
+  const items: Record<string, InventoryItem> = { ...inv.items };
+  const added: { foodId: string; grams: number; where: InventoryPlace }[] = [];
+  const updatedAt = new Date(now).toISOString();
+
+  for (const row of storage?.freezer ?? []) {
+    if (row.kind !== "rawLeftover") continue;
+    const leftoverGrams = Math.round(row.grams);
+    if (leftoverGrams <= 0) continue;
+    const existing = items[row.food];
+    const nextGrams = existing ? Math.max(existing.grams, leftoverGrams) : leftoverGrams;
+    if (!existing || nextGrams > existing.grams || existing.where !== "freezer") {
+      items[row.food] = {
+        foodId: row.food,
+        grams: nextGrams,
+        where: "freezer",
+        note: "leftover from previous week",
+        updatedAt,
+      };
+      added.push({ foodId: row.food, grams: nextGrams, where: "freezer" });
+    }
+  }
+
+  for (const shopItem of shoppingItems) {
+    if (isOnHand(shopItem) || !shopItem.foodId) continue;
+    const food = foodById(shopItem.foodId);
+    if (!food) continue;
+    if ((food.keeps === "pantry" || food.boughtDry) && !items[food.id]) {
+      const grams = defaultGramsForFood(food);
+      items[food.id] = {
+        foodId: food.id,
+        grams,
+        where: "pantry",
+        updatedAt,
+      };
+      added.push({ foodId: food.id, grams, where: "pantry" });
+    }
+  }
+
+  return {
+    inventory: {
+      items,
+      updatedAt: added.length ? updatedAt : inv.updatedAt,
+    },
+    added,
+  };
+}

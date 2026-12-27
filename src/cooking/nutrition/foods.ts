@@ -236,6 +236,50 @@ export function foodById(id: string): Food | undefined {
   return BY_ID.get(id);
 }
 
+/** Generic pantry/everyday query aliases mapped to one or more food ids (keyed by norm(query)). */
+export const GENERIC_CATEGORY_ALIASES: Readonly<Record<string, readonly string[]>> = {
+  酱油: ["reduced_salt_soy_sauce", "light_soy_sauce"],
+  生抽: ["reduced_salt_soy_sauce", "light_soy_sauce"],
+  soysauce: ["reduced_salt_soy_sauce", "light_soy_sauce"],
+  醋: ["rice_vinegar", "black_vinegar"],
+  vinegar: ["rice_vinegar", "black_vinegar"],
+  油: ["olive_oil", "canola_oil", "peanut_oil"],
+  食用油: ["olive_oil", "canola_oil", "peanut_oil"],
+  炒菜油: ["olive_oil", "canola_oil", "peanut_oil"],
+  oil: ["olive_oil", "canola_oil", "peanut_oil"],
+  cookingoil: ["olive_oil", "canola_oil", "peanut_oil"],
+  米: ["rice_cooked"],
+  大米: ["rice_cooked"],
+  白米: ["rice_cooked"],
+  白米饭: ["rice_cooked"],
+  rice: ["rice_cooked"],
+  金枪鱼: ["canned_tuna_water"],
+  金枪鱼罐头: ["canned_tuna_water"],
+  tuna: ["canned_tuna_water"],
+  鸡里脊: ["chicken_tender"],
+  鸡里脊肉: ["chicken_tender"],
+  鸡小胸: ["chicken_tender"],
+};
+
+/** True when a normalized query names a generic multi-option category (e.g. 醋, 酱油, 食用油). */
+export function isGenericCategoryQuery(query: string): boolean {
+  const ids = GENERIC_CATEGORY_ALIASES[norm(query)];
+  if (!ids) return false;
+  return ids.filter((id) => BY_ID.has(id)).length > 1;
+}
+
+/**
+ * Converts a dry-weight amount into planned (cooked/soaked) grams for foods
+ * with `boughtDry` and a pack yield ratio (`pack.grams / pack.labelG`).
+ */
+export function dryToPlannedGrams(foodId: string, inputGrams: number): number {
+  const food = BY_ID.get(foodId);
+  if (food?.boughtDry && food.pack?.labelG && food.pack.grams > 0) {
+    return Math.round(inputGrams * (food.pack.grams / food.pack.labelG));
+  }
+  return Math.round(inputGrams);
+}
+
 const DRY_ALIAS_IDS: Readonly<Record<string, string>> = {
   whiterice: "rice_cooked",
   brownrice: "brown_rice_cooked",
@@ -243,12 +287,20 @@ const DRY_ALIAS_IDS: Readonly<Record<string, string>> = {
   driedwoodearmushroom: "wood_ear",
 };
 
-/** Candidate foods matching an id, Chinese name, alias, or English name. */
+/** Candidate foods matching an id, generic category alias, Chinese name, alias, or English name. */
 export function findFoodCandidates(nameOrId: string): Food[] {
   const trimmed = nameOrId.trim();
   if (!trimmed) return [];
   const exact = BY_ID.get(trimmed) ?? BY_ID.get(trimmed.toLowerCase().replace(/[\s-]+/g, "_"));
   if (exact) return [exact];
+  const genericIds = GENERIC_CATEGORY_ALIASES[norm(trimmed)];
+  if (genericIds) {
+    const matched = genericIds.flatMap((id) => {
+      const f = BY_ID.get(id);
+      return f ? [f] : [];
+    });
+    if (matched.length) return matched;
+  }
   const dryId = DRY_ALIAS_IDS[enKey(trimmed)];
   if (dryId && BY_ID.has(dryId)) return [BY_ID.get(dryId)!];
   const byZh = BY_NAME.get(norm(trimmed));
