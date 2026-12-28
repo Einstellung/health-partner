@@ -142,8 +142,19 @@ export const DIPPING_SAUCES: readonly DippingSauce[] = [
 
 const BY_ID = new Map<string, DippingSauce>(DIPPING_SAUCES.map((s) => [s.id, s]));
 
+let customDippingSauces: readonly DippingSauce[] = [];
+
+export function holdCustomDippingSauces(sauces: readonly DippingSauce[]): void {
+  customDippingSauces = [...sauces];
+}
+
+export function allDippingSauces(): readonly DippingSauce[] {
+  return customDippingSauces.length ? [...DIPPING_SAUCES, ...customDippingSauces] : DIPPING_SAUCES;
+}
+
 export function sauceById(id: string): DippingSauce | undefined {
-  return BY_ID.get(id.trim());
+  const key = id.trim();
+  return BY_ID.get(key) ?? customDippingSauces.find((s) => s.id === key);
 }
 
 /** Returns the first blocked food id in `sauce` for the user's profile/library, or null if allowed. */

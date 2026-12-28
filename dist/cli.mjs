@@ -84,7 +84,7 @@ async function popLastSnapshot(root = dataDir()) {
 }
 
 // src/cooking/ops.ts
-import { createHash } from "node:crypto";
+import { createHash as createHash2 } from "node:crypto";
 
 // src/shared/day.ts
 var DAY_MS = 86400000;
@@ -1297,6 +1297,12 @@ function withColumns(f) {
 }
 var FOODS = [...FOOD_TABLE, ...COMPOUND_SEASONINGS, ...ADDED_FOODS].map(withColumns);
 var BY_ID2 = new Map(FOODS.map((f) => [f.id, f]));
+var userFoodsList = [];
+var userFoodById = new Map;
+function holdUserFoods(foods) {
+  userFoodsList = [...foods];
+  userFoodById = new Map(userFoodsList.map((f) => [f.id, f]));
+}
 var norm = (s) => s.trim().replace(/\s+/g, "").replace(/\(/g, "（").replace(/\)/g, "）").toLowerCase();
 var stripNote = (s) => s.replace(/（[^）]*）$/, "");
 var BY_NAME = (() => {
@@ -1316,7 +1322,7 @@ var BY_NAME = (() => {
   return m;
 })();
 function foodById(id) {
-  return BY_ID2.get(id);
+  return BY_ID2.get(id) ?? userFoodById.get(id);
 }
 var GENERIC_CATEGORY_ALIASES = {
   酱油: ["reduced_salt_soy_sauce", "light_soy_sauce"],
@@ -1364,7 +1370,8 @@ function findFoodCandidates(nameOrId) {
   const trimmed = nameOrId.trim();
   if (!trimmed)
     return [];
-  const exact = BY_ID2.get(trimmed) ?? BY_ID2.get(trimmed.toLowerCase().replace(/[\s-]+/g, "_"));
+  const normId = trimmed.toLowerCase().replace(/[\s-]+/g, "_");
+  const exact = BY_ID2.get(trimmed) ?? BY_ID2.get(normId) ?? userFoodById.get(trimmed) ?? userFoodById.get(normId);
   if (exact)
     return [exact];
   const genericIds = GENERIC_CATEGORY_ALIASES[norm(trimmed)];
@@ -1386,7 +1393,15 @@ function findFoodCandidates(nameOrId) {
   if (byEn?.length)
     return [...byEn];
   const q = trimmed.toLowerCase();
-  return FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+  const builtIn = FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+  if (builtIn.length)
+    return builtIn;
+  if (userFoodsList.length) {
+    const nq = norm(trimmed);
+    const ek = enKey(trimmed);
+    return userFoodsList.filter((f) => f.id.toLowerCase() === q || f.en.toLowerCase() === q || f.en && enKey(f.en) === ek || norm(f.zh) === nq || norm(stripNote(f.zh)) === nq || f.aliases.some((a) => norm(a) === nq || a.toLowerCase() === q));
+  }
+  return [];
 }
 function findFood(nameOrId) {
   return findFoodCandidates(nameOrId)[0];
@@ -7907,15 +7922,16 @@ function routesForFood(foodId, kind, grams) {
   if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
     return [
       { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
-      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently until tender, chill for slicing" }
+      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片、葱段与少许料酒去腥，小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" }
     ];
   }
   if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
     return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块少盐黑胡椒抓匀，空气炸锅 185°C 烤熟", en: "season lightly and air-fry at 185°C until cooked through" },
-      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块少盐黑胡椒抓匀，烤箱 200°C 烤熟", en: "season lightly and roast at 200°C until cooked through" },
-      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加少许料酒姜片上锅蒸熟", en: "steam over simmering water until cooked through" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅微沸焖煮 12–15 分钟至熟透", en: "poach gently at a bare simmer 12–15 min until cooked through" }
+      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，空气炸锅 185°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185°C until cooked through" },
+      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，烤箱 200°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200°C until cooked through" },
+      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "切片/切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，平底锅少油（从当餐油预算取约 3–5g/份）中小火双面煎至微焦熟透", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3–5g oil/portion over medium-low until lightly browned and cooked through" },
+      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加姜片、葱段、料酒与少许底盐抓匀，上锅蒸 15 分钟至熟透", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅加姜片、葱段、料酒与少许花椒/底盐，微沸焖煮 12–15 分钟去腥熟透", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12–15 min until cooked through" }
     ];
   }
   if (foodId === "egg") {
@@ -7947,9 +7963,9 @@ function routesForFood(foodId, kind, grams) {
   }
   if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
     return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水烫/涮 2–3 分钟至断生捞出", en: "blanch in simmering water 2–3 min until just cooked" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上汽清蒸 6 分钟至熟", en: "steam 6 min until opaque and tender" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "盖盖微波高火 3 分钟蒸熟", en: "microwave covered 3 min until cooked through" }
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水加姜片、葱段与少许料酒烫/涮 2–3 分钟去腥至断生捞出", en: "blanch in simmering water with ginger, scallion & cooking wine 2–3 min until just cooked" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "铺姜片、葱段淋少许料酒上汽清蒸 6 分钟去腥至熟", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "加姜片与少许料酒盖盖微波高火 3 分钟去腥蒸熟", en: "microwave covered with ginger & cooking wine 3 min until cooked through" }
     ];
   }
   if (kind === "staple") {
@@ -8230,8 +8246,16 @@ var DIPPING_SAUCES = [
   }
 ];
 var BY_ID4 = new Map(DIPPING_SAUCES.map((s) => [s.id, s]));
+var customDippingSauces = [];
+function holdCustomDippingSauces(sauces) {
+  customDippingSauces = [...sauces];
+}
+function allDippingSauces() {
+  return customDippingSauces.length ? [...DIPPING_SAUCES, ...customDippingSauces] : DIPPING_SAUCES;
+}
 function sauceById(id) {
-  return BY_ID4.get(id.trim());
+  const key = id.trim();
+  return BY_ID4.get(key) ?? customDippingSauces.find((s) => s.id === key);
 }
 function sauceBlocked(sauce, lib) {
   for (const line2 of sauce.lines) {
@@ -8279,6 +8303,7 @@ var VALID_METHODS = new Set([
   "pressure_cook",
   "roast",
   "air_fryer",
+  "pan_sear",
   "microwave",
   "boil",
   "raw"
@@ -8403,6 +8428,7 @@ var MAX_FAT_ROUNDS2 = 4;
 var FAT_BUMP_FOOD2 = "olive_oil";
 var TARGET_REAL_VEG_PER_MEAL = 175;
 var MIN_PLATE_OIL_G = 5;
+var MIN_PAN_SEAR_OIL_G = 3;
 var MULTI_PROTEIN_MIN_SHARE2 = 0.5;
 var SOFT_SODIUM_TARGET_MG = 1800;
 var r13 = (n) => Math.round(n * 10) / 10;
@@ -8703,6 +8729,13 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
     const out = [];
     const sauce = sauceById(plate.sauce);
     const sScale = sauceSeasonScale.get(day) ?? 1;
+    const hasPanSear = plate.proteins.some((ref) => {
+      if (isBatchRef(ref)) {
+        const b = draft.batches.find((x) => x.id === ref.batch);
+        return !!b && pickMethodForFood(b.food, "protein", lib.kitchen, b.method).method === "pan_sear";
+      }
+      return pickMethodForFood(ref.food, "protein", lib.kitchen, ref.method).method === "pan_sear";
+    });
     if (sauce) {
       for (const l of sauce.lines) {
         const g2 = isSalinityLine(l) ? Math.max(0.1, r13(l.grams * sScale)) : l.grams;
@@ -8711,8 +8744,12 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
         }
       }
     }
+    if (hasPanSear) {
+      const baseSaltG = roundStoredGrams("salt", Math.max(0.1, r13(0.3 * sScale)));
+      out.push({ food: "salt", grams: baseSaltG, role: "seasoning", source: "main" });
+    }
     const baseOil = sauce ? sauceOilGrams(sauce) : 0;
-    const autoOil = baseOil < MIN_PLATE_OIL_G ? Math.ceil(MIN_PLATE_OIL_G - baseOil) : 0;
+    const autoOil = Math.max(baseOil < MIN_PLATE_OIL_G ? Math.ceil(MIN_PLATE_OIL_G - baseOil) : 0, hasPanSear ? MIN_PAN_SEAR_OIL_G : 0);
     const totalAddedOil = autoOil + bumpG;
     if (totalAddedOil > 0) {
       const oilId = pickAllowedOil(plate.oil, lib);
@@ -9626,7 +9663,8 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     } else {
       const cutId = prepId;
       const cookId = String(idx++);
-      const cutVerb = zh2 ? b.food === "egg" ? "清洗准备" : isRiceFood(b.food) ? "淘洗称重" : b.kind === "protein" ? "改刀分装" : "洗净切块" : b.food === "egg" ? "Rinse and set out" : isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
+      const isPanSear = b.kind === "protein" && route2.method === "pan_sear";
+      const cutVerb = zh2 ? b.food === "egg" ? "清洗准备" : isRiceFood(b.food) ? "淘洗称重" : isPanSear ? "改刀腌制（去腥入底味）" : b.kind === "protein" ? "改刀分装" : "洗净切块" : b.food === "egg" ? "Rinse and set out" : isRiceFood(b.food) ? "Rinse and measure" : isPanSear ? "Trim & marinate" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -9641,8 +9679,8 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
         text: `${label}: ${actionText}`,
         device: route2.device,
         pot: b.id,
-        active: 1,
-        wait: route2.waitMin,
+        active: isPanSear ? 4 : 1,
+        wait: isPanSear ? Math.max(4, route2.waitMin - 2) : route2.waitMin,
         after: [cutId]
       });
     }
@@ -10554,7 +10592,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
     }
   });
   let res = checkComponentDraft(draft, ctx, { storage: false });
-  const allowedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
+  const allowedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
   const dayHasLegume = (dayNum) => {
     const dy = draft.days[dayNum - 1];
     if (!dy)
@@ -10801,7 +10839,6 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   }
   return checkComponentDraft(res.draft, ctx, { storage: true });
 }
-var KNOWN_SAUCE_MAP = new Map(DIPPING_SAUCES.map((s) => [s.id, s.id]));
 function resolveFoodHint(query, kind, lib) {
   const q = query.trim();
   if (!q)
@@ -10823,12 +10860,12 @@ function resolveSauceHint(query, lib) {
   const q = query.trim().toLowerCase();
   if (!q)
     return null;
-  const direct = KNOWN_SAUCE_MAP.get(q);
+  const available = allDippingSauces();
+  const direct = available.find((s) => s.id.toLowerCase() === q);
   if (direct) {
-    const s = DIPPING_SAUCES.find((x) => x.id === direct);
-    return sauceBlocked(s, lib) ? null : s.id;
+    return sauceBlocked(direct, lib) ? null : direct.id;
   }
-  const hit = DIPPING_SAUCES.find((s) => !sauceBlocked(s, lib) && (s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q) || s.id.includes(q)));
+  const hit = available.find((s) => !sauceBlocked(s, lib) && (s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)));
   return hit?.id ?? null;
 }
 function rotatePick(pool, lib, recent, exclude = new Set) {
@@ -11202,10 +11239,11 @@ function autoGenerateComponentDraft(opts, ctx) {
     ...hintedVegs.filter((v) => !canBatchFood(v, "veg").ok),
     ...freshVegPool.filter((v) => !hintedVegs.includes(v))
   ].slice(0, days >= 5 ? 5 : 4);
-  const unblockedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null);
+  const unblockedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
+  const resolvedPreferSauces = (opts.preferSauces ?? []).map((q) => resolveSauceHint(q, lib)).filter((x) => !!x);
   const prioritizedSauces = DEFAULT_SAUCE_PRIORITY.map((id) => unblockedSauces.find((s) => s.id === id)).filter((s) => !!s);
   const extraSauces = unblockedSauces.filter((s) => !prioritizedSauces.some((p) => p.id === s.id)).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
-  const saucesPool = hintedSauces.length ? hintedSauces : [...prioritizedSauces, ...extraSauces].slice(0, 3).map((s) => s.id);
+  const saucesPool = hintedSauces.length ? hintedSauces : [...new Set([...resolvedPreferSauces, ...prioritizedSauces.map((s) => s.id), ...extraSauces.map((s) => s.id)])].slice(0, 3);
   const fallbackSauce = saucesPool[0] ?? "black_pepper_garlic";
   const mealSlots = [];
   for (let day = 1;day <= days; day++) {
@@ -11583,6 +11621,198 @@ function autoGenerateComponentDraft(opts, ctx) {
   };
 }
 
+// src/cooking/component/user-sauces.ts
+import { createHash } from "node:crypto";
+import { join as join4 } from "node:path";
+var SAUCES_VERSION = 1;
+var BUILT_IN_IDS = new Set(DIPPING_SAUCES.map((s) => s.id));
+function saucesPath(root = dataDir()) {
+  return join4(cookingDir(root), "sauces.json");
+}
+function customSauceFoodId(sauceId) {
+  return `custom_sauce_${sauceId}`;
+}
+function toVirtualFood(s) {
+  return {
+    id: customSauceFoodId(s.id),
+    zh: s.name,
+    en: s.nameEn,
+    aliases: [...new Set([s.id, s.name, s.nameEn].filter(Boolean))],
+    roles: ["sauce"],
+    category: "pantry",
+    keeps: "pantry",
+    kcal: s.per100g.kcal,
+    protein: s.per100g.protein,
+    fat: s.per100g.fat,
+    carbs: s.per100g.carbs,
+    sodium: s.per100g.sodium,
+    addedSugar: 0,
+    minG: 1,
+    maxG: Math.max(60, Math.round(s.servingG * 4)),
+    tags: s.tags ? [...s.tags] : [],
+    source: { kind: "label", note: s.note || "User dipping sauce label" }
+  };
+}
+function toDippingSauce(s) {
+  return {
+    id: s.id,
+    name: s.name,
+    nameEn: s.nameEn,
+    custom: true,
+    note: s.note || `外购/自建蘸料（每份 ${s.servingG}g）`,
+    noteEn: s.note || `Store-bought/custom dip (${s.servingG}g serving)`,
+    lines: [
+      {
+        food: customSauceFoodId(s.id),
+        grams: s.servingG,
+        role: s.per100g.fat >= 25 ? "oil" : "seasoning",
+        flavor: s.per100g.sodium >= 1000 ? "salinity" : "aroma"
+      }
+    ]
+  };
+}
+function slugifySauceId(name, existingIds = new Set) {
+  const ascii = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  const base = ascii ? ascii.startsWith("custom_") ? ascii : `custom_${ascii}` : `custom_dip_${createHash("sha256").update(name.trim()).digest("hex").slice(0, 6)}`;
+  const taken = (id) => BUILT_IN_IDS.has(id) || existingIds.has(id);
+  if (!taken(base))
+    return base;
+  let n = 2;
+  while (taken(`${base}_${n}`))
+    n++;
+  return `${base}_${n}`;
+}
+function finiteNonNeg(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+function isCustomDippingSauce(raw) {
+  if (!isObject(raw))
+    return false;
+  if (typeof raw.id !== "string" || !raw.id.trim())
+    return false;
+  if (typeof raw.name !== "string" || !raw.name.trim())
+    return false;
+  if (typeof raw.nameEn !== "string" || !raw.nameEn.trim())
+    return false;
+  if (typeof raw.servingG !== "number" || !Number.isFinite(raw.servingG) || raw.servingG <= 0)
+    return false;
+  if (!isObject(raw.per100g))
+    return false;
+  if (finiteNonNeg(raw.per100g.kcal) === null || finiteNonNeg(raw.per100g.protein) === null || finiteNonNeg(raw.per100g.fat) === null || finiteNonNeg(raw.per100g.carbs) === null || finiteNonNeg(raw.per100g.sodium) === null) {
+    return false;
+  }
+  return typeof raw.createdAt === "string";
+}
+function parseUserSaucesFile(raw) {
+  if (!isObject(raw))
+    return null;
+  const sauces = {};
+  if (isObject(raw.sauces)) {
+    for (const [id, item] of Object.entries(raw.sauces)) {
+      if (!isCustomDippingSauce(item) || item.id !== id || BUILT_IN_IDS.has(id))
+        continue;
+      const tags = Array.isArray(item.tags) ? item.tags.filter((t2) => typeof t2 === "string" && FOOD_TAGS.includes(t2)) : undefined;
+      sauces[id] = {
+        id: item.id,
+        name: item.name.trim(),
+        nameEn: item.nameEn.trim(),
+        servingG: item.servingG,
+        per100g: {
+          kcal: item.per100g.kcal,
+          protein: item.per100g.protein,
+          fat: item.per100g.fat,
+          carbs: item.per100g.carbs,
+          sodium: item.per100g.sodium
+        },
+        ...typeof item.note === "string" && item.note.trim() ? { note: item.note.trim() } : {},
+        ...tags?.length ? { tags } : {},
+        createdAt: item.createdAt
+      };
+    }
+  }
+  return { sauces };
+}
+var heldSauces = [];
+function holdUserSauces(sauces) {
+  heldSauces = [...sauces];
+  holdUserFoods(heldSauces.map(toVirtualFood));
+  holdCustomDippingSauces(heldSauces.map(toDippingSauce));
+}
+async function loadUserSauces(root = dataDir()) {
+  const raw = await readJsonFile(saucesPath(root));
+  const parsed = parseUserSaucesFile(raw) ?? { sauces: {} };
+  holdUserSauces(Object.values(parsed.sauces));
+  return parsed;
+}
+async function saveUserSauce(input, root = dataDir(), now = Date.now()) {
+  const name = input.name.trim();
+  if (!name)
+    return { ok: false, problems: ["Sauce name is required."] };
+  const nameEn = (input.nameEn ?? name).trim() || name;
+  if (!Number.isFinite(input.servingG) || input.servingG <= 0) {
+    return { ok: false, problems: ["servingG must be > 0."] };
+  }
+  const p = input.per100g;
+  for (const [k, v] of Object.entries(p)) {
+    if (!Number.isFinite(v) || v < 0) {
+      return { ok: false, problems: [`per100g.${k} must be a non-negative number.`] };
+    }
+  }
+  const current = await loadUserSauces(root);
+  const existingIds = new Set(Object.keys(current.sauces));
+  let id;
+  if (input.id?.trim()) {
+    const rawId = input.id.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "");
+    if (!rawId)
+      return { ok: false, problems: ["Invalid sauce id."] };
+    if (BUILT_IN_IDS.has(rawId)) {
+      return { ok: false, problems: [`"${rawId}" is a built-in dipping sauce; choose a different id.`] };
+    }
+    id = rawId;
+  } else {
+    id = slugifySauceId(name, existingIds);
+  }
+  const tags = input.tags?.filter((t2) => FOOD_TAGS.includes(t2));
+  const sauce = {
+    id,
+    name,
+    nameEn,
+    servingG: Math.round(input.servingG * 10) / 10,
+    per100g: {
+      kcal: Math.round(p.kcal * 10) / 10,
+      protein: Math.round(p.protein * 10) / 10,
+      fat: Math.round(p.fat * 10) / 10,
+      carbs: Math.round(p.carbs * 10) / 10,
+      sodium: Math.round(p.sodium * 10) / 10
+    },
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    ...tags?.length ? { tags } : {},
+    createdAt: current.sauces[id]?.createdAt ?? new Date(now).toISOString()
+  };
+  const next = { ...current.sauces, [id]: sauce };
+  await writeJsonAtomic(saucesPath(root), { version: SAUCES_VERSION, sauces: next });
+  holdUserSauces(Object.values(next));
+  return { ok: true, sauces: next, sauce };
+}
+async function deleteUserSauce(idOrName, root = dataDir()) {
+  const key = idOrName.trim();
+  if (!key)
+    return { ok: false, problems: ["Provide a sauce id or name."] };
+  if (BUILT_IN_IDS.has(key)) {
+    return { ok: false, problems: [`"${key}" is a built-in dipping sauce; only custom sauces can be removed.`] };
+  }
+  const current = await loadUserSauces(root);
+  const low = key.toLowerCase();
+  const match = current.sauces[key] ?? Object.values(current.sauces).find((s) => s.id.toLowerCase() === low || customSauceFoodId(s.id).toLowerCase() === low || s.name.toLowerCase() === low || s.nameEn.toLowerCase() === low);
+  if (!match) {
+    return { ok: false, problems: [`No custom dipping sauce matching "${key}".`] };
+  }
+  const { [match.id]: _gone, ...rest } = current.sauces;
+  await writeJsonAtomic(saucesPath(root), { version: SAUCES_VERSION, sauces: rest });
+  holdUserSauces(Object.values(rest));
+  return { ok: true, sauces: rest, removed: match };
+}
+
 // src/cooking/planner/trip.ts
 var about2 = (g3) => Math.max(10, Math.round(g3 / 10) * 10);
 function packQty(line2) {
@@ -11742,7 +11972,18 @@ function plateSummary(draft, day, slot, plate, lib, isZh) {
   if (freshParts.length) {
     methodClauses.push(isZh ? `现熟：${freshParts.join("；")}` : `Cook fresh: ${freshParts.join("; ")}`);
   }
-  methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
+  const hasPanSear = plate.proteins.some((ref) => {
+    if (isBatchRef(ref)) {
+      const b = draft.batches.find((x) => x.id === ref.batch);
+      return !!b && pickMethodForFood(b.food, "protein", lib.kitchen, b.method).method === "pan_sear";
+    }
+    return pickMethodForFood(ref.food, "protein", lib.kitchen, ref.method).method === "pan_sear";
+  });
+  if (hasPanSear) {
+    methodClauses.push(isZh ? `已用部分预算油少油煎香；配「${sauceLabel}」拌匀/蘸食` : `Pan-seared with budgeted oil; serve with ${sauceLabel}`);
+  } else {
+    methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
+  }
   const minutes = Math.max(3, (reheatParts.length ? 4 : 0) + freshMin);
   return {
     name,
@@ -12608,10 +12849,12 @@ function inventoryToAutoHints(inv, lib) {
   const inventoryProteins = {};
   const staples = [];
   const vegs = [];
+  const haveIds = new Set;
   for (const item of Object.values(inv.items)) {
     if (item.grams <= 0)
       continue;
     const id = item.foodId;
+    haveIds.add(id);
     if (lib.foodBlocked(id))
       continue;
     const food = foodById(id);
@@ -12638,7 +12881,21 @@ function inventoryToAutoHints(inv, lib) {
         vegs.push(id);
     }
   }
-  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs };
+  const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
+  const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
+  const scoredBuiltIn = allSauces.filter((s) => !s.custom).map((s) => {
+    let matchedInv = 0;
+    let missing = 0;
+    for (const line2 of s.lines) {
+      if (haveIds.has(line2.food))
+        matchedInv++;
+      else if (!foodById(line2.food)?.assumedHome)
+        missing++;
+    }
+    return { id: s.id, matchedInv, missing, sodium: sauceTotals(s).sodium };
+  }).filter((x) => x.matchedInv > 0 && x.missing <= 1).sort((a, b) => a.missing - b.missing || b.matchedInv - a.matchedInv || a.sodium - b.sodium).map((x) => x.id);
+  const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
+  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs, preferSauces };
 }
 function carryoverFromStorage(inv, storage, shoppingItems, now) {
   const items3 = { ...inv.items };
@@ -13940,7 +14197,7 @@ function redraft(draft, asked, ctx, before) {
 }
 
 // src/cooking/state.ts
-import { join as join4 } from "node:path";
+import { join as join5 } from "node:path";
 
 // src/cooking/region.ts
 var CN_ZONES = new Set([
@@ -13967,19 +14224,19 @@ function hostRegion() {
 
 // src/cooking/state.ts
 function prefsPath(root = dataDir()) {
-  return join4(cookingDir(root), "prefs.json");
+  return join5(cookingDir(root), "prefs.json");
 }
 function planPath(root = dataDir()) {
-  return join4(cookingDir(root), "plan.json");
+  return join5(cookingDir(root), "plan.json");
 }
 function draftPath(root = dataDir()) {
-  return join4(cookingDir(root), "draft.json");
+  return join5(cookingDir(root), "draft.json");
 }
 function historyPath(root = dataDir()) {
-  return join4(cookingDir(root), "history.json");
+  return join5(cookingDir(root), "history.json");
 }
 function inventoryPath(root = dataDir()) {
-  return join4(cookingDir(root), "inventory.json");
+  return join5(cookingDir(root), "inventory.json");
 }
 function defaultPrefs() {
   return {
@@ -14257,6 +14514,7 @@ function applyRegionLocale(region) {
 }
 async function loadContext(root = dataDir(), now = Date.now()) {
   await loadUserDishes(root);
+  await loadUserSauces(root);
   const [health, prefs, planFile, draft, history, inventory] = await Promise.all([
     loadHealthProfile(root),
     loadCookingPrefs(root),
@@ -14838,7 +15096,7 @@ var foodLabel = (id) => {
 };
 var dishLabel = (d, fallback) => d ? isZh() ? d.name : d.nameEn : fallback;
 var sauceLabel = (id) => {
-  const s = DIPPING_SAUCES.find((x) => x.id === id);
+  const s = sauceById(id);
   return s ? isZh() ? s.name : s.nameEn : id;
 };
 var partLabel = (part) => isZh() ? translate(getLocale(), `meals.draft.part.${part}`) : part;
@@ -15637,16 +15895,20 @@ function formatComponentDraftText(draftFile, result, lib) {
 }
 async function listComponentSauces(root = dataDir()) {
   const ctx = await loadContext(root);
+  const zh4 = isZh();
   const lib = planLibrary(libraryContextProfile(ctx));
-  const sauces = DIPPING_SAUCES.map((s) => {
+  const sauces = allDippingSauces().map((s) => {
     const blocked = sauceBlocked(s, lib);
     const t2 = sauceTotals(s);
+    const servingG = Math.round(s.lines.reduce((sum, l) => sum + l.grams, 0) * 10) / 10;
     return {
       id: s.id,
       name: s.name,
       nameEn: s.nameEn,
       note: s.note,
       noteEn: s.noteEn,
+      custom: Boolean(s.custom),
+      servingG,
       blocked,
       kcal: Math.round(t2.kcal),
       addedFatG: Math.round(t2.addedFat * 10) / 10,
@@ -15655,9 +15917,100 @@ async function listComponentSauces(root = dataDir()) {
     };
   });
   const allowed = sauces.filter((s) => !s.blocked);
-  const lines2 = allowed.map((s) => `- ${s.id}: ${s.nameEn} (${s.name}) — ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`);
+  const lines2 = allowed.map((s) => {
+    const tag2 = s.custom ? zh4 ? " [自建/外购]" : " [custom]" : "";
+    return zh4 ? `- ${s.id}${tag2}: ${s.name} (${s.nameEn}) — 每份 ${s.servingG}g，${s.kcal} kcal，脂肪 ${s.addedFatG}g，钠 ${s.sodiumMg}mg | ${s.note}` : `- ${s.id}${tag2}: ${s.nameEn} (${s.name}) — ${s.servingG}g/serving, ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`;
+  });
   return ok({ sauces: allowed, all: sauces }, lines2.length ? lines2.join(`
-`) : "No dipping sauces compatible with dislikes.");
+`) : zh4 ? "没有与当前忌口兼容的蘸料。" : "No dipping sauces compatible with dislikes.");
+}
+async function addComponentSauce(input, root = dataDir(), now = Date.now()) {
+  await loadContext(root, now);
+  const zh4 = isZh();
+  const name = input.name.trim();
+  if (!name) {
+    return fail({ error: "invalid_name" }, zh4 ? "蘸料名称不能为空。" : "Sauce name is required.");
+  }
+  const servingG = input.servingG ?? 15;
+  if (!Number.isFinite(servingG) || servingG <= 0) {
+    return fail({ error: "invalid_serving" }, zh4 ? "每份克数必须大于 0。" : "Serving size (g) must be > 0.");
+  }
+  const kcalRaw = input.kcal;
+  const proteinRaw = input.protein ?? 0;
+  const fatRaw = input.fat ?? 0;
+  const carbsRaw = input.carbs ?? 0;
+  const sodiumRaw = input.sodium;
+  for (const [k, v] of Object.entries({ kcal: kcalRaw, protein: proteinRaw, fat: fatRaw, carbs: carbsRaw, sodium: sodiumRaw })) {
+    if (!Number.isFinite(v) || v < 0) {
+      return fail({ error: "invalid_nutrition", field: k }, zh4 ? `${k} 必须是非负数字。` : `${k} must be a non-negative number.`);
+    }
+  }
+  const mult = input.perServing ? 100 / servingG : 1;
+  const saved = await saveUserSauce({
+    name,
+    ...input.nameEn?.trim() ? { nameEn: input.nameEn.trim() } : {},
+    ...input.id?.trim() ? { id: input.id.trim() } : {},
+    servingG,
+    per100g: {
+      kcal: kcalRaw * mult,
+      protein: proteinRaw * mult,
+      fat: fatRaw * mult,
+      carbs: carbsRaw * mult,
+      sodium: sodiumRaw * mult
+    },
+    ...input.note?.trim() ? { note: input.note.trim() } : {}
+  }, root, now);
+  if (!saved.ok) {
+    return fail({ error: "save_failed", problems: saved.problems }, saved.problems.join(`
+`));
+  }
+  const sauce = saved.sauce;
+  const foodId = customSauceFoodId(sauce.id);
+  let inventoryGrams;
+  if (input.haveGrams !== undefined && input.haveGrams !== false) {
+    const g3 = typeof input.haveGrams === "number" && Number.isFinite(input.haveGrams) && input.haveGrams > 0 ? Math.round(input.haveGrams) : Math.max(100, Math.round(sauce.servingG * 10));
+    await setInventoryItem(foodId, g3, { where: "pantry" }, root, now);
+    inventoryGrams = g3;
+  }
+  const perServingKcal = Math.round(sauce.per100g.kcal * sauce.servingG / 100);
+  const perServingFat = Math.round(sauce.per100g.fat * sauce.servingG / 100 * 10) / 10;
+  const perServingSodium = Math.round(sauce.per100g.sodium * sauce.servingG / 100);
+  const highSodium = perServingSodium > 600;
+  const warning = highSodium ? zh4 ? "提示：这款蘸料含钠偏高，排餐时求解器会自动控量确保全天 ≤ 2000mg。" : "Heads-up: this dip is high in sodium; the solver will automatically scale it down to keep daily sodium <= 2000mg." : null;
+  const lines2 = zh4 ? [
+    `已保存自建/外购蘸料：${sauce.name}（id=${sauce.id}）`,
+    `  每份 ${sauce.servingG}g：约 ${perServingKcal} kcal，脂肪 ${perServingFat}g，钠 ${perServingSodium}mg`,
+    ...inventoryGrams !== undefined ? [`  已同步记入家庭库存：${inventoryGrams}g（常温干货与调味）`] : [],
+    ...warning ? [`  ${warning}`] : []
+  ] : [
+    `Saved custom dipping sauce: ${sauce.nameEn} (id=${sauce.id})`,
+    `  Per serving (${sauce.servingG}g): ~${perServingKcal} kcal, ${perServingFat}g fat, ${perServingSodium}mg Na`,
+    ...inventoryGrams !== undefined ? [`  Recorded in home inventory: ${inventoryGrams}g (Pantry)`] : [],
+    ...warning ? [`  ${warning}`] : []
+  ];
+  return ok({
+    sauce,
+    foodId,
+    perServing: {
+      servingG: sauce.servingG,
+      kcal: perServingKcal,
+      fat: perServingFat,
+      sodiumMg: perServingSodium
+    },
+    ...inventoryGrams !== undefined ? { inventoryGrams } : {},
+    ...warning ? { warning } : {}
+  }, lines2.join(`
+`));
+}
+async function removeComponentSauce(idOrName, root = dataDir()) {
+  await loadContext(root);
+  const zh4 = isZh();
+  const res = await deleteUserSauce(idOrName, root);
+  if (!res.ok) {
+    return fail({ error: "not_found", problems: res.problems }, res.problems.join(`
+`));
+  }
+  return ok({ removed: res.removed }, zh4 ? `已删除自建/外购蘸料：${res.removed.name}（${res.removed.id}）。` : `Removed custom dipping sauce: ${res.removed.nameEn} (${res.removed.id}).`);
 }
 async function listComponentFoods(opts = {}, root = dataDir()) {
   const ctx = await loadContext(root);
@@ -15805,8 +16158,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
   }
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
-  const hasInventory = opts.useInventory !== false && Object.keys(ctx.inventory.items).length > 0;
-  const hints = hasInventory ? inventoryToAutoHints(ctx.inventory, lib) : null;
+  const hints = opts.useInventory !== false ? inventoryToAutoHints(ctx.inventory, lib) : null;
   const onlyIdSet = new Set;
   if (opts.onlyProteins?.length) {
     for (const q of opts.onlyProteins) {
@@ -15890,6 +16242,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
   }
   const hintStaples = hints ? hints.staples.filter(hintAllowedOther) : [];
   const effectiveStaples = opts.staples?.length ? opts.staples : ctx.prefs.preferredStaples?.length ? ctx.prefs.preferredStaples : hintStaples.length ? hintStaples : undefined;
+  const mergedPreferSauces = hints?.preferSauces.length ? [...new Set([...opts.preferSauces ?? [], ...hints.preferSauces])] : opts.preferSauces;
   const generated = autoGenerateComponentDraft({
     ...opts,
     ...mergedPreferProteins?.length ? { preferProteins: mergedPreferProteins } : {},
@@ -15897,6 +16250,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     ...Object.keys(mergedRaw).length ? { raw: mergedRaw } : {},
     ...Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {},
     ...effectiveStaples ? { staples: effectiveStaples } : {},
+    ...mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {},
     days,
     startOffset: offset,
     recentFoods
@@ -16753,14 +17107,14 @@ function computeComponentPrepKey(solved, draft, sessionId, devices, burners, peo
     grams: Math.round(b.totalGrams * people)
   }));
   const raw = JSON.stringify({
-    v: 2,
+    v: 3,
     mode: "component",
     pots,
     devices: [...devices].sort(),
     burners,
     batches: draft.batches.filter((b) => b.session === sessionId).map((b) => [b.id, b.rawG ?? null])
   });
-  return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+  return createHash2("sha256").update(raw).digest("hex").slice(0, 16);
 }
 function computePrepKey(solved, draft, sessionId, devices, burners, people) {
   const pots = solved.batches.filter((b) => b.session === sessionId).map((b) => ({
@@ -16776,7 +17130,7 @@ function computePrepKey(solved, draft, sessionId, devices, burners, people) {
     burners,
     batches: draft.batches.filter((b) => b.session === sessionId).map((b) => [b.id, b.rawG ?? null])
   });
-  return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+  return createHash2("sha256").update(raw).digest("hex").slice(0, 16);
 }
 function selectSession(rec, rawSessions, requestedSessionId) {
   const sorted = sortSessions(rawSessions);
@@ -16878,6 +17232,53 @@ function resolvePrepContext(ctx, requestedSessionId) {
     const scopedSp = scopeComponentStorageToSession(sp2, draft2, session2.id, sel2.isFirst, people);
     const rawDefaultSteps = defaultComponentPrepSteps(draft2, solved2, devices, people, session2.id, burners);
     const defaultSteps = rawDefaultSteps.length ? renumber(rawDefaultSteps, schedule(rawDefaultSteps, { burners }).order) : undefined;
+    const sortedSessions = sortSessions(draft2.sessions);
+    const flavorIds = [];
+    const seenFlavorIds = new Set;
+    const addFlavor = (sauceId) => {
+      if (!sauceId || seenFlavorIds.has(sauceId))
+        return;
+      seenFlavorIds.add(sauceId);
+      flavorIds.push(sauceId);
+    };
+    for (const b of sessionBatches2) {
+      for (const m of b.meals) {
+        const plate = draft2.days[m.day - 1]?.[m.slot];
+        if (plate?.sauce)
+          addFlavor(plate.sauce);
+      }
+    }
+    if (!flavorIds.length) {
+      draft2.days.forEach((d, idx) => {
+        const day = idx + 1;
+        for (const slot of ["lunch", "dinner"]) {
+          if (sessionForMeal(sortedSessions, { day, slot })?.id === session2.id) {
+            addFlavor(d[slot].sauce);
+          }
+        }
+      });
+    }
+    const flavors = flavorIds.flatMap((fid) => {
+      const s = sauceById(fid);
+      if (!s)
+        return [];
+      const t2 = sauceTotals(s);
+      const servingG = Math.round(s.lines.reduce((sum, l) => sum + l.grams, 0) * 10) / 10;
+      const ingredients = s.custom ? zh5 ? "外购/自建蘸料（按营养标签计）" : "Store-bought/custom dip (label nutrition)" : s.lines.map((l) => `${foodLabel(l.food)} ${l.grams}g`).join(zh5 ? "、" : ", ");
+      return [
+        {
+          id: s.id,
+          name: zh5 ? s.name : s.nameEn,
+          custom: Boolean(s.custom),
+          servingG,
+          kcal: Math.round(t2.kcal),
+          fat: Math.round(t2.addedFat * 10) / 10,
+          sodiumMg: Math.round(t2.sodium),
+          ingredients,
+          note: zh5 ? s.note : s.noteEn
+        }
+      ];
+    });
     return {
       ok: true,
       prep: {
@@ -16887,6 +17288,7 @@ function resolvePrepContext(ctx, requestedSessionId) {
         lib: checked2.lib,
         batchIds: sessionBatches2.map((b) => b.id),
         pots: pots2,
+        ...flavors.length ? { flavors } : {},
         sessionId: session2.id,
         sessionDate: addDays(plan.planner.start, session2.day - 1),
         sessionPart: session2.part,
@@ -17041,6 +17443,10 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     ...pots.map((p) => `  - [${p.id}] ${p.name}（${p.portions} 份）：${p.method}
     食材：${p.rows.map((r) => r.weightBasis === "dry_for_cooked" && r.cookedGrams ? `${r.name} ${r.grams}g 干米 → 约 ${r.cookedGrams}g 熟` : `${r.name} ${r.grams}g`).join("、")}`),
     ...prep.storage.rice ? [`米饭：${prep.storage.rice.detail}`] : [],
+    ...prep.flavors?.length ? [
+      "本轮搭配蘸料/风味：",
+      ...prep.flavors.map((fl) => `  - ${fl.name}${fl.custom ? " [自建/外购]" : ""}（${fl.servingG}g，约 ${fl.kcal} kcal / ${fl.sodiumMg}mg 钠）：${fl.ingredients}`)
+    ] : [],
     "容器：",
     ...prep.storage.containers.map((c) => `  - ${c.name}：${c.count}`),
     "收纳方式：",
@@ -17059,6 +17465,10 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     ...pots.map((p) => `  - [${p.id}] ${p.name} (${p.portions} portions): ${p.method}
     Ingredients: ${p.rows.map((r) => r.weightBasis === "dry_for_cooked" && r.cookedGrams ? `${r.name} ${r.grams}g dry (~${r.cookedGrams}g cooked)` : `${r.name} ${r.grams}g`).join(", ")}`),
     ...prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : [],
+    ...prep.flavors?.length ? [
+      "Paired dips / flavors:",
+      ...prep.flavors.map((fl) => `  - ${fl.name}${fl.custom ? " [custom]" : ""} (${fl.servingG}g, ~${fl.kcal} kcal / ${fl.sodiumMg}mg Na): ${fl.ingredients}`)
+    ] : [],
     "Containers:",
     ...prep.storage.containers.map((c) => `  - ${c.name}: ${c.count}`),
     "Storage:",
@@ -17075,6 +17485,7 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     date: prep.sessionDate,
     part: prep.sessionPart,
     pots,
+    ...prep.flavors?.length ? { flavors: prep.flavors } : {},
     storage: prep.storage,
     devices: prep.devices,
     burners: prep.burners,
@@ -17329,7 +17740,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
 // src/cooking/usda.ts
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname as dirname2, join as join5, resolve as resolve2 } from "node:path";
+import { dirname as dirname2, join as join6, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 function findScriptPath() {
   const selfPath = (() => {
@@ -17344,7 +17755,7 @@ function findScriptPath() {
   const candidates2 = [
     resolve2(here, "../../skills/cooking/scripts/nutrition.py"),
     resolve2(here, "../skills/cooking/scripts/nutrition.py"),
-    join5(process.cwd(), "skills/cooking/scripts/nutrition.py")
+    join6(process.cwd(), "skills/cooking/scripts/nutrition.py")
   ];
   for (const p of candidates2) {
     if (existsSync(p))
@@ -17400,6 +17811,8 @@ var BOOLEAN_FLAGS = new Set([
   "batch",
   "fresh",
   "inventory",
+  "per-serving",
+  "perServing",
   "help"
 ]);
 function parseCliArgs(argv) {
@@ -17663,6 +18076,8 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
+  component sauce-add <name> --kcal <n> --sodium <mg> [--fat <g>] [--carbs <g>] [--protein <g>] [--serving <g>] [--per-serving] [--id <id>] [--note <text>] [--have [grams]]
+  component sauce-remove <id-or-name>
   component foods [--kind protein|staple|veg] [--batch|--fresh]
   inventory show
   inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
@@ -18088,6 +18503,79 @@ ${PROFILE_HELP}`);
           return;
         return emit(await listComponentSauces(args.dir), args.json);
       }
+      if (sub === "sauce-add") {
+        if (rejectUnknownFlags(args.flags, [
+          "kcal",
+          "sodium",
+          "fat",
+          "carbs",
+          "protein",
+          "serving",
+          "per-serving",
+          "perServing",
+          "id",
+          "note",
+          "name-en",
+          "nameEn",
+          "have",
+          "help"
+        ], args.json, "cooking component sauce-add")) {
+          return;
+        }
+        const name = rest[0]?.trim();
+        const kcal = numFlag(args.flags, "kcal");
+        const sodium = numFlag(args.flags, "sodium");
+        if (!name || kcal === undefined || sodium === undefined) {
+          return failOutput(args.json, "Usage: cooking component sauce-add <name> --kcal <n> --sodium <mg> [--fat <g>] [--carbs <g>] [--protein <g>] [--serving <g>] [--per-serving] [--id <id>] [--note <text>] [--have [grams]]");
+        }
+        const perServingFlag = args.flags["per-serving"] !== undefined ? boolFlag(args.flags, "per-serving") : boolFlag(args.flags, "perServing");
+        if (perServingFlag.invalid)
+          return failOutput(args.json, perServingFlag.invalid);
+        let haveGrams;
+        const rawHave = args.flags.have;
+        if (rawHave === true) {
+          if (rest[1] !== undefined && /^\d+(\.\d+)?$/.test(rest[1])) {
+            haveGrams = Number(rest[1]);
+          } else {
+            haveGrams = true;
+          }
+        } else if (typeof rawHave === "string") {
+          if (rawHave === "true")
+            haveGrams = true;
+          else if (rawHave === "false")
+            haveGrams = false;
+          else {
+            const parsed = Number(rawHave);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+              return failOutput(args.json, `Invalid --have value "${rawHave}". Expected grams >= 0.`);
+            }
+            haveGrams = parsed > 0 ? parsed : false;
+          }
+        }
+        return emit(await addComponentSauce({
+          name,
+          ...strFlag(args.flags, "name-en") ?? strFlag(args.flags, "nameEn") ? { nameEn: strFlag(args.flags, "name-en") ?? strFlag(args.flags, "nameEn") } : {},
+          ...strFlag(args.flags, "id") ? { id: strFlag(args.flags, "id") } : {},
+          servingG: numFlag(args.flags, "serving"),
+          perServing: perServingFlag.value,
+          kcal,
+          protein: numFlag(args.flags, "protein"),
+          fat: numFlag(args.flags, "fat"),
+          carbs: numFlag(args.flags, "carbs"),
+          sodium,
+          ...strFlag(args.flags, "note") ? { note: strFlag(args.flags, "note") } : {},
+          ...haveGrams !== undefined ? { haveGrams } : {}
+        }, args.dir), args.json);
+      }
+      if (sub === "sauce-remove") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking component sauce-remove"))
+          return;
+        const idOrName = rest.join(" ").trim();
+        if (!idOrName) {
+          return failOutput(args.json, "Usage: cooking component sauce-remove <id-or-name>");
+        }
+        return emit(await removeComponentSauce(idOrName, args.dir), args.json);
+      }
       if (sub === "foods") {
         if (rejectUnknownFlags(args.flags, ["kind", "batch", "fresh", "help"], args.json, "cooking component foods"))
           return;
@@ -18158,7 +18646,7 @@ ${PROFILE_HELP}`);
           apply: applyFlag.value
         }, args.dir), args.json);
       }
-      return failOutput(args.json, `Unknown component subcommand "${sub}". Use: auto, propose, apply, sauces, foods.`);
+      return failOutput(args.json, `Unknown component subcommand "${sub}". Use: auto, propose, apply, sauces, sauce-add, sauce-remove, foods.`);
     }
     case "usda": {
       if (!sub) {

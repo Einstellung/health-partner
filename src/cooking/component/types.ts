@@ -9,6 +9,7 @@ export type ComponentCookMethod =
   | "pressure_cook"
   | "roast"
   | "air_fryer"
+  | "pan_sear"
   | "microwave"
   | "boil"
   | "raw";
@@ -29,6 +30,7 @@ export interface DippingSauce {
   note: string;
   noteEn: string;
   lines: readonly SauceLine[];
+  custom?: boolean;
 }
 
 export type ComponentRef = { batch: string } | { food: string; method?: ComponentCookMethod };
@@ -81,6 +83,7 @@ const VALID_METHODS = new Set<string>([
   "pressure_cook",
   "roast",
   "air_fryer",
+  "pan_sear",
   "microwave",
   "boil",
   "raw",

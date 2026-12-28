@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { failOutput, printOutput } from "../shared/format";
 import { dataDir } from "../shared/store";
 import {
+  addComponentSauce,
   addShoppingItem,
   addUserDish,
   applyDraft,
@@ -19,6 +20,7 @@ import {
   proposeDraft,
   rateDish,
   recordDeviation,
+  removeComponentSauce,
   removeInventoryItem,
   removeShoppingItem,
   removeUserDishById,
@@ -71,6 +73,8 @@ const BOOLEAN_FLAGS = new Set<string>([
   "batch",
   "fresh",
   "inventory",
+  "per-serving",
+  "perServing",
   "help",
 ]);
 
@@ -313,6 +317,8 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`,
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
+  component sauce-add <name> --kcal <n> --sodium <mg> [--fat <g>] [--carbs <g>] [--protein <g>] [--serving <g>] [--per-serving] [--id <id>] [--note <text>] [--have [grams]]
+  component sauce-remove <id-or-name>
   component foods [--kind protein|staple|veg] [--batch|--fresh]
   inventory show
   inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
@@ -684,6 +690,96 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
         if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking component sauces")) return;
         return emit(await listComponentSauces(args.dir), args.json);
       }
+      if (sub === "sauce-add") {
+        if (
+          rejectUnknownFlags(
+            args.flags,
+            [
+              "kcal",
+              "sodium",
+              "fat",
+              "carbs",
+              "protein",
+              "serving",
+              "per-serving",
+              "perServing",
+              "id",
+              "note",
+              "name-en",
+              "nameEn",
+              "have",
+              "help",
+            ],
+            args.json,
+            "cooking component sauce-add",
+          )
+        ) {
+          return;
+        }
+        const name = rest[0]?.trim();
+        const kcal = numFlag(args.flags, "kcal");
+        const sodium = numFlag(args.flags, "sodium");
+        if (!name || kcal === undefined || sodium === undefined) {
+          return failOutput(
+            args.json,
+            "Usage: cooking component sauce-add <name> --kcal <n> --sodium <mg> [--fat <g>] [--carbs <g>] [--protein <g>] [--serving <g>] [--per-serving] [--id <id>] [--note <text>] [--have [grams]]",
+          );
+        }
+        const perServingFlag =
+          args.flags["per-serving"] !== undefined
+            ? boolFlag(args.flags, "per-serving")
+            : boolFlag(args.flags, "perServing");
+        if (perServingFlag.invalid) return failOutput(args.json, perServingFlag.invalid);
+        let haveGrams: number | boolean | undefined;
+        const rawHave = args.flags.have;
+        if (rawHave === true) {
+          if (rest[1] !== undefined && /^\d+(\.\d+)?$/.test(rest[1])) {
+            haveGrams = Number(rest[1]);
+          } else {
+            haveGrams = true;
+          }
+        } else if (typeof rawHave === "string") {
+          if (rawHave === "true") haveGrams = true;
+          else if (rawHave === "false") haveGrams = false;
+          else {
+            const parsed = Number(rawHave);
+            if (!Number.isFinite(parsed) || parsed < 0) {
+              return failOutput(args.json, `Invalid --have value "${rawHave}". Expected grams >= 0.`);
+            }
+            haveGrams = parsed > 0 ? parsed : false;
+          }
+        }
+        return emit(
+          await addComponentSauce(
+            {
+              name,
+              ...(strFlag(args.flags, "name-en") ?? strFlag(args.flags, "nameEn")
+                ? { nameEn: strFlag(args.flags, "name-en") ?? strFlag(args.flags, "nameEn") }
+                : {}),
+              ...(strFlag(args.flags, "id") ? { id: strFlag(args.flags, "id") } : {}),
+              servingG: numFlag(args.flags, "serving"),
+              perServing: perServingFlag.value,
+              kcal,
+              protein: numFlag(args.flags, "protein"),
+              fat: numFlag(args.flags, "fat"),
+              carbs: numFlag(args.flags, "carbs"),
+              sodium,
+              ...(strFlag(args.flags, "note") ? { note: strFlag(args.flags, "note") } : {}),
+              ...(haveGrams !== undefined ? { haveGrams } : {}),
+            },
+            args.dir,
+          ),
+          args.json,
+        );
+      }
+      if (sub === "sauce-remove") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking component sauce-remove")) return;
+        const idOrName = rest.join(" ").trim();
+        if (!idOrName) {
+          return failOutput(args.json, "Usage: cooking component sauce-remove <id-or-name>");
+        }
+        return emit(await removeComponentSauce(idOrName, args.dir), args.json);
+      }
       if (sub === "foods") {
         if (rejectUnknownFlags(args.flags, ["kind", "batch", "fresh", "help"], args.json, "cooking component foods")) return;
         const bFlag = boolFlag(args.flags, "batch");
@@ -758,7 +854,7 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
           args.json,
         );
       }
-      return failOutput(args.json, `Unknown component subcommand "${sub}". Use: auto, propose, apply, sauces, foods.`);
+      return failOutput(args.json, `Unknown component subcommand "${sub}". Use: auto, propose, apply, sauces, sauce-add, sauce-remove, foods.`);
     }
 
     case "usda": {

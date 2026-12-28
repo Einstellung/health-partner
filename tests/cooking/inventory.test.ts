@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { holdUserSauces, toVirtualFood, type CustomDippingSauce } from "../../src/cooking/component/user-sauces";
 import {
   carryoverFromStorage,
   defaultGramsForFood,
@@ -266,6 +267,43 @@ describe("inventory helpers", () => {
       expect(ctx.inventory.items.chicken_tender).toMatchObject({ foodId: "chicken_tender", grams: 500, where: "fridge" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test("inventoryToAutoHints prioritizes custom dipping sauces then matching built-in pantry sauces", () => {
+    const customSauce: CustomDippingSauce = {
+      id: "custom_yuzu_dip",
+      name: "柚子醋蘸汁",
+      nameEn: "Yuzu Dip",
+      servingG: 15,
+      per100g: { kcal: 80, protein: 2, fat: 0, carbs: 16, sodium: 2000 },
+      tags: [],
+      createdAt: ts,
+    };
+    try {
+      holdUserSauces([customSauce]);
+      expect(foodById(toVirtualFood(customSauce).id)?.zh).toBe("柚子醋蘸汁");
+
+      const inv: CookingInventory = {
+        updatedAt: ts,
+        items: {
+          sesame_paste: { foodId: "sesame_paste", grams: 250, where: "pantry", updatedAt: ts },
+          reduced_salt_soy_sauce: { foodId: "reduced_salt_soy_sauce", grams: 500, where: "pantry", updatedAt: ts },
+          rice_vinegar: { foodId: "rice_vinegar", grams: 500, where: "pantry", updatedAt: ts },
+          garlic_paste: { foodId: "garlic_paste", grams: 200, where: "pantry", updatedAt: ts },
+        },
+      };
+      const hints = inventoryToAutoHints(inv, { foodBlocked: () => false });
+      expect(hints.preferSauces[0]).toBe("custom_yuzu_dip");
+      // sesame_soy has all 4 ingredients in inventory -> missing=0, matchedInv=4
+      expect(hints.preferSauces).toContain("sesame_soy");
+      expect(hints.preferSauces.indexOf("custom_yuzu_dip")).toBeLessThan(hints.preferSauces.indexOf("sesame_soy"));
+      // Unmatched soy-based sauce missing multiple specialty pastes should not rank ahead of sesame_soy
+      expect(hints.preferSauces.indexOf("sesame_soy")).toBeLessThan(
+        hints.preferSauces.indexOf("chopped_chili_soy") === -1 ? 999 : hints.preferSauces.indexOf("chopped_chili_soy"),
+      );
+    } finally {
+      holdUserSauces([]);
     }
   });
 });

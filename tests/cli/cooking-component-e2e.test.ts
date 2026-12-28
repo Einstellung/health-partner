@@ -917,3 +917,170 @@ test("live CN home-inventory scenario: inventory-first auto, auto-deduct, carryo
     rmSync(freshDir, { recursive: true, force: true });
   }
 });
+
+test("custom dipping sauces E2E: sauce-add (per-100g & --per-serving), sauces list, auto pick, prep show flavors, sauce-remove", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hp-comp-sauce-e2e-"));
+  const run = (args: string[]) => {
+    try {
+      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, HEALTH_PARTNER_DIR: dir },
+      });
+      return { status: 0, stdout, stderr: "" };
+    } catch (err) {
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+    }
+  };
+  try {
+    expect(
+      run([
+        "profile",
+        "set",
+        "--sex",
+        "f",
+        "--age",
+        "28",
+        "--height",
+        "165",
+        "--weight",
+        "58",
+        "--goal",
+        "maintain",
+        "--work",
+        "sedentary",
+        "--training-days",
+        "1,3,5",
+        "--training-time",
+        "evening",
+        "--people",
+        "1",
+        "--burners",
+        "2",
+        "--kitchen",
+        "stove,microwave,pressure_cooker",
+        "--region",
+        "CN",
+      ]).status,
+    ).toBe(0);
+
+    // 1. Add per-100g high-sodium dip (15g serving -> 1275mg Na -> heads-up!)
+    const addHighNa = run([
+      "--json",
+      "cooking",
+      "component",
+      "sauce-add",
+      "老干妈风味酱",
+      "--kcal",
+      "450",
+      "--fat",
+      "35",
+      "--carbs",
+      "20",
+      "--protein",
+      "10",
+      "--sodium",
+      "8500",
+      "--serving",
+      "15",
+      "--id",
+      "custom_lgm_dip",
+      "--have",
+      "200",
+    ]);
+    expect(addHighNa.status).toBe(0);
+    const highNaJson = JSON.parse(addHighNa.stdout) as {
+      sauce: { id: string };
+      perServing: { sodiumMg: number };
+      inventoryGrams: number;
+      warning?: string;
+    };
+    expect(highNaJson.sauce.id).toBe("custom_lgm_dip");
+    expect(highNaJson.perServing.sodiumMg).toBe(1275);
+    expect(highNaJson.inventoryGrams).toBe(200);
+    expect(highNaJson.warning).toContain("2000mg");
+
+    // 2. Add --per-serving dip (20g serving = 60 kcal, 200mg Na -> 300 kcal/100g, 1000mg Na/100g)
+    const addPerServing = run([
+      "--json",
+      "cooking",
+      "component",
+      "sauce-add",
+      "焙煎芝麻沙拉汁",
+      "--kcal",
+      "60",
+      "--fat",
+      "5",
+      "--carbs",
+      "3",
+      "--protein",
+      "1",
+      "--sodium",
+      "200",
+      "--serving",
+      "20",
+      "--per-serving",
+      "--id",
+      "custom_roasted_sesame",
+    ]);
+    expect(addPerServing.status).toBe(0);
+    const perServJson = JSON.parse(addPerServing.stdout) as {
+      sauce: { id: string; per100g: { kcal: number; sodium: number; fat: number } };
+      perServing: { kcal: number; sodiumMg: number };
+      warning?: string;
+    };
+    expect(perServJson.sauce.per100g.kcal).toBe(300);
+    expect(perServJson.sauce.per100g.sodium).toBe(1000);
+    expect(perServJson.sauce.per100g.fat).toBe(25);
+    expect(perServJson.perServing.sodiumMg).toBe(200);
+    expect(perServJson.warning).toBeUndefined();
+
+    // 3. `component sauces` lists both custom dips with badge and serving details
+    const listZh = run(["cooking", "component", "sauces"]);
+    expect(listZh.status).toBe(0);
+    expect(listZh.stdout).toContain("[自建/外购]");
+    expect(listZh.stdout).toContain("老干妈风味酱");
+    expect(listZh.stdout).toContain("焙煎芝麻沙拉汁");
+    expect(listZh.stdout).toContain("每份 15g");
+    expect(listZh.stdout).toContain("每份 20g");
+
+    const listEn = run(["--lang", "en", "cooking", "component", "sauces"]);
+    expect(listEn.status).toBe(0);
+    expect(listEn.stdout).toContain("[custom]");
+
+    // 4. `component auto` picks the registered custom dips automatically
+    const autoRes = run(["--json", "cooking", "component", "auto", "--days", "3", "--start", "1", "--apply"]);
+    expect(autoRes.status).toBe(0);
+    const autoJson = JSON.parse(autoRes.stdout) as {
+      draft: { draft: { days: { lunch: { sauce: string }; dinner: { sauce: string } }[] } };
+      totals: { sodium: number }[];
+    };
+    const usedSauces = new Set(
+      autoJson.draft.draft.days.flatMap((d) => [d.lunch.sauce, d.dinner.sauce]),
+    );
+    expect(usedSauces.has("custom_lgm_dip") || usedSauces.has("custom_roasted_sesame")).toBe(true);
+    for (const day of autoJson.totals) {
+      expect(day.sodium).toBeLessThanOrEqual(2000);
+    }
+
+    // 5. `cooking prep show` displays paired dips / flavors in both zh and en
+    const prepZh = run(["cooking", "prep", "show"]);
+    expect(prepZh.status).toBe(0);
+    expect(prepZh.stdout).toContain("本轮搭配蘸料/风味：");
+    expect(prepZh.stdout).toContain("老干妈风味酱");
+
+    const prepEn = run(["--lang", "en", "cooking", "prep", "show"]);
+    expect(prepEn.status).toBe(0);
+    expect(prepEn.stdout).toContain("Paired dips / flavors:");
+
+    // 6. `cooking component sauce-remove` deletes custom dip cleanly
+    const remRes = run(["cooking", "component", "sauce-remove", "custom_roasted_sesame"]);
+    expect(remRes.status).toBe(0);
+    const listAfter = run(["cooking", "component", "sauces"]);
+    expect(listAfter.status).toBe(0);
+    expect(listAfter.stdout).not.toContain("custom_roasted_sesame");
+    expect(listAfter.stdout).toContain("custom_lgm_dip");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

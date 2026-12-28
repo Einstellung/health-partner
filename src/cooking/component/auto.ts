@@ -18,7 +18,7 @@ import {
   listCatalogFoods,
 } from "./catalog";
 import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./checks";
-import { DIPPING_SAUCES, sauceBlocked, sauceTotals } from "./sauces";
+import { allDippingSauces, sauceBlocked, sauceTotals } from "./sauces";
 import {
   isBatchRef,
   type ComponentBatch,
@@ -400,7 +400,7 @@ export function fillComponentDraft(
 
   // Deterministic repair loop on solved problems.
   let res = checkComponentDraft(draft, ctx, { storage: false });
-  const allowedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null).sort(
+  const allowedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null).sort(
     (a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium,
   );
   const dayHasLegume = (dayNum: number) => {
@@ -689,12 +689,11 @@ export interface AutoComponentOptions {
   staples?: string[];
   vegs?: string[];
   sauces?: string[];
+  preferSauces?: string[];
   raw?: Record<string, number>;
   inventoryProteins?: Record<string, number>;
   recentFoods?: ReadonlySet<string>;
 }
-
-const KNOWN_SAUCE_MAP = new Map(DIPPING_SAUCES.map((s) => [s.id, s.id]));
 
 function resolveFoodHint(query: string, kind: ComponentKind, lib: PlanLibrary): string | null {
   const q = query.trim();
@@ -717,15 +716,15 @@ function resolveFoodHint(query: string, kind: ComponentKind, lib: PlanLibrary): 
 function resolveSauceHint(query: string, lib: PlanLibrary): string | null {
   const q = query.trim().toLowerCase();
   if (!q) return null;
-  const direct = KNOWN_SAUCE_MAP.get(q);
+  const available = allDippingSauces();
+  const direct = available.find((s) => s.id.toLowerCase() === q);
   if (direct) {
-    const s = DIPPING_SAUCES.find((x) => x.id === direct)!;
-    return sauceBlocked(s, lib) ? null : s.id;
+    return sauceBlocked(direct, lib) ? null : direct.id;
   }
-  const hit = DIPPING_SAUCES.find(
+  const hit = available.find(
     (s) =>
       !sauceBlocked(s, lib) &&
-      (s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q) || s.id.includes(q)),
+      (s.name.toLowerCase().includes(q) || s.nameEn.toLowerCase().includes(q) || s.id.toLowerCase().includes(q)),
   );
   return hit?.id ?? null;
 }
@@ -1220,7 +1219,10 @@ export function autoGenerateComponentDraft(
     ...freshVegPool.filter((v) => !hintedVegs.includes(v)),
   ].slice(0, days >= 5 ? 5 : 4);
 
-  const unblockedSauces = DIPPING_SAUCES.filter((s) => sauceBlocked(s, lib) === null);
+  const unblockedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
+  const resolvedPreferSauces = (opts.preferSauces ?? [])
+    .map((q) => resolveSauceHint(q, lib))
+    .filter((x): x is string => !!x);
   const prioritizedSauces = DEFAULT_SAUCE_PRIORITY.map((id) => unblockedSauces.find((s) => s.id === id))
     .filter((s): s is (typeof unblockedSauces)[number] => !!s);
   const extraSauces = unblockedSauces
@@ -1228,7 +1230,7 @@ export function autoGenerateComponentDraft(
     .sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
   const saucesPool = hintedSauces.length
     ? hintedSauces
-    : [...prioritizedSauces, ...extraSauces].slice(0, 3).map((s) => s.id);
+    : [...new Set([...resolvedPreferSauces, ...prioritizedSauces.map((s) => s.id), ...extraSauces.map((s) => s.id)])].slice(0, 3);
   const fallbackSauce = saucesPool[0] ?? "black_pepper_garlic";
 
   // Build ordered meal slots

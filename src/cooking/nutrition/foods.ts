@@ -215,6 +215,18 @@ export const FOODS: readonly Food[] = [...FOOD_TABLE, ...COMPOUND_SEASONINGS, ..
 
 const BY_ID: ReadonlyMap<string, Food> = new Map(FOODS.map((f) => [f.id, f]));
 
+let userFoodsList: readonly Food[] = [];
+let userFoodById: ReadonlyMap<string, Food> = new Map();
+
+export function holdUserFoods(foods: readonly Food[]): void {
+  userFoodsList = [...foods];
+  userFoodById = new Map(userFoodsList.map((f) => [f.id, f]));
+}
+
+export function userFoods(): readonly Food[] {
+  return userFoodsList;
+}
+
 const norm = (s: string) => s.trim().replace(/\s+/g, "").replace(/\(/g, "（").replace(/\)/g, "）").toLowerCase();
 const stripNote = (s: string) => s.replace(/（[^）]*）$/, "");
 
@@ -233,7 +245,7 @@ const BY_NAME: ReadonlyMap<string, Food> = (() => {
 })();
 
 export function foodById(id: string): Food | undefined {
-  return BY_ID.get(id);
+  return BY_ID.get(id) ?? userFoodById.get(id);
 }
 
 /** Generic pantry/everyday query aliases mapped to one or more food ids (keyed by norm(query)). */
@@ -291,7 +303,8 @@ const DRY_ALIAS_IDS: Readonly<Record<string, string>> = {
 export function findFoodCandidates(nameOrId: string): Food[] {
   const trimmed = nameOrId.trim();
   if (!trimmed) return [];
-  const exact = BY_ID.get(trimmed) ?? BY_ID.get(trimmed.toLowerCase().replace(/[\s-]+/g, "_"));
+  const normId = trimmed.toLowerCase().replace(/[\s-]+/g, "_");
+  const exact = BY_ID.get(trimmed) ?? BY_ID.get(normId) ?? userFoodById.get(trimmed) ?? userFoodById.get(normId);
   if (exact) return [exact];
   const genericIds = GENERIC_CATEGORY_ALIASES[norm(trimmed)];
   if (genericIds) {
@@ -308,7 +321,22 @@ export function findFoodCandidates(nameOrId: string): Food[] {
   const byEn = BY_EN.get(enKey(trimmed));
   if (byEn?.length) return [...byEn];
   const q = trimmed.toLowerCase();
-  return FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+  const builtIn = FOODS.filter((f) => f.en.toLowerCase() === q || f.id.toLowerCase() === q);
+  if (builtIn.length) return builtIn;
+  if (userFoodsList.length) {
+    const nq = norm(trimmed);
+    const ek = enKey(trimmed);
+    return userFoodsList.filter(
+      (f) =>
+        f.id.toLowerCase() === q ||
+        f.en.toLowerCase() === q ||
+        (f.en && enKey(f.en) === ek) ||
+        norm(f.zh) === nq ||
+        norm(stripNote(f.zh)) === nq ||
+        f.aliases.some((a) => norm(a) === nq || a.toLowerCase() === q),
+    );
+  }
+  return [];
 }
 
 /** A food by id, Chinese name, alias, or English name. */

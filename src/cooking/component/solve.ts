@@ -29,7 +29,7 @@ import {
   type SolvedDay,
   type SolvedMeal,
 } from "../planner/solve";
-import { prepMeasureGrams } from "./catalog";
+import { pickMethodForFood, prepMeasureGrams } from "./catalog";
 import { isSalinityLine, sauceById, sauceOilGrams } from "./sauces";
 import {
   isBatchRef,
@@ -75,6 +75,7 @@ const MAX_FAT_ROUNDS = 4;
 const FAT_BUMP_FOOD = "olive_oil";
 const TARGET_REAL_VEG_PER_MEAL = 175;
 const MIN_PLATE_OIL_G = 5;
+const MIN_PAN_SEAR_OIL_G = 3;
 const MULTI_PROTEIN_MIN_SHARE = 0.5;
 const SOFT_SODIUM_TARGET_MG = 1800;
 
@@ -411,6 +412,13 @@ export function solveComponentDraft(
     const out: ComponentPlanLine[] = [];
     const sauce = sauceById(plate.sauce);
     const sScale = sauceSeasonScale.get(day) ?? 1;
+    const hasPanSear = plate.proteins.some((ref) => {
+      if (isBatchRef(ref)) {
+        const b = draft.batches.find((x) => x.id === ref.batch);
+        return !!b && pickMethodForFood(b.food, "protein", lib.kitchen, b.method).method === "pan_sear";
+      }
+      return pickMethodForFood(ref.food, "protein", lib.kitchen, ref.method).method === "pan_sear";
+    });
     if (sauce) {
       for (const l of sauce.lines) {
         const g = isSalinityLine(l) ? Math.max(0.1, r1(l.grams * sScale)) : l.grams;
@@ -419,8 +427,15 @@ export function solveComponentDraft(
         }
       }
     }
+    if (hasPanSear) {
+      const baseSaltG = roundStoredGrams("salt", Math.max(0.1, r1(0.3 * sScale)));
+      out.push({ food: "salt", grams: baseSaltG, role: "seasoning", source: "main" });
+    }
     const baseOil = sauce ? sauceOilGrams(sauce) : 0;
-    const autoOil = baseOil < MIN_PLATE_OIL_G ? Math.ceil(MIN_PLATE_OIL_G - baseOil) : 0;
+    const autoOil = Math.max(
+      baseOil < MIN_PLATE_OIL_G ? Math.ceil(MIN_PLATE_OIL_G - baseOil) : 0,
+      hasPanSear ? MIN_PAN_SEAR_OIL_G : 0,
+    );
     const totalAddedOil = autoOil + bumpG;
     if (totalAddedOil > 0) {
       const oilId = pickAllowedOil(plate.oil, lib);

@@ -124,7 +124,22 @@ function plateSummary(
       isZh ? `现熟：${freshParts.join("；")}` : `Cook fresh: ${freshParts.join("; ")}`,
     );
   }
-  methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
+  const hasPanSear = plate.proteins.some((ref) => {
+    if (isBatchRef(ref)) {
+      const b = draft.batches.find((x) => x.id === ref.batch);
+      return !!b && pickMethodForFood(b.food, "protein", lib.kitchen, b.method).method === "pan_sear";
+    }
+    return pickMethodForFood(ref.food, "protein", lib.kitchen, ref.method).method === "pan_sear";
+  });
+  if (hasPanSear) {
+    methodClauses.push(
+      isZh
+        ? `已用部分预算油少油煎香；配「${sauceLabel}」拌匀/蘸食`
+        : `Pan-seared with budgeted oil; serve with ${sauceLabel}`,
+    );
+  } else {
+    methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
+  }
 
   const minutes = Math.max(3, (reheatParts.length ? 4 : 0) + freshMin);
   return {

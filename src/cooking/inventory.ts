@@ -1,5 +1,6 @@
 import { isObject } from "../shared/json";
 import { canBatchFood, isCatalogFood } from "./component/catalog";
+import { allDippingSauces, sauceBlocked, sauceTotals } from "./component/sauces";
 import { dryToPlannedGrams, foodById, type Food } from "./nutrition/foods";
 import { isOnHand } from "./plan/shopping";
 import type { ShoppingItem } from "./plan/types";
@@ -89,6 +90,7 @@ export function inventoryToAutoHints(
   inventoryProteins: Record<string, number>;
   staples: string[];
   vegs: string[];
+  preferSauces: string[];
 } {
   const preferProteins: string[] = [];
   const requireProteins: string[] = [];
@@ -96,10 +98,12 @@ export function inventoryToAutoHints(
   const inventoryProteins: Record<string, number> = {};
   const staples: string[] = [];
   const vegs: string[] = [];
+  const haveIds = new Set<string>();
 
   for (const item of Object.values(inv.items)) {
     if (item.grams <= 0) continue;
     const id = item.foodId;
+    haveIds.add(id);
     if (lib.foodBlocked(id)) continue;
     const food = foodById(id);
     if (!food) continue;
@@ -127,7 +131,25 @@ export function inventoryToAutoHints(
     }
   }
 
-  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs };
+  const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
+  const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
+  const scoredBuiltIn = allSauces
+    .filter((s) => !s.custom)
+    .map((s) => {
+      let matchedInv = 0;
+      let missing = 0;
+      for (const line of s.lines) {
+        if (haveIds.has(line.food)) matchedInv++;
+        else if (!foodById(line.food)?.assumedHome) missing++;
+      }
+      return { id: s.id, matchedInv, missing, sodium: sauceTotals(s).sodium };
+    })
+    .filter((x) => x.matchedInv > 0 && x.missing <= 1)
+    .sort((a, b) => a.missing - b.missing || b.matchedInv - a.matchedInv || a.sodium - b.sodium)
+    .map((x) => x.id);
+  const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
+
+  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs, preferSauces };
 }
 
 /**

@@ -688,21 +688,26 @@ export function defaultComponentPrepSteps(
     } else {
       const cutId = prepId;
       const cookId = String(idx++);
+      const isPanSear = b.kind === "protein" && route.method === "pan_sear";
       const cutVerb = zh
         ? b.food === "egg"
           ? "清洗准备"
           : isRiceFood(b.food)
             ? "淘洗称重"
-            : b.kind === "protein"
-              ? "改刀分装"
-              : "洗净切块"
+            : isPanSear
+              ? "改刀腌制（去腥入底味）"
+              : b.kind === "protein"
+                ? "改刀分装"
+                : "洗净切块"
         : b.food === "egg"
           ? "Rinse and set out"
           : isRiceFood(b.food)
             ? "Rinse and measure"
-            : b.kind === "protein"
-              ? "Trim/portion"
-              : "Wash and cut";
+            : isPanSear
+              ? "Trim & marinate"
+              : b.kind === "protein"
+                ? "Trim/portion"
+                : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -717,8 +722,8 @@ export function defaultComponentPrepSteps(
         text: `${label}: ${actionText}`,
         device: route.device,
         pot: b.id,
-        active: 1,
-        wait: route.waitMin,
+        active: isPanSear ? 4 : 1,
+        wait: isPanSear ? Math.max(4, route.waitMin - 2) : route.waitMin,
         after: [cutId],
       });
     }

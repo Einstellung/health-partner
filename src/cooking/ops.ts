@@ -15,7 +15,8 @@ import { dataDir } from "../shared/store";
 import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentCandidate, type AutoComponentOptions } from "./component/auto";
 import { listCatalogFoods, pickMethodForFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./component/catalog";
 import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./component/checks";
-import { DIPPING_SAUCES, sauceBlocked, sauceTotals } from "./component/sauces";
+import { allDippingSauces, sauceBlocked, sauceById, sauceTotals } from "./component/sauces";
+import { customSauceFoodId, deleteUserSauce, saveUserSauce } from "./component/user-sauces";
 import { componentBatchRawRange, componentPackList, type SolvedComponentPlan } from "./component/solve";
 import {
   defaultComponentPrepSteps,
@@ -114,6 +115,7 @@ import { equipmentNamed, kitchenOf, planLibrary, type PlanLibrary } from "./plan
 import { libraryListing } from "./planner/listing";
 import { packList, lessHave, shownName } from "./planner/packs";
 import { prepMinutes } from "./planner/prep";
+import { sessionForMeal } from "./planner/rice";
 import {
   draftContext,
   editedPicks,
@@ -204,7 +206,7 @@ const foodLabel = (id: string): string => {
 const dishLabel = (d: { name: string; nameEn: string } | undefined, fallback: string): string =>
   d ? (isZh() ? d.name : d.nameEn) : fallback;
 const sauceLabel = (id: string): string => {
-  const s = DIPPING_SAUCES.find((x) => x.id === id);
+  const s = sauceById(id);
   return s ? (isZh() ? s.name : s.nameEn) : id;
 };
 const partLabel = (part: CookPart): string =>
@@ -1235,16 +1237,20 @@ function formatComponentDraftText(
 
 export async function listComponentSauces(root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
+  const zh = isZh();
   const lib = planLibrary(libraryContextProfile(ctx));
-  const sauces = DIPPING_SAUCES.map((s) => {
+  const sauces = allDippingSauces().map((s) => {
     const blocked = sauceBlocked(s, lib);
     const t = sauceTotals(s);
+    const servingG = Math.round(s.lines.reduce((sum, l) => sum + l.grams, 0) * 10) / 10;
     return {
       id: s.id,
       name: s.name,
       nameEn: s.nameEn,
       note: s.note,
       noteEn: s.noteEn,
+      custom: Boolean(s.custom),
+      servingG,
       blocked,
       kcal: Math.round(t.kcal),
       addedFatG: Math.round(t.addedFat * 10) / 10,
@@ -1253,10 +1259,143 @@ export async function listComponentSauces(root = dataDir()): Promise<OpResult> {
     };
   });
   const allowed = sauces.filter((s) => !s.blocked);
-  const lines = allowed.map(
-    (s) => `- ${s.id}: ${s.nameEn} (${s.name}) — ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`,
+  const lines = allowed.map((s) => {
+    const tag = s.custom ? (zh ? " [自建/外购]" : " [custom]") : "";
+    return zh
+      ? `- ${s.id}${tag}: ${s.name} (${s.nameEn}) — 每份 ${s.servingG}g，${s.kcal} kcal，脂肪 ${s.addedFatG}g，钠 ${s.sodiumMg}mg | ${s.note}`
+      : `- ${s.id}${tag}: ${s.nameEn} (${s.name}) — ${s.servingG}g/serving, ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`;
+  });
+  return ok(
+    { sauces: allowed, all: sauces },
+    lines.length ? lines.join("\n") : zh ? "没有与当前忌口兼容的蘸料。" : "No dipping sauces compatible with dislikes.",
   );
-  return ok({ sauces: allowed, all: sauces }, lines.length ? lines.join("\n") : "No dipping sauces compatible with dislikes.");
+}
+
+export interface AddComponentSauceInput {
+  name: string;
+  nameEn?: string;
+  id?: string;
+  servingG?: number;
+  perServing?: boolean;
+  kcal: number;
+  protein?: number;
+  fat?: number;
+  carbs?: number;
+  sodium: number;
+  note?: string;
+  haveGrams?: number | boolean;
+}
+
+export async function addComponentSauce(
+  input: AddComponentSauceInput,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  await loadContext(root, now);
+  const zh = isZh();
+  const name = input.name.trim();
+  if (!name) {
+    return fail({ error: "invalid_name" }, zh ? "蘸料名称不能为空。" : "Sauce name is required.");
+  }
+  const servingG = input.servingG ?? 15;
+  if (!Number.isFinite(servingG) || servingG <= 0) {
+    return fail({ error: "invalid_serving" }, zh ? "每份克数必须大于 0。" : "Serving size (g) must be > 0.");
+  }
+  const kcalRaw = input.kcal;
+  const proteinRaw = input.protein ?? 0;
+  const fatRaw = input.fat ?? 0;
+  const carbsRaw = input.carbs ?? 0;
+  const sodiumRaw = input.sodium;
+  for (const [k, v] of Object.entries({ kcal: kcalRaw, protein: proteinRaw, fat: fatRaw, carbs: carbsRaw, sodium: sodiumRaw })) {
+    if (!Number.isFinite(v) || v < 0) {
+      return fail({ error: "invalid_nutrition", field: k }, zh ? `${k} 必须是非负数字。` : `${k} must be a non-negative number.`);
+    }
+  }
+  const mult = input.perServing ? 100 / servingG : 1;
+  const saved = await saveUserSauce(
+    {
+      name,
+      ...(input.nameEn?.trim() ? { nameEn: input.nameEn.trim() } : {}),
+      ...(input.id?.trim() ? { id: input.id.trim() } : {}),
+      servingG,
+      per100g: {
+        kcal: kcalRaw * mult,
+        protein: proteinRaw * mult,
+        fat: fatRaw * mult,
+        carbs: carbsRaw * mult,
+        sodium: sodiumRaw * mult,
+      },
+      ...(input.note?.trim() ? { note: input.note.trim() } : {}),
+    },
+    root,
+    now,
+  );
+  if (!saved.ok) {
+    return fail({ error: "save_failed", problems: saved.problems }, saved.problems.join("\n"));
+  }
+  const sauce = saved.sauce;
+  const foodId = customSauceFoodId(sauce.id);
+  let inventoryGrams: number | undefined;
+  if (input.haveGrams !== undefined && input.haveGrams !== false) {
+    const g =
+      typeof input.haveGrams === "number" && Number.isFinite(input.haveGrams) && input.haveGrams > 0
+        ? Math.round(input.haveGrams)
+        : Math.max(100, Math.round(sauce.servingG * 10));
+    await setInventoryItem(foodId, g, { where: "pantry" }, root, now);
+    inventoryGrams = g;
+  }
+  const perServingKcal = Math.round((sauce.per100g.kcal * sauce.servingG) / 100);
+  const perServingFat = Math.round(((sauce.per100g.fat * sauce.servingG) / 100) * 10) / 10;
+  const perServingSodium = Math.round((sauce.per100g.sodium * sauce.servingG) / 100);
+  const highSodium = perServingSodium > 600;
+  const warning = highSodium
+    ? zh
+      ? "提示：这款蘸料含钠偏高，排餐时求解器会自动控量确保全天 ≤ 2000mg。"
+      : "Heads-up: this dip is high in sodium; the solver will automatically scale it down to keep daily sodium <= 2000mg."
+    : null;
+  const lines = zh
+    ? [
+        `已保存自建/外购蘸料：${sauce.name}（id=${sauce.id}）`,
+        `  每份 ${sauce.servingG}g：约 ${perServingKcal} kcal，脂肪 ${perServingFat}g，钠 ${perServingSodium}mg`,
+        ...(inventoryGrams !== undefined ? [`  已同步记入家庭库存：${inventoryGrams}g（常温干货与调味）`] : []),
+        ...(warning ? [`  ${warning}`] : []),
+      ]
+    : [
+        `Saved custom dipping sauce: ${sauce.nameEn} (id=${sauce.id})`,
+        `  Per serving (${sauce.servingG}g): ~${perServingKcal} kcal, ${perServingFat}g fat, ${perServingSodium}mg Na`,
+        ...(inventoryGrams !== undefined ? [`  Recorded in home inventory: ${inventoryGrams}g (Pantry)`] : []),
+        ...(warning ? [`  ${warning}`] : []),
+      ];
+  return ok(
+    {
+      sauce,
+      foodId,
+      perServing: {
+        servingG: sauce.servingG,
+        kcal: perServingKcal,
+        fat: perServingFat,
+        sodiumMg: perServingSodium,
+      },
+      ...(inventoryGrams !== undefined ? { inventoryGrams } : {}),
+      ...(warning ? { warning } : {}),
+    },
+    lines.join("\n"),
+  );
+}
+
+export async function removeComponentSauce(idOrName: string, root = dataDir()): Promise<OpResult> {
+  await loadContext(root);
+  const zh = isZh();
+  const res = await deleteUserSauce(idOrName, root);
+  if (!res.ok) {
+    return fail({ error: "not_found", problems: res.problems }, res.problems.join("\n"));
+  }
+  return ok(
+    { removed: res.removed },
+    zh
+      ? `已删除自建/外购蘸料：${res.removed.name}（${res.removed.id}）。`
+      : `Removed custom dipping sauce: ${res.removed.nameEn} (${res.removed.id}).`,
+  );
 }
 
 export async function listComponentFoods(
@@ -1458,8 +1597,7 @@ export async function autoComponentDraft(
 
   const profile = ctx.charter.profile;
   const lib = planLibrary(profile);
-  const hasInventory = opts.useInventory !== false && Object.keys(ctx.inventory.items).length > 0;
-  const hints = hasInventory ? inventoryToAutoHints(ctx.inventory, lib) : null;
+  const hints = opts.useInventory !== false ? inventoryToAutoHints(ctx.inventory, lib) : null;
 
   const onlyIdSet = new Set<string>();
   if (opts.onlyProteins?.length) {
@@ -1543,6 +1681,9 @@ export async function autoComponentDraft(
       : hintStaples.length
         ? hintStaples
         : undefined;
+  const mergedPreferSauces = hints?.preferSauces.length
+    ? [...new Set([...(opts.preferSauces ?? []), ...hints.preferSauces])]
+    : opts.preferSauces;
   const generated = autoGenerateComponentDraft(
     {
       ...opts,
@@ -1551,6 +1692,7 @@ export async function autoComponentDraft(
       ...(Object.keys(mergedRaw).length ? { raw: mergedRaw } : {}),
       ...(Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {}),
       ...(effectiveStaples ? { staples: effectiveStaples } : {}),
+      ...(mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {}),
       days,
       startOffset: offset,
       recentFoods,
@@ -2692,6 +2834,18 @@ interface PrepSessionSummary {
   prepped: boolean;
 }
 
+interface PrepFlavorView {
+  id: string;
+  name: string;
+  custom: boolean;
+  servingG: number;
+  kcal: number;
+  fat: number;
+  sodiumMg: number;
+  ingredients: string;
+  note: string;
+}
+
 interface ResolvedPrepContext {
   mode: "dish" | "component";
   plan: WeekPlan;
@@ -2699,6 +2853,7 @@ interface ResolvedPrepContext {
   lib: PlanLibrary;
   batchIds: string[];
   pots: PrepPotView[];
+  flavors?: PrepFlavorView[];
   sessionId: string;
   sessionDate: string;
   sessionPart: CookPart;
@@ -2732,7 +2887,7 @@ function computeComponentPrepKey(
       grams: Math.round(b.totalGrams * people),
     }));
   const raw = JSON.stringify({
-    v: 2,
+    v: 3,
     mode: "component",
     pots,
     devices: [...devices].sort(),
@@ -2889,6 +3044,54 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
     const defaultSteps = rawDefaultSteps.length
       ? renumber(rawDefaultSteps, schedule(rawDefaultSteps, { burners }).order)
       : undefined;
+    const sortedSessions = sortSessions(draft.sessions);
+    const flavorIds: string[] = [];
+    const seenFlavorIds = new Set<string>();
+    const addFlavor = (sauceId: string) => {
+      if (!sauceId || seenFlavorIds.has(sauceId)) return;
+      seenFlavorIds.add(sauceId);
+      flavorIds.push(sauceId);
+    };
+    for (const b of sessionBatches) {
+      for (const m of b.meals) {
+        const plate = draft.days[m.day - 1]?.[m.slot];
+        if (plate?.sauce) addFlavor(plate.sauce);
+      }
+    }
+    if (!flavorIds.length) {
+      draft.days.forEach((d, idx) => {
+        const day = idx + 1;
+        for (const slot of ["lunch", "dinner"] as const) {
+          if (sessionForMeal(sortedSessions, { day, slot })?.id === session.id) {
+            addFlavor(d[slot].sauce);
+          }
+        }
+      });
+    }
+    const flavors: PrepFlavorView[] = flavorIds.flatMap((fid) => {
+      const s = sauceById(fid);
+      if (!s) return [];
+      const t = sauceTotals(s);
+      const servingG = Math.round(s.lines.reduce((sum, l) => sum + l.grams, 0) * 10) / 10;
+      const ingredients = s.custom
+        ? zh
+          ? "外购/自建蘸料（按营养标签计）"
+          : "Store-bought/custom dip (label nutrition)"
+        : s.lines.map((l) => `${foodLabel(l.food)} ${l.grams}g`).join(zh ? "、" : ", ");
+      return [
+        {
+          id: s.id,
+          name: zh ? s.name : s.nameEn,
+          custom: Boolean(s.custom),
+          servingG,
+          kcal: Math.round(t.kcal),
+          fat: Math.round(t.addedFat * 10) / 10,
+          sodiumMg: Math.round(t.sodium),
+          ingredients,
+          note: zh ? s.note : s.noteEn,
+        },
+      ];
+    });
     return {
       ok: true,
       prep: {
@@ -2898,6 +3101,7 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
         lib: checked.lib,
         batchIds: sessionBatches.map((b) => b.id),
         pots,
+        ...(flavors.length ? { flavors } : {}),
         sessionId: session.id,
         sessionDate: addDays(plan.planner.start, session.day - 1),
         sessionPart: session.part,
@@ -3086,6 +3290,15 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
               .join("、")}`,
         ),
         ...(prep.storage.rice ? [`米饭：${prep.storage.rice.detail}`] : []),
+        ...(prep.flavors?.length
+          ? [
+              "本轮搭配蘸料/风味：",
+              ...prep.flavors.map(
+                (fl) =>
+                  `  - ${fl.name}${fl.custom ? " [自建/外购]" : ""}（${fl.servingG}g，约 ${fl.kcal} kcal / ${fl.sodiumMg}mg 钠）：${fl.ingredients}`,
+              ),
+            ]
+          : []),
         "容器：",
         ...prep.storage.containers.map((c) => `  - ${c.name}：${c.count}`),
         "收纳方式：",
@@ -3119,6 +3332,15 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
               .join(", ")}`,
         ),
         ...(prep.storage.rice ? [`Rice: ${prep.storage.rice.detail}`] : []),
+        ...(prep.flavors?.length
+          ? [
+              "Paired dips / flavors:",
+              ...prep.flavors.map(
+                (fl) =>
+                  `  - ${fl.name}${fl.custom ? " [custom]" : ""} (${fl.servingG}g, ~${fl.kcal} kcal / ${fl.sodiumMg}mg Na): ${fl.ingredients}`,
+              ),
+            ]
+          : []),
         "Containers:",
         ...prep.storage.containers.map((c) => `  - ${c.name}: ${c.count}`),
         "Storage:",
@@ -3139,6 +3361,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
       date: prep.sessionDate,
       part: prep.sessionPart,
       pots,
+      ...(prep.flavors?.length ? { flavors: prep.flavors } : {}),
       storage: prep.storage,
       devices: prep.devices,
       burners: prep.burners,

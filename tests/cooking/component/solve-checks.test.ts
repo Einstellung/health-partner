@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pickMethodForFood, resolveSessionComponentRoutes } from "../../../src/cooking/component/catalog";
 import { checkComponentDraft, hardComponentProblems } from "../../../src/cooking/component/checks";
+import { allDippingSauces, sauceById } from "../../../src/cooking/component/sauces";
 import { componentPackList, solveComponentDraft } from "../../../src/cooking/component/solve";
 import {
   defaultComponentPrepSteps,
@@ -10,10 +14,11 @@ import {
 } from "../../../src/cooking/component/storage";
 import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
 import { parseComponentDraft, type ComponentDraft } from "../../../src/cooking/component/types";
+import { customSauceFoodId, holdUserSauces, loadUserSauces, saveUserSauce } from "../../../src/cooking/component/user-sauces";
 import { totals } from "../../../src/cooking/dishes/serving";
 import type { Equipment } from "../../../src/cooking/dishes/types";
 import { getLocale, setLocale } from "../../../src/cooking/messages";
-import { foodById } from "../../../src/cooking/nutrition/foods";
+import { findFood, foodById } from "../../../src/cooking/nutrition/foods";
 import { addDays } from "../../../src/cooking/plan/week";
 import { planLibrary } from "../../../src/cooking/planner/library";
 import { lessHave } from "../../../src/cooking/planner/packs";
@@ -1218,5 +1223,180 @@ describe("component solver & checks", () => {
     const s2Salmon = s2.freezer.find((r) => r.kind === "frozenForMeal" && r.food === "salmon");
     expect(s2Salmon?.kind === "frozenForMeal" ? s2Salmon.meals : []).toEqual([{ day: 6, slot: "dinner" }]);
     expect(s2.freezer.every((r) => r.kind === "frozenForMeal")).toBe(true);
+  });
+
+  test("poultry & pork default to pan_sear on stove with marinade aromatics, base salt, oil budget, and natural summary wording", () => {
+    const stoveKitchen = new Set<Equipment>(["stove", "microwave", "steamer"]);
+    for (const meat of ["chicken_breast", "chicken_thigh", "chicken_tender", "pork_tenderloin", "lean_pork_leg"]) {
+      const route = pickMethodForFood(meat, "protein", stoveKitchen);
+      expect(route.method).toBe("pan_sear");
+      expect(route.device).toBe("stove");
+      expect(route.activeMin).toBe(6);
+      expect(route.waitMin).toBe(10);
+      expect(route.zh).toContain("料酒");
+      expect(route.zh).toContain("姜蒜");
+
+      const steam = pickMethodForFood(meat, "protein", stoveKitchen, "steam");
+      expect(steam.method).toBe("steam");
+      expect(steam.zh).toContain("姜片");
+      expect(steam.zh).toContain("料酒");
+
+      const simmer = pickMethodForFood(meat, "protein", stoveKitchen, "simmer");
+      expect(simmer.method).toBe("simmer");
+      expect(simmer.zh).toContain("姜片");
+      expect(simmer.zh).toContain("料酒");
+    }
+
+    const beefSimmer = pickMethodForFood("beef_shank_raw", "protein", new Set<Equipment>(["stove"]), "simmer");
+    expect(beefSimmer.zh).toContain("姜片");
+    expect(beefSimmer.zh).toContain("料酒");
+    const shrimpBoil = pickMethodForFood("frozen_shrimp", "protein", new Set<Equipment>(["stove"]), "boil");
+    expect(shrimpBoil.zh).toContain("姜片");
+    expect(shrimpBoil.zh).toContain("料酒");
+
+    const profile = { ...PROFILE, kitchen: ["stove", "microwave", "steamer"] as Equipment[] };
+    const lib = planLibrary(profile);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [
+        {
+          id: "b_chk",
+          kind: "protein",
+          food: "chicken_breast",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 1, slot: "dinner" },
+          ],
+        },
+      ],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ batch: "b_chk" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "sesame_soy", // has >5g fat from sesame paste, yet pan_sear still reserves >=3g liquid oil
+          },
+          dinner: {
+            proteins: [{ batch: "b_chk" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "thai_lime_chili",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile,
+      targets: targetsFor(profile, 1),
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.plan).not.toBeNull();
+    const d1 = res.plan!.days[0]!;
+    expect(d1.totals.sodium).toBeLessThanOrEqual(2000);
+    // Base marinade salt (0.3g scaled) + sear oil (>=3g) accounted for on sesame_soy plate too
+    const lunchSalt = d1.meals.lunch.lines.find((l) => l.food === "salt");
+    expect(lunchSalt?.grams).toBeGreaterThan(0);
+    expect(lunchSalt?.grams).toBeLessThanOrEqual(0.3);
+    const lunchSearOil = d1.meals.lunch.lines.filter((l) => l.source === "oil").reduce((s, l) => s + l.grams, 0);
+    expect(lunchSearOil).toBeGreaterThanOrEqual(3);
+
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const stepsZh = defaultComponentPrepSteps(draft, res.plan!, [...profile.kitchen], 1, "s1", 2);
+      const cutStep = stepsZh.find((s) => s.device === "counter" && s.pot === "b_chk")!;
+      const cookStep = stepsZh.find((s) => s.device === "stove" && s.pot === "b_chk")!;
+      expect(cutStep.text).toContain("改刀腌制（去腥入底味）");
+      expect(cookStep.active).toBe(4);
+      expect(cookStep.wait).toBe(8);
+      const weekZh = dayPlansFromComponentSolved(res.plan!, draft, lib, START);
+      expect(weekZh[0]!.lunch.method).toContain("已用部分预算油少油煎香");
+
+      setLocale("en");
+      const stepsEn = defaultComponentPrepSteps(draft, res.plan!, [...profile.kitchen], 1, "s1", 2);
+      expect(stepsEn.find((s) => s.device === "counter" && s.pot === "b_chk")!.text).toContain("Trim & marinate");
+      const weekEn = dayPlansFromComponentSolved(res.plan!, draft, lib, START);
+      expect(weekEn[0]!.lunch.method).toContain("Pan-seared with budgeted oil");
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
+
+  test("custom store-bought dipping sauce persists, counts exact label macros, and auto-scales down high sodium", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hp-user-sauce-"));
+    try {
+      const saved = await saveUserSauce(
+        {
+          name: "超咸沙茶酱",
+          nameEn: "Salty Shacha Dip",
+          servingG: 15,
+          per100g: {
+            kcal: 300,
+            protein: 6,
+            fat: 20,
+            carbs: 24,
+            sodium: 8500, // 15g serving = 1275mg Na!
+          },
+          note: "Bottled jar",
+        },
+        dir,
+        Date.UTC(2026, 10, 2, 8, 0, 0),
+      );
+      expect(saved.ok).toBe(true);
+      if (!saved.ok) return;
+      const sauceId = saved.sauce.id;
+      const foodId = customSauceFoodId(sauceId);
+
+      // Reload from disk into runtime registries
+      holdUserSauces([]);
+      expect(sauceById(sauceId)).toBeUndefined();
+      await loadUserSauces(dir);
+      expect(allDippingSauces().some((s) => s.id === sauceId && s.custom)).toBe(true);
+      expect(foodById(foodId)?.sodium).toBe(8500);
+      expect(findFood("超咸沙茶酱")?.id).toBe(foodId);
+
+      const lib = planLibrary(PROFILE);
+      const targets = targetsFor(PROFILE, 1);
+      const draft = parseComponentDraft({
+        sessions: [{ id: "s1", day: 1, part: "morning" }],
+        batches: [],
+        days: [
+          {
+            breakfast: "soy_milk_bun_tea_egg",
+            lunch: {
+              proteins: [{ food: "chicken_breast" }],
+              staple: { food: "brown_rice_cooked" },
+              vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+              sauce: sauceId,
+            },
+            dinner: {
+              proteins: [{ food: "frozen_shrimp" }],
+              staple: { food: "potato" },
+              vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+              sauce: sauceId,
+            },
+            fruit: ["apple", "orange"],
+          },
+        ],
+      });
+      const solved = solveComponentDraft(draft, lib, targets, 1);
+      expect(solved.days[0]!.totals.sodium).toBeLessThanOrEqual(2000);
+      const lunchDip = solved.days[0]!.meals.lunch.lines.find((l) => l.food === foodId);
+      expect(lunchDip).toBeDefined();
+      expect(lunchDip!.grams).toBeLessThan(15);
+      // Verify meal kcal reflects exact virtual food label kcal
+      const dipKcal = (300 * lunchDip!.grams) / 100;
+      const lunchCheck = totals(solved.days[0]!.meals.lunch.lines.map((l) => ({ food: l.food, grams: l.grams, role: l.role })));
+      expect(lunchCheck.kcal).toBeGreaterThan(dipKcal);
+    } finally {
+      holdUserSauces([]);
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

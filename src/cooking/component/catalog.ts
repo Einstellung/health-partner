@@ -326,15 +326,16 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
   if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
     return [
       { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
-      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently until tender, chill for slicing" },
+      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片、葱段与少许料酒去腥，小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" },
     ];
   }
   if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
     return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块少盐黑胡椒抓匀，空气炸锅 185°C 烤熟", en: "season lightly and air-fry at 185°C until cooked through" },
-      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块少盐黑胡椒抓匀，烤箱 200°C 烤熟", en: "season lightly and roast at 200°C until cooked through" },
-      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加少许料酒姜片上锅蒸熟", en: "steam over simmering water until cooked through" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅微沸焖煮 12–15 分钟至熟透", en: "poach gently at a bare simmer 12–15 min until cooked through" },
+      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，空气炸锅 185°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185°C until cooked through" },
+      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，烤箱 200°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200°C until cooked through" },
+      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "切片/切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，平底锅少油（从当餐油预算取约 3–5g/份）中小火双面煎至微焦熟透", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3–5g oil/portion over medium-low until lightly browned and cooked through" },
+      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加姜片、葱段、料酒与少许底盐抓匀，上锅蒸 15 分钟至熟透", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅加姜片、葱段、料酒与少许花椒/底盐，微沸焖煮 12–15 分钟去腥熟透", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12–15 min until cooked through" },
     ];
   }
   if (foodId === "egg") {
@@ -366,9 +367,9 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
   }
   if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
     return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水烫/涮 2–3 分钟至断生捞出", en: "blanch in simmering water 2–3 min until just cooked" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上汽清蒸 6 分钟至熟", en: "steam 6 min until opaque and tender" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "盖盖微波高火 3 分钟蒸熟", en: "microwave covered 3 min until cooked through" },
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水加姜片、葱段与少许料酒烫/涮 2–3 分钟去腥至断生捞出", en: "blanch in simmering water with ginger, scallion & cooking wine 2–3 min until just cooked" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "铺姜片、葱段淋少许料酒上汽清蒸 6 分钟去腥至熟", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "加姜片与少许料酒盖盖微波高火 3 分钟去腥蒸熟", en: "microwave covered with ginger & cooking wine 3 min until cooked through" },
     ];
   }
   if (kind === "staple") {

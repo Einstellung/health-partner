@@ -5,6 +5,7 @@ import { loadHealthProfile, saveHealthProfile, type HealthProfile } from "../sha
 import { cookingDir, dataDir, popLastSnapshot, saveSnapshot } from "../shared/store";
 import { DEFAULT_KITCHEN } from "./dishes/types";
 import { loadUserDishes } from "./dishes/user-dishes";
+import { loadUserSauces } from "./component/user-sauces";
 import {
   COOK_PARTS,
   isCookingOil,
@@ -433,6 +434,7 @@ export function applyRegionLocale(region: Region): void {
 
 export async function loadContext(root = dataDir(), now: number = Date.now()): Promise<LoadedCookingContext> {
   await loadUserDishes(root);
+  await loadUserSauces(root);
   const [health, prefs, planFile, draft, history, inventory] = await Promise.all([
     loadHealthProfile(root),
     loadCookingPrefs(root),

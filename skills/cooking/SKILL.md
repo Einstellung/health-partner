@@ -90,8 +90,11 @@ A prep session can land on a plan day, or on `day: 0` the day before Day 1 when 
 
 When the user wants ultra-simple **ingredient-slot semi-batch cooking** (steamed/boiled/air-fried whole foods + dipping sauces, e.g. prepping proteins/roots/grains ahead for the fridge and cooking seafood/greens fresh in 3–5 minutes):
 
-1. **Check persistent home inventory FIRST** (`health-partner cooking inventory show`) before generating a plan. Ask what proteins, staples, oils, or condiments are already at home and record them with `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry]` (generic names like `酱油`, `醋`, `食用油` automatically record matched variants; dry grains like `大米` store dry grams and convert to cooked weight on deduction).
+1. **Check persistent home inventory FIRST** (`health-partner cooking inventory show`) before generating a plan. Ask what proteins, staples, oils, **pantry condiments** (e.g. soy sauce, vinegar, sesame oil/paste, chili oil), and **any store-bought dipping sauces** are already at home. Record pantry items with `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry]` (generic names like `酱油`, `醋`, `食用油` automatically record matched variants; dry grains like `大米` store dry grams and convert to cooked weight on deduction).
 2. Inspect allowed dipping sauces (`health-partner cooking component sauces`) and verified component foods (`health-partner cooking component foods [--kind protein|staple|veg] [--batch|--fresh]`). Only foods in this verified catalog can be placed on component plates.
+   - If the user has an extra store-bought or homemade dipping sauce with a nutrition label, register it first with:
+     `health-partner cooking component sauce-add "<name>" --kcal <n> --sodium <mg> [--fat <g>] [--carbs <g>] [--protein <g>] [--serving <g>] [--per-serving] [--id <id>] [--note "<text>"] [--have [grams]]`
+     (remove later with `health-partner cooking component sauce-remove <id-or-name>`). Registered dips are automatically prioritized in `component auto` and scaled down if sodium is high so daily sodium stays `<= 2000mg`.
 3. **Primary path when the user already has specific meal preferences — agree per-meal protein slots with the user first, then let the CLI solve exact grams & packs**:
    - `health-partner cooking component propose --file -`
 4. **Candidate generator path when exploring options**:
