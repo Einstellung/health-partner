@@ -7920,8 +7920,22 @@ function routesForFood(foodId, kind, grams) {
   }
   if (foodId === "egg") {
     return [
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 10, zh: "冷水下锅煮 8–9 分钟后过凉水，做水煮蛋储备", en: "boil 8–9 min and cool for ready boiled eggs" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 10, zh: "上汽蒸 9 分钟后过凉水", en: "steam 9 min and cool" }
+      {
+        method: "boil",
+        device: "stove",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "冷水下锅水开后煮满 10 分钟至蛋黄完全凝固（勿做溏心），过凉水后带壳冷藏（吃前现剥）",
+        en: "boil 10 min until yolks are fully set (no runny yolks), cool in cold water, chill unpeeled (peel just before eating)"
+      },
+      {
+        method: "steam",
+        device: "steamer",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "带壳上汽蒸满 10 分钟至蛋黄完全凝固，过凉水后带壳冷藏（吃前现剥）",
+        en: "steam unpeeled 10 min until yolks are fully set, cool, chill unpeeled"
+      }
     ];
   }
   if (foodId === "firm_tofu") {
@@ -7944,12 +7958,14 @@ function routesForFood(foodId, kind, grams) {
       return [
         { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
         { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上灶台蒸笼蒸约 25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket ~25 min until fork-tender" },
         { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
         { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
       ];
     }
     return [
       { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
+      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上灶台蒸笼蒸 20–25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket 20–25 min until fork-tender" },
       { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
       { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" }
     ];
@@ -7961,6 +7977,19 @@ function routesForFood(foodId, kind, grams) {
     ];
   }
   if (kind === "veg") {
+    const isBatchVeg = BATCH_SET.veg.has(foodId);
+    if (isBatchVeg && grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "切块上灶台蒸笼蒸约 14 分钟至软", en: "cut and steam on stove with steamer basket ~14 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+      ];
+    }
     if (grams !== undefined && grams > 600) {
       const batches = Math.ceil(grams / 500);
       return [
@@ -7970,6 +7999,16 @@ function routesForFood(foodId, kind, grams) {
         { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
         { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
         { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+      ];
+    }
+    if (isBatchVeg) {
+      return [
+        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
+        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "切块上灶台蒸笼蒸约 12 分钟至软", en: "cut and steam on stove with steamer basket ~12 min until tender" },
+        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
+        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
       ];
     }
     return [
@@ -7993,6 +8032,46 @@ function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested, grams
       return exact;
   }
   return routes.find(fits) ?? routes[routes.length - 1];
+}
+function resolveSessionComponentRoutes(batches, kitchen, burners = 2) {
+  const result = new Map;
+  for (const b of batches) {
+    result.set(b.id, pickMethodForFood(b.food, b.kind, kitchen, b.method, b.prepGrams));
+  }
+  if (!kitchen.has("stove") || burners < 2)
+    return result;
+  const hasLongProteinBraise = batches.some((b) => {
+    if (b.kind !== "protein")
+      return false;
+    const r = result.get(b.id);
+    return r.device === "pressure_cooker" && r.waitMin >= 20;
+  });
+  if (!hasLongProteinBraise)
+    return result;
+  const fits = (r) => r.device === "counter" || kitchen.has(r.device);
+  for (const b of batches) {
+    if (b.kind !== "staple" || b.method === "pressure_cook")
+      continue;
+    const current = result.get(b.id);
+    if (current.device !== "pressure_cooker")
+      continue;
+    if (isRiceFood(b.food)) {
+      result.set(b.id, {
+        method: "simmer",
+        device: "stove",
+        activeMin: 5,
+        waitMin: 25,
+        zh: "加水煮开后加盖小火焖熟（压力锅正炖肉，改用灶台并行煮饭省约 20 分钟）",
+        en: "bring to a boil and simmer covered on stove (runs in parallel while pressure cooker braises meat)"
+      });
+    } else {
+      const candidates = routesForFood(b.food, b.kind, b.prepGrams).filter((r) => r.device !== "pressure_cooker" && fits(r));
+      const offloaded = candidates.find((r) => r.method === "steam" && r.device === "steamer") ?? candidates.find((r) => r.method === "steam" && r.device === "stove") ?? candidates.find((r) => r.method === "boil" && r.device === "stove") ?? candidates[0];
+      if (offloaded)
+        result.set(b.id, offloaded);
+    }
+  }
+  return result;
 }
 function freshFinishText(foodId, kind, kitchen, zh2, requested) {
   const f = foodById(foodId);
@@ -9028,10 +9107,12 @@ function planComponentStorage(input) {
     eatenAtPrep += meals.length - stored.length;
     if (!stored.length)
       continue;
-    leftContainers.push(b.id);
+    if (b.food !== "egg")
+      leftContainers.push(b.id);
     fridge.push({ kind: "pot", batch: b.id, dish: b.food, portions: stored.length * people, boxed, eatBy: { ...last } });
   }
   fridge.sort((a, b) => a.kind === "pot" && b.kind === "pot" ? byTime2(a.eatBy, b.eatBy) : 0);
+  const batchById = new Map(draft.batches.map((b) => [b.id, b]));
   if (boxed) {
     draft.days.forEach((d, idx) => {
       const day = idx + 1;
@@ -9041,21 +9122,21 @@ function planComponentStorage(input) {
           ...plate.proteins.filter(isBatchRef),
           ...plate.staple && isBatchRef(plate.staple) ? [plate.staple] : [],
           ...plate.vegs.filter(isBatchRef)
-        ];
+        ].filter((r) => batchById.get(r.batch)?.food !== "egg");
         if (!batchRefs.length)
           continue;
-        const firstBatch = draft.batches.find((b) => b.id === batchRefs[0].batch);
+        const firstBatch = batchById.get(batchRefs[0].batch);
         const now = firstBatch ? prepMealForSession(draft, firstBatch.session) : null;
         if (now && now.day === day && now.slot === slot)
           continue;
-        const batchLabels = batchRefs.map((r) => draft.batches.find((b) => b.id === r.batch)?.food ?? r.batch).filter(Boolean);
+        const batchLabels = batchRefs.map((r) => batchById.get(r.batch)?.food ?? r.batch).filter(Boolean);
         const freshFoods = [
           ...plate.proteins.filter((r) => !isBatchRef(r)).map((r) => r.food),
           ...plate.staple && !isBatchRef(plate.staple) ? [plate.staple.food] : [],
           ...plate.vegs.filter((r) => !isBatchRef(r)).map((r) => r.food)
         ];
         const sauce = sauceById(plate.sauce);
-        const lastEat = batchRefs.flatMap((r) => draft.batches.find((b) => b.id === r.batch)?.meals ?? []).sort(byTime2).pop() ?? { day, slot };
+        const lastEat = batchRefs.flatMap((r) => batchById.get(r.batch)?.meals ?? []).sort(byTime2).pop() ?? { day, slot };
         boxes.push({
           batch: batchRefs[0].batch,
           dish: batchLabels.join("+"),
@@ -9079,11 +9160,11 @@ function planComponentStorage(input) {
         ...plate.proteins.filter(isBatchRef),
         ...plate.staple && isBatchRef(plate.staple) ? [plate.staple] : [],
         ...plate.vegs.filter(isBatchRef)
-      ];
+      ].filter((r) => batchById.get(r.batch)?.food !== "egg");
       if (!refs.length)
         continue;
       const eatenNow = refs.some((r) => {
-        const b = draft.batches.find((x) => x.id === r.batch);
+        const b = batchById.get(r.batch);
         const now = b ? prepMealForSession(draft, b.session) : null;
         return !!now && now.day === day && now.slot === slot;
       });
@@ -9218,6 +9299,67 @@ function planComponentStorage(input) {
   }
   return { rice: null, containers, boxes, fridge, freezer, cupboard, nights };
 }
+function scopeComponentStorageToSession(sp, draft, sessionId, isFirstSession, people = 1) {
+  const sessionBatchIds = new Set(draft.batches.filter((b) => b.session === sessionId).map((b) => b.id));
+  const sessionDay = draft.sessions.find((s) => s.id === sessionId)?.day ?? 0;
+  const batchById = new Map(draft.batches.map((b) => [b.id, b]));
+  const fridge = isFirstSession ? sp.fridge.filter((r) => r.kind === "pot" ? sessionBatchIds.has(r.batch) : true) : sp.fridge.filter((r) => {
+    if (r.kind === "pot")
+      return sessionBatchIds.has(r.batch);
+    if (r.kind === "rawForMeal") {
+      return r.meals.some((m) => m.day >= sessionDay && !(m.day === sessionDay && m.slot === "prep"));
+    }
+    return false;
+  });
+  const freezer = isFirstSession ? sp.freezer : sp.freezer.flatMap((r) => {
+    if (r.kind !== "frozenForMeal")
+      return [];
+    const futureMeals = r.meals.filter((m) => m.day > sessionDay);
+    return futureMeals.length ? [{ ...r, meals: futureMeals }] : [];
+  });
+  const cupboard = isFirstSession ? sp.cupboard : [];
+  const boxes = sp.boxes.filter((box) => sessionBatchIds.has(box.batch));
+  const hadBoxContainer = sp.containers.some((c) => c.kind === "box");
+  const hadPotContainer = sp.containers.some((c) => c.kind === "potContainer");
+  const scopedMealSlots = new Map;
+  draft.days.forEach((d, idx) => {
+    const day = idx + 1;
+    for (const slot of ["lunch", "dinner"]) {
+      const plate = d[slot];
+      const refs = [
+        ...plate.proteins.filter(isBatchRef),
+        ...plate.staple && isBatchRef(plate.staple) ? [plate.staple] : [],
+        ...plate.vegs.filter(isBatchRef)
+      ].filter((r) => sessionBatchIds.has(r.batch) && batchById.get(r.batch)?.food !== "egg");
+      if (!refs.length)
+        continue;
+      const eatenNow = refs.some((r) => {
+        const b = batchById.get(r.batch);
+        const now = b ? prepMealForSession(draft, b.session) : null;
+        return !!now && now.day === day && now.slot === slot;
+      });
+      scopedMealSlots.set(`${day}:${slot}`, eatenNow);
+    }
+  });
+  const containers = [];
+  const boxCount = boxes.reduce((s, b) => s + b.count, 0);
+  const slotTotal = scopedMealSlots.size * people;
+  const slotEatenAtPrep = [...scopedMealSlots.values()].filter(Boolean).length * people;
+  if (hadBoxContainer && boxCount > 0) {
+    containers.push({ kind: "box", count: boxCount, potMeals: slotTotal, eatenAtPrep: slotEatenAtPrep });
+  }
+  const potBatches = fridge.filter((r) => r.kind === "pot" && r.dish !== "egg").map((r) => r.batch);
+  if (hadPotContainer && potBatches.length > 0) {
+    containers.push({ kind: "potContainer", count: potBatches.length, batches: potBatches });
+  }
+  if (isFirstSession) {
+    for (const c of sp.containers) {
+      if (c.kind === "freezerBag")
+        containers.push(c);
+    }
+  }
+  return { ...sp, containers, boxes, fridge, freezer, cupboard };
+}
 function foodName2(id) {
   const f = foodById(id);
   return f ? shownName(f) : id;
@@ -9239,8 +9381,20 @@ var joinList = (names) => names.join(t("meals.listJoin"));
 function rowText2(row) {
   switch (row.kind) {
     case "pot": {
-      const dish2 = foodName2(row.dish);
       const until = t("meals.store.eatBy", { meal: timeText(row.eatBy) });
+      if (row.dish === "egg") {
+        const zh2 = getLocale() === "zh-CN";
+        return zh2 ? {
+          name: `水煮蛋 · ${row.portions} 份（带壳冷藏）`,
+          detail: "煮至全熟后带壳集中放冷藏下层并标明“熟蛋”，吃前现剥（全熟带壳冷藏可保存 3–7 天，勿提前剥壳切开）。",
+          until
+        } : {
+          name: `Hard-boiled eggs · ${row.portions} portions (unpeeled)`,
+          detail: "Chill unpeeled in a labeled container and peel just before eating (fully set unpeeled eggs keep 3–7 days chilled; do not peel or slice ahead).",
+          until
+        };
+      }
+      const dish2 = foodName2(row.dish);
       return row.boxed ? { name: t("meals.store.pot.boxed", { dish: dish2, count: row.portions }), detail: t("meals.store.pot.boxedDo"), until } : { name: t("meals.store.pot.left", { dish: dish2, count: row.portions }), detail: "Store this prepped component in one lidded fridge container; scoop one portion per meal and reheat.", until };
     }
     case "rice":
@@ -9326,7 +9480,7 @@ function formatComponentStorageText(sp, _draft, _lib) {
   }));
   return { rice: null, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
 }
-function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId) {
+function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId, burners = 2) {
   const kitchen = new Set(devices);
   const zh2 = getLocale() === "zh-CN";
   const steps = [];
@@ -9336,18 +9490,128 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     const sb = solved.batches.find((x) => x.id === b.id);
     return prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
   };
+  const measuredById = new Map(scopedBatches.map((b) => [b.id, measureFor(b)]));
+  const routes = resolveSessionComponentRoutes(scopedBatches.map((b) => ({
+    id: b.id,
+    food: b.food,
+    kind: b.kind,
+    method: b.method,
+    prepGrams: measuredById.get(b.id).prepGrams
+  })), kitchen, burners);
   const sortedBatches = [...scopedBatches].sort((a, b) => {
-    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method, measureFor(a).prepGrams);
-    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method, measureFor(b).prepGrams);
+    const ra = routes.get(a.id);
+    const rb = routes.get(b.id);
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);
   });
-  for (const b of sortedBatches) {
-    const measured = measureFor(b);
+  const labelFor = (b) => {
+    const measured = measuredById.get(b.id);
     const food = foodById(b.food);
+    if (b.food === "egg") {
+      if (measured.prepGrams > 0) {
+        const count = Math.max(1, Math.round(measured.prepGrams / 50));
+        return zh2 ? `鸡蛋 (${measured.prepGrams}g，约 ${count} 个)` : `egg (${measured.prepGrams}g, ~${count} eggs)`;
+      }
+      return zh2 ? "鸡蛋" : "egg";
+    }
     const weightNote = measured.prepGrams > 0 ? measured.basis === "dry_for_cooked" ? zh2 ? ` (${measured.prepGrams}g 干米 → 约 ${measured.cookedGrams}g 熟)` : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)` : ` (${measured.prepGrams}g)` : "";
-    const label = zh2 ? `${foodName2(b.food)}${weightNote}` : food ? `${food.en || b.food}${weightNote}` : b.food;
-    const route2 = pickMethodForFood(b.food, b.kind, kitchen, b.method, measured.prepGrams);
+    return zh2 ? `${foodName2(b.food)}${weightNote}` : food ? `${food.en || b.food}${weightNote}` : b.food;
+  };
+  const coSteamEntries = sortedBatches.map((batch) => ({
+    batch,
+    measured: measuredById.get(batch.id),
+    route: routes.get(batch.id),
+    label: labelFor(batch)
+  })).filter((x) => x.route.method === "steam" && (x.batch.kind === "veg" || x.batch.kind === "staple" && !isRiceFood(x.batch.food)));
+  const basketGroups = [];
+  let curGroup = [];
+  let curGrams = 0;
+  for (const entry of coSteamEntries) {
+    if (curGroup.length > 0 && curGrams + entry.measured.prepGrams > 1200) {
+      basketGroups.push(curGroup);
+      curGroup = [];
+      curGrams = 0;
+    }
+    curGroup.push(entry);
+    curGrams += entry.measured.prepGrams;
+  }
+  if (curGroup.length > 0)
+    basketGroups.push(curGroup);
+  const mergedGroupByBatchId = new Map;
+  const mergedCutIds = new Map;
+  for (const group of basketGroups) {
+    if (group.length >= 2) {
+      mergedCutIds.set(group, []);
+      for (const entry of group)
+        mergedGroupByBatchId.set(entry.batch.id, group);
+    }
+  }
+  for (const b of sortedBatches) {
+    const label = labelFor(b);
+    const route2 = routes.get(b.id);
     const actionText = zh2 ? route2.zh : route2.en;
+    const mergedGroup = mergedGroupByBatchId.get(b.id);
+    if (mergedGroup) {
+      const cutId = String(idx++);
+      const cutVerb = zh2 ? "洗净切块" : "Wash and cut";
+      steps.push({
+        id: cutId,
+        text: `${cutVerb} ${label}`,
+        device: "counter",
+        pot: b.id,
+        active: Math.max(1, route2.activeMin),
+        wait: 0,
+        after: []
+      });
+      const cutIds = mergedCutIds.get(mergedGroup);
+      cutIds.push(cutId);
+      if (cutIds.length === mergedGroup.length) {
+        const itemsSummary = mergedGroup.map((x) => x.label).join(zh2 ? "、" : ", ");
+        const waitMin = Math.max(...mergedGroup.map((x) => x.route.waitMin));
+        steps.push({
+          id: String(idx++),
+          text: zh2 ? `同笼上锅蒸（${itemsSummary}）：分盘或分格码进蒸笼，水开上汽蒸 ${waitMin} 分钟至筷子可轻松扎透` : `Steam together (${itemsSummary}): arrange in steamer basket/tiers and steam ${waitMin} min until fork-tender`,
+          device: kitchen.has("steamer") ? "steamer" : "stove",
+          pot: null,
+          active: 2,
+          wait: waitMin,
+          after: [...cutIds]
+        });
+      }
+      continue;
+    }
+    if ((b.food === "beef_shank_raw" || b.food === "lean_beef") && route2.device === "pressure_cooker" && kitchen.has("stove")) {
+      const cutId = String(idx++);
+      const blanchId = String(idx++);
+      const cookId = String(idx++);
+      steps.push({
+        id: cutId,
+        text: zh2 ? `切大块 ${label}` : `Cut into chunks ${label}`,
+        device: "counter",
+        pot: b.id,
+        active: 4,
+        wait: 0,
+        after: []
+      });
+      steps.push({
+        id: blanchId,
+        text: zh2 ? `${label}: 冷水下锅加姜葱料酒焯水去血沫，捞出洗净` : `${label}: blanch in cold water with ginger and scallion, skim and rinse`,
+        device: "stove",
+        pot: b.id,
+        active: 2,
+        wait: 5,
+        after: [cutId]
+      });
+      steps.push({
+        id: cookId,
+        text: zh2 ? `${label}: 转入电压力锅加水与香料压熟（压好后冷藏切片）` : `${label}: transfer to pressure cooker and cook 30 min until tender, chill for slicing`,
+        device: "pressure_cooker",
+        pot: b.id,
+        active: 1,
+        wait: 30,
+        after: [blanchId]
+      });
+      continue;
+    }
     const prepId = String(idx++);
     if (route2.device === "counter" || route2.waitMin === 0) {
       steps.push({
@@ -9362,13 +9626,13 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     } else {
       const cutId = prepId;
       const cookId = String(idx++);
-      const cutVerb = zh2 ? isRiceFood(b.food) ? "淘洗称重" : b.kind === "protein" ? "改刀分装" : "洗净切块" : isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
+      const cutVerb = zh2 ? b.food === "egg" ? "清洗准备" : isRiceFood(b.food) ? "淘洗称重" : b.kind === "protein" ? "改刀分装" : "洗净切块" : b.food === "egg" ? "Rinse and set out" : isRiceFood(b.food) ? "Rinse and measure" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
         device: "counter",
         pot: b.id,
-        active: Math.max(1, route2.activeMin),
+        active: b.food === "egg" ? 1 : Math.max(1, route2.activeMin),
         wait: 0,
         after: []
       });
@@ -14978,7 +15242,7 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
               continue;
             const sKey = computeComponentPrepKey(activeSolved, activeDraft, session.id, devices, burners, people);
             nextKeyBySession[session.id] = sKey;
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id, burners);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps[sKey] = renumber(rawSteps, scheduled.order);
@@ -15799,7 +16063,7 @@ ${hard.map((p) => `- ${p.message}`).join(`
         if (!result2.draft.batches.some((b) => b.session === session.id))
           continue;
         const key2 = computeComponentPrepKey(result2.plan, result2.draft, session.id, devices, burners, people);
-        const rawSteps = defaultComponentPrepSteps(result2.draft, result2.plan, devices, people, session.id);
+        const rawSteps = defaultComponentPrepSteps(result2.draft, result2.plan, devices, people, session.id, burners);
         if (rawSteps.length) {
           const scheduled = schedule(rawSteps, { burners });
           nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
@@ -15996,7 +16260,7 @@ ${problems.map((p) => `- ${p}`).join(`
         if (!checked2.draft.batches.some((b) => b.session === session.id))
           continue;
         const key2 = computeComponentPrepKey(checked2.result.plan, checked2.draft, session.id, devices, burners, people2);
-        const rawSteps = defaultComponentPrepSteps(checked2.draft, checked2.result.plan, devices, people2, session.id);
+        const rawSteps = defaultComponentPrepSteps(checked2.draft, checked2.result.plan, devices, people2, session.id, burners);
         if (rawSteps.length) {
           const scheduled = schedule(rawSteps, { burners });
           nextPrepSteps[key2] = renumber(rawSteps, scheduled.order);
@@ -16123,7 +16387,7 @@ async function recordDeviation(input, root = dataDir(), now = Date.now()) {
             if (!activeDraft.batches.some((b) => b.session === session.id))
               continue;
             const key2 = computeComponentPrepKey(activePlan, activeDraft, session.id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id, burners);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps = { ...nextPrepSteps, [key2]: renumber(rawSteps, scheduled.order) };
@@ -16489,7 +16753,7 @@ function computeComponentPrepKey(solved, draft, sessionId, devices, burners, peo
     grams: Math.round(b.totalGrams * people)
   }));
   const raw = JSON.stringify({
-    v: 1,
+    v: 2,
     mode: "component",
     pots,
     devices: [...devices].sort(),
@@ -16577,12 +16841,22 @@ function resolvePrepContext(ctx, requestedSessionId) {
       people
     });
     const sessionBatches2 = draft2.batches.filter((b) => b.session === session2.id);
+    const measuredById = new Map(sessionBatches2.map((b) => {
+      const sb = solved2.batches.find((x) => x.id === b.id);
+      return [b.id, prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people)];
+    }));
+    const routes = resolveSessionComponentRoutes(sessionBatches2.map((b) => ({
+      id: b.id,
+      food: b.food,
+      kind: b.kind,
+      method: b.method,
+      prepGrams: measuredById.get(b.id).prepGrams
+    })), checked2.lib.kitchen, burners);
     const zh5 = isZh();
     const pots2 = sessionBatches2.map((b) => {
-      const sb = solved2.batches.find((x) => x.id === b.id);
       const food = foodById(b.food);
-      const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
-      const route2 = pickMethodForFood(b.food, b.kind, checked2.lib.kitchen, b.method, measured.prepGrams);
+      const measured = measuredById.get(b.id);
+      const route2 = routes.get(b.id);
       const name = food ? shownName(food) : b.food;
       return {
         id: b.id,
@@ -16601,6 +16875,9 @@ function resolvePrepContext(ctx, requestedSessionId) {
         ]
       };
     });
+    const scopedSp = scopeComponentStorageToSession(sp2, draft2, session2.id, sel2.isFirst, people);
+    const rawDefaultSteps = defaultComponentPrepSteps(draft2, solved2, devices, people, session2.id, burners);
+    const defaultSteps = rawDefaultSteps.length ? renumber(rawDefaultSteps, schedule(rawDefaultSteps, { burners }).order) : undefined;
     return {
       ok: true,
       prep: {
@@ -16618,7 +16895,8 @@ function resolvePrepContext(ctx, requestedSessionId) {
         devices,
         burners,
         key: computeComponentPrepKey(solved2, draft2, session2.id, devices, burners, people),
-        storage: formatComponentStorageText(sp2, draft2, checked2.lib)
+        storage: formatComponentStorageText(scopedSp, draft2, checked2.lib),
+        ...defaultSteps ? { defaultSteps } : {}
       }
     };
   }
@@ -16742,7 +17020,7 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
   }
   const prep = resolved.prep;
   const pots = prep.pots;
-  const steps = ctx.planFile.prepSteps[prep.key] ?? null;
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps ?? null;
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = steps ? timelineView({
     steps: withPackStep(steps),
@@ -16848,7 +17126,7 @@ async function startPrep(root = dataDir(), now = Date.now(), sessionId) {
     return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps)
     return fail({ error: "no_steps" }, `Upload prep steps for session ${prep.sessionId} with \`cooking prep set-steps\` before starting.`);
   const existing = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
@@ -16895,7 +17173,7 @@ async function prepEvent(stepRef, eventKind, minutes, root = dataDir(), now = Da
     return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps)
     return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
@@ -16957,7 +17235,7 @@ async function prepStatus(root = dataDir(), now = Date.now(), sessionId) {
     return fail({ error: resolved.error, ...resolved.availableSessions ? { sessions: resolved.availableSessions } : {} }, resolved.message);
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps)
     return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);

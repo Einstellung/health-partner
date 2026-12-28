@@ -21,7 +21,7 @@ import {
 } from "../planner/storage";
 import { getLocale, t } from "../messages";
 import type { PrepStep } from "../timeline/steps";
-import { isRiceFood, pickMethodForFood, prepMeasureGrams } from "./catalog";
+import { isRiceFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./catalog";
 import { sauceById } from "./sauces";
 import type { ComponentPlanLine, SolvedComponentPlan } from "./solve";
 import { isBatchRef, type ComponentCookMethod, type ComponentDraft } from "./types";
@@ -75,10 +75,12 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
     potMeals += meals.length;
     eatenAtPrep += meals.length - stored.length;
     if (!stored.length) continue;
-    leftContainers.push(b.id);
+    if (b.food !== "egg") leftContainers.push(b.id);
     fridge.push({ kind: "pot", batch: b.id, dish: b.food, portions: stored.length * people, boxed, eatBy: { ...last } });
   }
   fridge.sort((a, b) => (a.kind === "pot" && b.kind === "pot" ? byTime(a.eatBy, b.eatBy) : 0));
+
+  const batchById = new Map(draft.batches.map((b) => [b.id, b]));
 
   if (boxed) {
     draft.days.forEach((d, idx) => {
@@ -89,13 +91,13 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
           ...plate.proteins.filter(isBatchRef),
           ...(plate.staple && isBatchRef(plate.staple) ? [plate.staple] : []),
           ...plate.vegs.filter(isBatchRef),
-        ];
+        ].filter((r) => batchById.get(r.batch)?.food !== "egg");
         if (!batchRefs.length) continue;
-        const firstBatch = draft.batches.find((b) => b.id === batchRefs[0]!.batch);
+        const firstBatch = batchById.get(batchRefs[0]!.batch);
         const now = firstBatch ? prepMealForSession(draft, firstBatch.session) : null;
         if (now && now.day === day && now.slot === slot) continue;
         const batchLabels = batchRefs
-          .map((r) => draft.batches.find((b) => b.id === r.batch)?.food ?? r.batch)
+          .map((r) => batchById.get(r.batch)?.food ?? r.batch)
           .filter(Boolean);
         const freshFoods = [
           ...plate.proteins
@@ -108,7 +110,7 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
         ];
         const sauce = sauceById(plate.sauce);
         const lastEat = batchRefs
-          .flatMap((r) => draft.batches.find((b) => b.id === r.batch)?.meals ?? [])
+          .flatMap((r) => batchById.get(r.batch)?.meals ?? [])
           .sort(byTime)
           .pop() ?? { day, slot };
         boxes.push({
@@ -136,10 +138,10 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
         ...plate.proteins.filter(isBatchRef),
         ...(plate.staple && isBatchRef(plate.staple) ? [plate.staple] : []),
         ...plate.vegs.filter(isBatchRef),
-      ];
+      ].filter((r) => batchById.get(r.batch)?.food !== "egg");
       if (!refs.length) continue;
       const eatenNow = refs.some((r) => {
-        const b = draft.batches.find((x) => x.id === r.batch);
+        const b = batchById.get(r.batch);
         const now = b ? prepMealForSession(draft, b.session) : null;
         return !!now && now.day === day && now.slot === slot;
       });
@@ -270,6 +272,83 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
   return { rice: null, containers, boxes, fridge, freezer, cupboard, nights };
 }
 
+export function scopeComponentStorageToSession(
+  sp: StoragePlan,
+  draft: ComponentDraft,
+  sessionId: string,
+  isFirstSession: boolean,
+  people = 1,
+): StoragePlan {
+  const sessionBatchIds = new Set(draft.batches.filter((b) => b.session === sessionId).map((b) => b.id));
+  const sessionDay = draft.sessions.find((s) => s.id === sessionId)?.day ?? 0;
+  const batchById = new Map(draft.batches.map((b) => [b.id, b]));
+
+  const fridge: StoreRow[] = isFirstSession
+    ? sp.fridge.filter((r) => (r.kind === "pot" ? sessionBatchIds.has(r.batch) : true))
+    : sp.fridge.filter((r) => {
+        if (r.kind === "pot") return sessionBatchIds.has(r.batch);
+        if (r.kind === "rawForMeal") {
+          return r.meals.some((m) => m.day >= sessionDay && !(m.day === sessionDay && m.slot === "prep"));
+        }
+        return false;
+      });
+
+  const freezer: StoreRow[] = isFirstSession
+    ? sp.freezer
+    : sp.freezer.flatMap((r) => {
+        if (r.kind !== "frozenForMeal") return [];
+        const futureMeals = r.meals.filter((m) => m.day > sessionDay);
+        return futureMeals.length ? [{ ...r, meals: futureMeals }] : [];
+      });
+
+  const cupboard: StoreRow[] = isFirstSession ? sp.cupboard : [];
+  const boxes: FoodBox[] = sp.boxes.filter((box) => sessionBatchIds.has(box.batch));
+
+  const hadBoxContainer = sp.containers.some((c) => c.kind === "box");
+  const hadPotContainer = sp.containers.some((c) => c.kind === "potContainer");
+
+  const scopedMealSlots = new Map<string, boolean>();
+  draft.days.forEach((d, idx) => {
+    const day = idx + 1;
+    for (const slot of ["lunch", "dinner"] as const) {
+      const plate = d[slot];
+      const refs = [
+        ...plate.proteins.filter(isBatchRef),
+        ...(plate.staple && isBatchRef(plate.staple) ? [plate.staple] : []),
+        ...plate.vegs.filter(isBatchRef),
+      ].filter((r) => sessionBatchIds.has(r.batch) && batchById.get(r.batch)?.food !== "egg");
+      if (!refs.length) continue;
+      const eatenNow = refs.some((r) => {
+        const b = batchById.get(r.batch);
+        const now = b ? prepMealForSession(draft, b.session) : null;
+        return !!now && now.day === day && now.slot === slot;
+      });
+      scopedMealSlots.set(`${day}:${slot}`, eatenNow);
+    }
+  });
+
+  const containers: Container[] = [];
+  const boxCount = boxes.reduce((s, b) => s + b.count, 0);
+  const slotTotal = scopedMealSlots.size * people;
+  const slotEatenAtPrep = [...scopedMealSlots.values()].filter(Boolean).length * people;
+  if (hadBoxContainer && boxCount > 0) {
+    containers.push({ kind: "box", count: boxCount, potMeals: slotTotal, eatenAtPrep: slotEatenAtPrep });
+  }
+  const potBatches = fridge
+    .filter((r): r is Extract<StoreRow, { kind: "pot" }> => r.kind === "pot" && r.dish !== "egg")
+    .map((r) => r.batch);
+  if (hadPotContainer && potBatches.length > 0) {
+    containers.push({ kind: "potContainer", count: potBatches.length, batches: potBatches });
+  }
+  if (isFirstSession) {
+    for (const c of sp.containers) {
+      if (c.kind === "freezerBag") containers.push(c);
+    }
+  }
+
+  return { ...sp, containers, boxes, fridge, freezer, cupboard };
+}
+
 function foodName(id: string): string {
   const f = foodById(id);
   return f ? shownName(f) : id;
@@ -297,8 +376,22 @@ const joinList = (names: string[]) => names.join(t("meals.listJoin"));
 function rowText(row: StoreRow): StorageTextRow {
   switch (row.kind) {
     case "pot": {
-      const dish = foodName(row.dish);
       const until = t("meals.store.eatBy", { meal: timeText(row.eatBy) });
+      if (row.dish === "egg") {
+        const zh = getLocale() === "zh-CN";
+        return zh
+          ? {
+              name: `水煮蛋 · ${row.portions} 份（带壳冷藏）`,
+              detail: "煮至全熟后带壳集中放冷藏下层并标明“熟蛋”，吃前现剥（全熟带壳冷藏可保存 3–7 天，勿提前剥壳切开）。",
+              until,
+            }
+          : {
+              name: `Hard-boiled eggs · ${row.portions} portions (unpeeled)`,
+              detail: "Chill unpeeled in a labeled container and peel just before eating (fully set unpeeled eggs keep 3–7 days chilled; do not peel or slice ahead).",
+              until,
+            };
+      }
+      const dish = foodName(row.dish);
       return row.boxed
         ? { name: t("meals.store.pot.boxed", { dish, count: row.portions }), detail: t("meals.store.pot.boxedDo"), until }
         : { name: t("meals.store.pot.left", { dish, count: row.portions }), detail: "Store this prepped component in one lidded fridge container; scoop one portion per meal and reheat.", until };
@@ -406,6 +499,7 @@ export function defaultComponentPrepSteps(
   devices: readonly Equipment[],
   people = 1,
   sessionId?: string,
+  burners = 2,
 ): PrepStep[] {
   const kitchen = new Set<Equipment>(devices);
   const zh = getLocale() === "zh-CN";
@@ -416,15 +510,36 @@ export function defaultComponentPrepSteps(
     const sb = solved.batches.find((x) => x.id === b.id);
     return prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
   };
+  const measuredById = new Map(scopedBatches.map((b) => [b.id, measureFor(b)]));
+  const routes = resolveSessionComponentRoutes(
+    scopedBatches.map((b) => ({
+      id: b.id,
+      food: b.food,
+      kind: b.kind,
+      method: b.method,
+      prepGrams: measuredById.get(b.id)!.prepGrams,
+    })),
+    kitchen,
+    burners,
+  );
   const sortedBatches = [...scopedBatches].sort((a, b) => {
-    const ra = pickMethodForFood(a.food, a.kind, kitchen, a.method, measureFor(a).prepGrams);
-    const rb = pickMethodForFood(b.food, b.kind, kitchen, b.method, measureFor(b).prepGrams);
+    const ra = routes.get(a.id)!;
+    const rb = routes.get(b.id)!;
     return rb.activeMin + rb.waitMin - (ra.activeMin + ra.waitMin);
   });
 
-  for (const b of sortedBatches) {
-    const measured = measureFor(b);
+  const labelFor = (b: ComponentDraft["batches"][number]) => {
+    const measured = measuredById.get(b.id)!;
     const food = foodById(b.food);
+    if (b.food === "egg") {
+      if (measured.prepGrams > 0) {
+        const count = Math.max(1, Math.round(measured.prepGrams / 50));
+        return zh
+          ? `鸡蛋 (${measured.prepGrams}g，约 ${count} 个)`
+          : `egg (${measured.prepGrams}g, ~${count} eggs)`;
+      }
+      return zh ? "鸡蛋" : "egg";
+    }
     const weightNote =
       measured.prepGrams > 0
         ? measured.basis === "dry_for_cooked"
@@ -433,13 +548,132 @@ export function defaultComponentPrepSteps(
             : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)`
           : ` (${measured.prepGrams}g)`
         : "";
-    const label = zh
+    return zh
       ? `${foodName(b.food)}${weightNote}`
       : food
         ? `${food.en || b.food}${weightNote}`
         : b.food;
-    const route = pickMethodForFood(b.food, b.kind, kitchen, b.method, measured.prepGrams);
+  };
+
+  // Partition co-steamable veg & non-rice root staples into baskets <= 1200g.
+  type CoSteamEntry = {
+    batch: ComponentDraft["batches"][number];
+    measured: ReturnType<typeof measureFor>;
+    route: NonNullable<ReturnType<typeof routes.get>>;
+    label: string;
+  };
+  const coSteamEntries: CoSteamEntry[] = sortedBatches
+    .map((batch) => ({
+      batch,
+      measured: measuredById.get(batch.id)!,
+      route: routes.get(batch.id)!,
+      label: labelFor(batch),
+    }))
+    .filter(
+      (x) =>
+        x.route.method === "steam" &&
+        (x.batch.kind === "veg" || (x.batch.kind === "staple" && !isRiceFood(x.batch.food))),
+    );
+
+  const basketGroups: CoSteamEntry[][] = [];
+  let curGroup: CoSteamEntry[] = [];
+  let curGrams = 0;
+  for (const entry of coSteamEntries) {
+    if (curGroup.length > 0 && curGrams + entry.measured.prepGrams > 1200) {
+      basketGroups.push(curGroup);
+      curGroup = [];
+      curGrams = 0;
+    }
+    curGroup.push(entry);
+    curGrams += entry.measured.prepGrams;
+  }
+  if (curGroup.length > 0) basketGroups.push(curGroup);
+
+  const mergedGroupByBatchId = new Map<string, CoSteamEntry[]>();
+  const mergedCutIds = new Map<CoSteamEntry[], string[]>();
+  for (const group of basketGroups) {
+    if (group.length >= 2) {
+      mergedCutIds.set(group, []);
+      for (const entry of group) mergedGroupByBatchId.set(entry.batch.id, group);
+    }
+  }
+
+  for (const b of sortedBatches) {
+    const label = labelFor(b);
+    const route = routes.get(b.id)!;
     const actionText = zh ? route.zh : route.en;
+
+    const mergedGroup = mergedGroupByBatchId.get(b.id);
+    if (mergedGroup) {
+      const cutId = String(idx++);
+      const cutVerb = zh ? "洗净切块" : "Wash and cut";
+      steps.push({
+        id: cutId,
+        text: `${cutVerb} ${label}`,
+        device: "counter",
+        pot: b.id,
+        active: Math.max(1, route.activeMin),
+        wait: 0,
+        after: [],
+      });
+      const cutIds = mergedCutIds.get(mergedGroup)!;
+      cutIds.push(cutId);
+      if (cutIds.length === mergedGroup.length) {
+        const itemsSummary = mergedGroup.map((x) => x.label).join(zh ? "、" : ", ");
+        const waitMin = Math.max(...mergedGroup.map((x) => x.route.waitMin));
+        steps.push({
+          id: String(idx++),
+          text: zh
+            ? `同笼上锅蒸（${itemsSummary}）：分盘或分格码进蒸笼，水开上汽蒸 ${waitMin} 分钟至筷子可轻松扎透`
+            : `Steam together (${itemsSummary}): arrange in steamer basket/tiers and steam ${waitMin} min until fork-tender`,
+          device: kitchen.has("steamer") ? "steamer" : "stove",
+          pot: null,
+          active: 2,
+          wait: waitMin,
+          after: [...cutIds],
+        });
+      }
+      continue;
+    }
+
+    if ((b.food === "beef_shank_raw" || b.food === "lean_beef") && route.device === "pressure_cooker" && kitchen.has("stove")) {
+      const cutId = String(idx++);
+      const blanchId = String(idx++);
+      const cookId = String(idx++);
+      steps.push({
+        id: cutId,
+        text: zh ? `切大块 ${label}` : `Cut into chunks ${label}`,
+        device: "counter",
+        pot: b.id,
+        active: 4,
+        wait: 0,
+        after: [],
+      });
+      steps.push({
+        id: blanchId,
+        text: zh
+          ? `${label}: 冷水下锅加姜葱料酒焯水去血沫，捞出洗净`
+          : `${label}: blanch in cold water with ginger and scallion, skim and rinse`,
+        device: "stove",
+        pot: b.id,
+        active: 2,
+        wait: 5,
+        after: [cutId],
+      });
+      steps.push({
+        id: cookId,
+        text: zh
+          ? `${label}: 转入电压力锅加水与香料压熟（压好后冷藏切片）`
+          : `${label}: transfer to pressure cooker and cook 30 min until tender, chill for slicing`,
+        device: "pressure_cooker",
+        pot: b.id,
+        active: 1,
+        wait: 30,
+        after: [blanchId],
+      });
+      continue;
+    }
+
     const prepId = String(idx++);
     if (route.device === "counter" || route.waitMin === 0) {
       steps.push({
@@ -455,22 +689,26 @@ export function defaultComponentPrepSteps(
       const cutId = prepId;
       const cookId = String(idx++);
       const cutVerb = zh
-        ? isRiceFood(b.food)
-          ? "淘洗称重"
-          : b.kind === "protein"
-            ? "改刀分装"
-            : "洗净切块"
-        : isRiceFood(b.food)
-          ? "Rinse and measure"
-          : b.kind === "protein"
-            ? "Trim/portion"
-            : "Wash and cut";
+        ? b.food === "egg"
+          ? "清洗准备"
+          : isRiceFood(b.food)
+            ? "淘洗称重"
+            : b.kind === "protein"
+              ? "改刀分装"
+              : "洗净切块"
+        : b.food === "egg"
+          ? "Rinse and set out"
+          : isRiceFood(b.food)
+            ? "Rinse and measure"
+            : b.kind === "protein"
+              ? "Trim/portion"
+              : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
         device: "counter",
         pot: b.id,
-        active: Math.max(1, route.activeMin),
+        active: b.food === "egg" ? 1 : Math.max(1, route.activeMin),
         wait: 0,
         after: [],
       });

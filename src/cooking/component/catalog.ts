@@ -339,8 +339,22 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
   }
   if (foodId === "egg") {
     return [
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 10, zh: "冷水下锅煮 8–9 分钟后过凉水，做水煮蛋储备", en: "boil 8–9 min and cool for ready boiled eggs" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 10, zh: "上汽蒸 9 分钟后过凉水", en: "steam 9 min and cool" },
+      {
+        method: "boil",
+        device: "stove",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "冷水下锅水开后煮满 10 分钟至蛋黄完全凝固（勿做溏心），过凉水后带壳冷藏（吃前现剥）",
+        en: "boil 10 min until yolks are fully set (no runny yolks), cool in cold water, chill unpeeled (peel just before eating)",
+      },
+      {
+        method: "steam",
+        device: "steamer",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "带壳上汽蒸满 10 分钟至蛋黄完全凝固，过凉水后带壳冷藏（吃前现剥）",
+        en: "steam unpeeled 10 min until yolks are fully set, cool, chill unpeeled",
+      },
     ];
   }
   if (foodId === "firm_tofu") {
@@ -363,12 +377,14 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
       return [
         { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
         { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上灶台蒸笼蒸约 25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket ~25 min until fork-tender" },
         { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
         { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` },
       ];
     }
     return [
       { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
+      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上灶台蒸笼蒸 20–25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket 20–25 min until fork-tender" },
       { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
       { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" },
     ];
@@ -380,6 +396,19 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
     ];
   }
   if (kind === "veg") {
+    const isBatchVeg = BATCH_SET.veg.has(foodId);
+    if (isBatchVeg && grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "切块上灶台蒸笼蒸约 14 分钟至软", en: "cut and steam on stove with steamer basket ~14 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` },
+      ];
+    }
     if (grams !== undefined && grams > 600) {
       const batches = Math.ceil(grams / 500);
       return [
@@ -389,6 +418,16 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
         { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
         { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
         { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` },
+      ];
+    }
+    if (isBatchVeg) {
+      return [
+        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
+        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "切块上灶台蒸笼蒸约 12 分钟至软", en: "cut and steam on stove with steamer basket ~12 min until tender" },
+        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
+        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" },
       ];
     }
     return [
@@ -418,6 +457,62 @@ export function pickMethodForFood(
     if (exact) return exact;
   }
   return routes.find(fits) ?? routes[routes.length - 1]!;
+}
+
+export interface SessionBatchRouteInput {
+  id: string;
+  food: string;
+  kind: ComponentKind;
+  method?: ComponentCookMethod;
+  prepGrams: number;
+}
+
+export function resolveSessionComponentRoutes(
+  batches: readonly SessionBatchRouteInput[],
+  kitchen: ReadonlySet<Equipment>,
+  burners = 2,
+): Map<string, MethodRoute> {
+  const result = new Map<string, MethodRoute>();
+  for (const b of batches) {
+    result.set(b.id, pickMethodForFood(b.food, b.kind, kitchen, b.method, b.prepGrams));
+  }
+  if (!kitchen.has("stove") || burners < 2) return result;
+
+  const hasLongProteinBraise = batches.some((b) => {
+    if (b.kind !== "protein") return false;
+    const r = result.get(b.id)!;
+    return r.device === "pressure_cooker" && r.waitMin >= 20;
+  });
+  if (!hasLongProteinBraise) return result;
+
+  const fits = (r: MethodRoute) => r.device === "counter" || kitchen.has(r.device);
+  for (const b of batches) {
+    if (b.kind !== "staple" || b.method === "pressure_cook") continue;
+    const current = result.get(b.id)!;
+    if (current.device !== "pressure_cooker") continue;
+
+    if (isRiceFood(b.food)) {
+      result.set(b.id, {
+        method: "simmer",
+        device: "stove",
+        activeMin: 5,
+        waitMin: 25,
+        zh: "加水煮开后加盖小火焖熟（压力锅正炖肉，改用灶台并行煮饭省约 20 分钟）",
+        en: "bring to a boil and simmer covered on stove (runs in parallel while pressure cooker braises meat)",
+      });
+    } else {
+      const candidates = routesForFood(b.food, b.kind, b.prepGrams).filter(
+        (r) => r.device !== "pressure_cooker" && fits(r),
+      );
+      const offloaded =
+        candidates.find((r) => r.method === "steam" && r.device === "steamer") ??
+        candidates.find((r) => r.method === "steam" && r.device === "stove") ??
+        candidates.find((r) => r.method === "boil" && r.device === "stove") ??
+        candidates[0];
+      if (offloaded) result.set(b.id, offloaded);
+    }
+  }
+  return result;
 }
 
 export function freshFinishText(

@@ -592,7 +592,7 @@ test("CN region zh-CN output, ergonomics, preferred staples, and --lang en overr
   expect(prepText.stdout).toContain("本轮备餐：");
   expect(prepText.stdout).toContain("收纳方式：");
 
-  // Any potato batch > 500g in any session must NOT route to microwave (uses pressure_cooker)
+  // Any potato batch > 500g in any session must NOT route to microwave (uses pressure_cooker, or stove when pressure_cooker is busy braising)
   const prepS1Json = JSON.parse(runCli(["--json", "cooking", "prep", "show", "--session", "s1"]).stdout) as {
     sessions: { id: string }[];
     pots: { id: string; dish: string; equipment: string[]; rows: { grams: number }[] }[];
@@ -605,7 +605,7 @@ test("CN region zh-CN output, ergonomics, preferred staples, and --lang en overr
       const g = pot.rows[0]?.grams ?? 0;
       if ((pot.dish === "potato" || pot.dish === "baby_potato") && g > 500) {
         expect(pot.equipment).not.toContain("microwave");
-        expect(pot.equipment).toContain("pressure_cooker");
+        expect(pot.equipment.some((e) => e === "pressure_cooker" || e === "stove")).toBe(true);
       }
     }
   }

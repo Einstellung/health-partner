@@ -1,16 +1,25 @@
 import { describe, expect, test } from "bun:test";
-import { pickMethodForFood } from "../../../src/cooking/component/catalog";
+import { pickMethodForFood, resolveSessionComponentRoutes } from "../../../src/cooking/component/catalog";
 import { checkComponentDraft, hardComponentProblems } from "../../../src/cooking/component/checks";
 import { componentPackList, solveComponentDraft } from "../../../src/cooking/component/solve";
-import { defaultComponentPrepSteps, planComponentStorage } from "../../../src/cooking/component/storage";
+import {
+  defaultComponentPrepSteps,
+  formatComponentStorageText,
+  planComponentStorage,
+  scopeComponentStorageToSession,
+} from "../../../src/cooking/component/storage";
 import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
 import { parseComponentDraft, type ComponentDraft } from "../../../src/cooking/component/types";
 import { totals } from "../../../src/cooking/dishes/serving";
+import type { Equipment } from "../../../src/cooking/dishes/types";
 import { getLocale, setLocale } from "../../../src/cooking/messages";
 import { foodById } from "../../../src/cooking/nutrition/foods";
 import { addDays } from "../../../src/cooking/plan/week";
 import { planLibrary } from "../../../src/cooking/planner/library";
 import { lessHave } from "../../../src/cooking/planner/packs";
+import { schedule } from "../../../src/cooking/timeline/schedule";
+import { readPrepSteps, withPackStep } from "../../../src/cooking/timeline/steps";
+import { timelineView } from "../../../src/cooking/timeline/view";
 import { PROFILE, START, START_WEEKDAY, targetsFor } from "../planner/fixture";
 
 function photoStyleDraft(): ComponentDraft {
@@ -774,5 +783,440 @@ describe("component solver & checks", () => {
     } finally {
       setLocale(prevLocale);
     }
+  });
+
+  test("batch root vegs prefer stove steaming without steamer while tender greens do not and microwave-only still uses microwave", () => {
+    const stoveNoSteamer = new Set<Equipment>(["stove", "microwave", "pressure_cooker"]);
+    for (const veg of ["carrot", "pumpkin", "white_radish"]) {
+      for (const grams of [300, 800]) {
+        const route = pickMethodForFood(veg, "veg", stoveNoSteamer, undefined, grams);
+        expect(route.method).toBe("steam");
+        expect(route.device).toBe("stove");
+        expect(route.waitMin).toBe(grams > 600 ? 14 : 12);
+      }
+    }
+
+    for (const green of ["broccoli", "spinach"]) {
+      const route = pickMethodForFood(green, "veg", stoveNoSteamer, undefined, 300);
+      expect(route.method === "steam" && route.device === "stove").toBe(false);
+    }
+
+    const mwOnly = new Set<Equipment>(["microwave"]);
+    expect(pickMethodForFood("carrot", "veg", mwOnly, undefined, 300).device).toBe("microwave");
+    expect(pickMethodForFood("pumpkin", "veg", mwOnly, undefined, 800).device).toBe("microwave");
+
+    expect(pickMethodForFood("potato", "staple", stoveNoSteamer, undefined, 350)).toMatchObject({
+      method: "steam",
+      device: "stove",
+      waitMin: 22,
+    });
+    expect(pickMethodForFood("potato", "staple", stoveNoSteamer, undefined, 800)).toMatchObject({
+      method: "pressure_cook",
+      device: "pressure_cooker",
+    });
+  });
+
+  test("co-steaming merges >= 2 steamed root vegs into individual cut steps plus one shared steam step", () => {
+    const lib = planLibrary({ ...PROFILE, kitchen: ["stove", "microwave", "pressure_cooker"] });
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [
+        {
+          id: "v_carrot",
+          kind: "veg",
+          food: "carrot",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+          ],
+        },
+        {
+          id: "v_pumpkin",
+          kind: "veg",
+          food: "pumpkin",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "dinner" },
+            { day: 2, slot: "dinner" },
+          ],
+        },
+      ],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ batch: "v_carrot" }, { food: "frozen_broccoli" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ batch: "v_pumpkin" }, { food: "frozen_spinach" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "yogurt_blueberry_toast_egg",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ batch: "v_carrot" }, { food: "cucumber" }],
+            sauce: "teriyaki_ginger",
+          },
+          dinner: {
+            proteins: [{ food: "canned_chickpeas" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ batch: "v_pumpkin" }, { food: "tomato" }],
+            sauce: "lemon_herb_olive",
+          },
+          fruit: ["banana", "orange"],
+        },
+      ],
+    });
+    const solved = solveComponentDraft(draft, lib, targetsFor(PROFILE, 2), 1);
+    const devices: Equipment[] = ["stove", "microwave", "pressure_cooker"];
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const steps = defaultComponentPrepSteps(draft, solved, devices, 1, "s1", 2);
+      const cutCarrot = steps.find((s) => s.pot === "v_carrot");
+      const cutPumpkin = steps.find((s) => s.pot === "v_pumpkin");
+      const shared = steps.find((s) => s.pot === null);
+      expect(cutCarrot).toBeDefined();
+      expect(cutPumpkin).toBeDefined();
+      expect(shared).toBeDefined();
+      expect(shared!.device).toBe("stove");
+      expect(shared!.active).toBe(2);
+      expect(new Set(shared!.after)).toEqual(new Set([cutCarrot!.id, cutPumpkin!.id]));
+      expect(shared!.text).toContain("同笼上锅蒸");
+      const parsed = readPrepSteps({ steps }, { devices: new Set(devices), pots: new Set(["v_carrot", "v_pumpkin"]) });
+      expect(parsed.ok).toBe(true);
+      const view = timelineView({ steps: withPackStep(steps), kitchen: { burners: 2 }, boxes: true, run: null, now: 0 });
+      expect(view.steps.some((s) => s.pot === null && !s.program && s.n !== null)).toBe(true);
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
+
+  test("boiled egg prep uses rinse wording, 10-min fully set unpeeled rules, and excludes egg-only meal boxes", () => {
+    const profile = { ...PROFILE, kitchen: ["stove", "microwave"] as Equipment[], boxes: true };
+    const lib = planLibrary(profile);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [
+        {
+          id: "b_egg",
+          kind: "protein",
+          food: "egg",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "dinner" },
+            { day: 2, slot: "lunch" },
+          ],
+        },
+      ],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ batch: "b_egg" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ batch: "b_egg" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "cucumber" }],
+            sauce: "lemon_herb_olive",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_green_beans" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["banana", "orange"],
+        },
+      ],
+    });
+    const solved = solveComponentDraft(draft, lib, targetsFor(profile, 2), 1);
+    const shopping = componentPackList(solved, draft, 1);
+    const sp = planComponentStorage({ draft, plan: solved, shopping, profile, library: lib, people: 1 });
+
+    expect(sp.boxes).toEqual([]);
+    expect(sp.containers.some((c) => c.kind === "box")).toBe(false);
+    expect(sp.fridge.some((r) => r.kind === "pot" && r.dish === "egg")).toBe(true);
+
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const eggSteps = defaultComponentPrepSteps(draft, solved, ["stove", "microwave"], 1, "s1", 2);
+      const prepStep = eggSteps.find((s) => s.device === "counter")!;
+      const cookStep = eggSteps.find((s) => s.device === "stove")!;
+      expect(prepStep.text).toContain("清洗准备");
+      expect(prepStep.text).not.toContain("改刀分装");
+      expect(prepStep.active).toBe(1);
+      expect(cookStep.wait).toBe(10);
+      expect(cookStep.text).toContain("10 分钟");
+      expect(cookStep.text).toContain("带壳冷藏");
+      expect(cookStep.text).toContain("吃前现剥");
+
+      const storageText = formatComponentStorageText(sp, draft, lib);
+      const fridgeRows = storageText.places.find((p) => p.place === "fridge")?.rows ?? [];
+      expect(fridgeRows.some((r) => r.name.includes("水煮蛋") && r.name.includes("带壳冷藏") && r.detail.includes("3–7 天"))).toBe(true);
+
+      setLocale("en");
+      const storageTextEn = formatComponentStorageText(sp, draft, lib);
+      const fridgeRowsEn = storageTextEn.places.find((p) => p.place === "fridge")?.rows ?? [];
+      expect(fridgeRowsEn.some((r) => r.name.includes("Hard-boiled eggs") && r.name.includes("unpeeled") && r.detail.includes("3–7 days"))).toBe(true);
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
+
+  test("beef + rice contention on 2 burners + 1 pressure cooker blanches beef and offloads rice to stove (s2 <= 60 min)", () => {
+    const kitchenDevices: Equipment[] = ["stove", "microwave", "pressure_cooker"];
+    const kitchen = new Set<Equipment>(kitchenDevices);
+    const lib = planLibrary({ ...PROFILE, kitchen: kitchenDevices });
+    const draft = parseComponentDraft({
+      sessions: [
+        { id: "s1", day: 1, part: "morning" },
+        { id: "s2", day: 4, part: "morning" },
+      ],
+      batches: [
+        {
+          id: "p1",
+          kind: "protein",
+          food: "chicken_thigh",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+          ],
+        },
+        {
+          id: "p2",
+          kind: "protein",
+          food: "beef_shank_raw",
+          session: "s2",
+          meals: [
+            { day: 4, slot: "lunch" },
+            { day: 5, slot: "lunch" },
+            { day: 6, slot: "lunch" },
+          ],
+        },
+        {
+          id: "r2",
+          kind: "staple",
+          food: "brown_rice_cooked",
+          session: "s2",
+          meals: [
+            { day: 4, slot: "lunch" },
+            { day: 5, slot: "lunch" },
+            { day: 6, slot: "lunch" },
+          ],
+        },
+      ],
+      days: Array.from({ length: 6 }, (_, i) => {
+        const day = i + 1;
+        return {
+          breakfast: "milk_oats_banana",
+          lunch:
+            day <= 2
+              ? {
+                  proteins: [{ batch: "p1" }],
+                  staple: { food: "potato" },
+                  vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                  sauce: "black_pepper_garlic",
+                }
+              : day >= 4
+                ? {
+                    proteins: [{ batch: "p2" }],
+                    staple: { batch: "r2" },
+                    vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                    sauce: "black_pepper_garlic",
+                  }
+                : {
+                    proteins: [{ food: "frozen_shrimp" }],
+                    staple: { food: "potato" },
+                    vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                    sauce: "black_pepper_garlic",
+                  },
+          dinner: {
+            proteins: [{ food: "cod" }],
+            staple: { food: "quinoa_cooked" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        };
+      }),
+    });
+    const solved = solveComponentDraft(draft, lib, targetsFor(PROFILE, 6), 1);
+    const routes = resolveSessionComponentRoutes(
+      [
+        { id: "p2", food: "beef_shank_raw", kind: "protein", prepGrams: 450 },
+        { id: "r2", food: "brown_rice_cooked", kind: "staple", prepGrams: 200 },
+      ],
+      kitchen,
+      2,
+    );
+    expect(routes.get("p2")?.device).toBe("pressure_cooker");
+    expect(routes.get("r2")?.device).toBe("stove");
+    expect(routes.get("r2")?.method).toBe("simmer");
+
+    const s2Steps = defaultComponentPrepSteps(draft, solved, kitchenDevices, 1, "s2", 2);
+    const beefSteps = s2Steps.filter((s) => s.pot === "p2");
+    expect(beefSteps.length).toBe(3);
+    expect(beefSteps[0]!.device).toBe("counter");
+    expect(beefSteps[1]!.device).toBe("stove");
+    expect(beefSteps[1]!.after).toEqual([beefSteps[0]!.id]);
+    expect(beefSteps[2]!.device).toBe("pressure_cooker");
+    expect(beefSteps[2]!.after).toEqual([beefSteps[1]!.id]);
+    expect(beefSteps[2]!.wait).toBe(30);
+
+    const riceCook = s2Steps.find((s) => s.pot === "r2" && s.device !== "counter");
+    expect(riceCook?.device).toBe("stove");
+
+    const tl = schedule(withPackStep(s2Steps), { burners: 2 });
+    expect(tl.totalMin).toBeLessThanOrEqual(60);
+  });
+
+  test("scopeComponentStorageToSession isolates s1 vs s2 pots, containers, freezer, and cupboard", () => {
+    const profile = { ...PROFILE, kitchen: ["stove", "microwave", "pressure_cooker"] as Equipment[], boxes: false };
+    const lib = planLibrary(profile);
+    const draft = parseComponentDraft({
+      sessions: [
+        { id: "s1", day: 1, part: "morning" },
+        { id: "s2", day: 4, part: "evening" },
+      ],
+      batches: [
+        {
+          id: "p1",
+          kind: "protein",
+          food: "chicken_thigh",
+          session: "s1",
+          meals: [
+            { day: 1, slot: "lunch" },
+            { day: 2, slot: "lunch" },
+          ],
+        },
+        {
+          id: "p2",
+          kind: "protein",
+          food: "beef_shank_raw",
+          session: "s2",
+          meals: [
+            { day: 5, slot: "lunch" },
+            { day: 6, slot: "lunch" },
+          ],
+        },
+        {
+          id: "e2",
+          kind: "protein",
+          food: "egg",
+          session: "s2",
+          meals: [
+            { day: 5, slot: "dinner" },
+            { day: 6, slot: "dinner" },
+          ],
+        },
+      ],
+      days: Array.from({ length: 6 }, (_, i) => {
+        const day = i + 1;
+        return {
+          breakfast: "milk_oats_banana",
+          lunch:
+            day <= 2
+              ? {
+                  proteins: [{ batch: "p1" }],
+                  staple: { food: "potato" },
+                  vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                  sauce: "black_pepper_garlic",
+                }
+              : day >= 5
+                ? {
+                    proteins: [{ batch: "p2" }],
+                    staple: { food: "potato" },
+                    vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                    sauce: "black_pepper_garlic",
+                  }
+                : {
+                    proteins: [{ food: "canned_chickpeas" }],
+                    staple: { food: "potato" },
+                    vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+                    sauce: "black_pepper_garlic",
+                  },
+          dinner:
+            day >= 5
+              ? {
+                  proteins: [{ batch: "e2" }],
+                  staple: { food: "quinoa_cooked" },
+                  vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+                  sauce: "sesame_soy",
+                }
+              : {
+                  proteins: [{ food: "frozen_shrimp" }],
+                  staple: { food: "quinoa_cooked" },
+                  vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+                  sauce: "sesame_soy",
+                },
+          fruit: ["apple", "orange"],
+        };
+      }),
+    });
+    const solved = solveComponentDraft(draft, lib, targetsFor(profile, 6), 1);
+    const shopping = componentPackList(solved, draft, 1);
+    const full = planComponentStorage({ draft, plan: solved, shopping, profile, library: lib, people: 1 });
+
+    // Force a freezerBag + frozenForMeal with both past and future dates to verify filtering
+    full.containers.push({ kind: "freezerBag", count: 1, foods: ["frozen_shrimp"] });
+    full.freezer.push({
+      kind: "frozenForMeal",
+      food: "salmon",
+      boughtFrozen: true,
+      meals: [
+        { day: 2, slot: "dinner" },
+        { day: 6, slot: "dinner" },
+      ],
+    });
+    full.cupboard.push({ kind: "pantry", foods: ["olive_oil"] });
+
+    const s1 = scopeComponentStorageToSession(full, draft, "s1", true, 1);
+    const s2 = scopeComponentStorageToSession(full, draft, "s2", false, 1);
+
+    expect(s1.fridge.filter((r) => r.kind === "pot").map((r) => r.batch)).toEqual(["p1"]);
+    expect(s1.cupboard.length).toBeGreaterThan(0);
+    expect(s1.freezer.length).toBe(full.freezer.length);
+    expect(s1.containers.some((c) => c.kind === "freezerBag")).toBe(true);
+    expect(s1.containers.find((c) => c.kind === "potContainer")?.count).toBe(1);
+
+    expect(new Set(s2.fridge.filter((r) => r.kind === "pot").map((r) => r.batch))).toEqual(new Set(["p2", "e2"]));
+    expect(s2.cupboard).toEqual([]);
+    expect(s2.containers.some((c) => c.kind === "freezerBag")).toBe(false);
+    // Egg pot is excluded from potContainer count
+    expect(s2.containers.find((c) => c.kind === "potContainer")).toEqual({
+      kind: "potContainer",
+      count: 1,
+      batches: ["p2"],
+    });
+    const s2Salmon = s2.freezer.find((r) => r.kind === "frozenForMeal" && r.food === "salmon");
+    expect(s2Salmon?.kind === "frozenForMeal" ? s2Salmon.meals : []).toEqual([{ day: 6, slot: "dinner" }]);
+    expect(s2.freezer.every((r) => r.kind === "frozenForMeal")).toBe(true);
   });
 });

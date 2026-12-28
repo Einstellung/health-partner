@@ -13,7 +13,7 @@ import {
 } from "../shared/profile";
 import { dataDir } from "../shared/store";
 import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentCandidate, type AutoComponentOptions } from "./component/auto";
-import { listCatalogFoods, pickMethodForFood, prepMeasureGrams } from "./component/catalog";
+import { listCatalogFoods, pickMethodForFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./component/catalog";
 import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./component/checks";
 import { DIPPING_SAUCES, sauceBlocked, sauceTotals } from "./component/sauces";
 import { componentBatchRawRange, componentPackList, type SolvedComponentPlan } from "./component/solve";
@@ -21,6 +21,7 @@ import {
   defaultComponentPrepSteps,
   formatComponentStorageText,
   planComponentStorage,
+  scopeComponentStorageToSession,
 } from "./component/storage";
 import {
   checkComponentRecord,
@@ -154,6 +155,7 @@ import {
   readPrepSteps,
   renumber,
   withPackStep,
+  type PrepStep,
 } from "./timeline/steps";
 import {
   runFor,
@@ -703,7 +705,7 @@ export async function updateProfile(
             if (!activeDraft.batches.some((b) => b.session === session.id)) continue;
             const sKey = computeComponentPrepKey(activeSolved, activeDraft, session.id, devices, burners, people);
             nextKeyBySession[session.id] = sKey;
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activeSolved, devices, people, session.id, burners);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps[sKey] = renumber(rawSteps, scheduled.order);
@@ -1749,7 +1751,7 @@ export async function applyDraft(
       for (const session of sortSessions(result.draft.sessions)) {
         if (!result.draft.batches.some((b) => b.session === session.id)) continue;
         const key = computeComponentPrepKey(result.plan, result.draft, session.id, devices, burners, people);
-        const rawSteps = defaultComponentPrepSteps(result.draft, result.plan, devices, people, session.id);
+        const rawSteps = defaultComponentPrepSteps(result.draft, result.plan, devices, people, session.id, burners);
         if (rawSteps.length) {
           const scheduled = schedule(rawSteps, { burners });
           nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
@@ -1994,7 +1996,7 @@ export async function setBatchRaw(
       for (const session of sortSessions(checked.draft.sessions)) {
         if (!checked.draft.batches.some((b) => b.session === session.id)) continue;
         const key = computeComponentPrepKey(checked.result.plan, checked.draft, session.id, devices, burners, people);
-        const rawSteps = defaultComponentPrepSteps(checked.draft, checked.result.plan, devices, people, session.id);
+        const rawSteps = defaultComponentPrepSteps(checked.draft, checked.result.plan, devices, people, session.id, burners);
         if (rawSteps.length) {
           const scheduled = schedule(rawSteps, { burners });
           nextPrepSteps[key] = renumber(rawSteps, scheduled.order);
@@ -2165,7 +2167,7 @@ export async function recordDeviation(
             const activeDraft = madeOnlyComponentDraft(checked.draft, nextPlan, rec.start);
             if (!activeDraft.batches.some((b) => b.session === session.id)) continue;
             const key = computeComponentPrepKey(activePlan, activeDraft, session.id, devices, burners, people);
-            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id);
+            const rawSteps = defaultComponentPrepSteps(activeDraft, activePlan, devices, people, session.id, burners);
             if (rawSteps.length) {
               const scheduled = schedule(rawSteps, { burners });
               nextPrepSteps = { ...nextPrepSteps, [key]: renumber(rawSteps, scheduled.order) };
@@ -2706,6 +2708,7 @@ interface ResolvedPrepContext {
   burners: number;
   key: string;
   storage: StorageText;
+  defaultSteps?: PrepStep[];
 }
 
 type PrepContextResult =
@@ -2729,7 +2732,7 @@ function computeComponentPrepKey(
       grams: Math.round(b.totalGrams * people),
     }));
   const raw = JSON.stringify({
-    v: 1,
+    v: 2,
     mode: "component",
     pots,
     devices: [...devices].sort(),
@@ -2839,12 +2842,28 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
       people,
     });
     const sessionBatches = draft.batches.filter((b) => b.session === session.id);
+    const measuredById = new Map(
+      sessionBatches.map((b) => {
+        const sb = solved.batches.find((x) => x.id === b.id);
+        return [b.id, prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people)];
+      }),
+    );
+    const routes = resolveSessionComponentRoutes(
+      sessionBatches.map((b) => ({
+        id: b.id,
+        food: b.food,
+        kind: b.kind,
+        method: b.method,
+        prepGrams: measuredById.get(b.id)!.prepGrams,
+      })),
+      checked.lib.kitchen,
+      burners,
+    );
     const zh = isZh();
     const pots: PrepPotView[] = sessionBatches.map((b) => {
-      const sb = solved.batches.find((x) => x.id === b.id);
       const food = foodById(b.food);
-      const measured = prepMeasureGrams(b.food, (sb?.totalGrams ?? 0) * people);
-      const route = pickMethodForFood(b.food, b.kind, checked.lib.kitchen, b.method, measured.prepGrams);
+      const measured = measuredById.get(b.id)!;
+      const route = routes.get(b.id)!;
       const name = food ? shownName(food) : b.food;
       return {
         id: b.id,
@@ -2865,6 +2884,11 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
         ],
       };
     });
+    const scopedSp = scopeComponentStorageToSession(sp, draft, session.id, sel.isFirst, people);
+    const rawDefaultSteps = defaultComponentPrepSteps(draft, solved, devices, people, session.id, burners);
+    const defaultSteps = rawDefaultSteps.length
+      ? renumber(rawDefaultSteps, schedule(rawDefaultSteps, { burners }).order)
+      : undefined;
     return {
       ok: true,
       prep: {
@@ -2882,7 +2906,8 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
         devices,
         burners,
         key: computeComponentPrepKey(solved, draft, session.id, devices, burners, people),
-        storage: formatComponentStorageText(sp, draft, checked.lib),
+        storage: formatComponentStorageText(scopedSp, draft, checked.lib),
+        ...(defaultSteps ? { defaultSteps } : {}),
       },
     };
   }
@@ -3018,7 +3043,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
 
   const pots = prep.pots;
 
-  const steps = ctx.planFile.prepSteps[prep.key] ?? null;
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps ?? null;
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = steps
     ? timelineView({
@@ -3182,7 +3207,7 @@ export async function startPrep(root = dataDir(), now: number = Date.now(), sess
     );
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps) return fail({ error: "no_steps" }, `Upload prep steps for session ${prep.sessionId} with \`cooking prep set-steps\` before starting.`);
 
   const existing = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
@@ -3241,7 +3266,7 @@ export async function prepEvent(
     );
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps) return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   if (!run) return fail({ error: "not_started" }, `Prep session ${prep.sessionId} has not started yet. Call \`cooking prep start\` first.`);
@@ -3315,7 +3340,7 @@ export async function prepStatus(root = dataDir(), now: number = Date.now(), ses
     );
   }
   const prep = resolved.prep;
-  const steps = ctx.planFile.prepSteps[prep.key];
+  const steps = ctx.planFile.prepSteps[prep.key] ?? prep.defaultSteps;
   if (!steps) return fail({ error: "no_steps" }, `No prep steps stored for session ${prep.sessionId}.`);
   const run = runFor(getSessionPrepRun(prep.plan.planner, prep.sessionId, prep.isFirstSession), prep.key);
   const view = timelineView({
