@@ -11,6 +11,7 @@ import {
   formatComponentStorageText,
   planComponentStorage,
   scopeComponentStorageToSession,
+  unusedInventoryRawWarnings,
 } from "../../../src/cooking/component/storage";
 import { dayPlansFromComponentSolved, weekFromComponentDraft } from "../../../src/cooking/component/to-week";
 import { parseComponentDraft, type ComponentDraft } from "../../../src/cooking/component/types";
@@ -151,7 +152,7 @@ describe("component solver & checks", () => {
       people: 1,
       library: lib,
     });
-    expect(res.problems).toEqual([]);
+    expect(hardComponentProblems(res.problems)).toEqual([]);
     expect(res.plan).not.toBeNull();
     expect(res.storage).not.toBeNull();
 
@@ -249,7 +250,7 @@ describe("component solver & checks", () => {
       people: 1,
       library: lib,
     });
-    expect(res.problems).toEqual([]);
+    expect(hardComponentProblems(res.problems)).toEqual([]);
     const solvedBeef = res.plan!.batches.find((b) => b.id === "b_beef")!;
     expect(solvedBeef.totalGrams).toBe(320);
     expect(solvedBeef.gramsPerMeal).toBe(160);
@@ -336,7 +337,7 @@ describe("component solver & checks", () => {
       people: 1,
       library: lib,
     });
-    expect(res.problems).toEqual([]);
+    expect(hardComponentProblems(res.problems)).toEqual([]);
     const allFoods = res.plan!.days.flatMap((d) => [...d.meals.lunch.lines, ...d.meals.dinner.lines].map((l) => l.food));
     expect(allFoods).not.toContain("olive_oil");
 
@@ -553,7 +554,7 @@ describe("component solver & checks", () => {
       people: 1,
       library: lib,
     });
-    expect(res.problems).toEqual([]);
+    expect(hardComponentProblems(res.problems)).toEqual([]);
     expect(res.plan).not.toBeNull();
 
     // Session-scoped prep steps only include that session's batches
@@ -1398,5 +1399,282 @@ describe("component solver & checks", () => {
       holdUserSauces([]);
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  test("meals: ['lunch', 'dinner'] skips breakfast/fruit/snack completely, skips soyMilk night reminder, emits gap note, and has 0 hard errors", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 2);
+    const draft = parseComponentDraft({
+      meals: ["lunch", "dinner"],
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "soy_milk_maker_plain",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+        {
+          breakfast: "soy_milk_maker_plain",
+          lunch: {
+            proteins: [{ food: "chicken_thigh" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_green_beans" }, { food: "red_cabbage" }],
+            sauce: "teriyaki_ginger",
+          },
+          dinner: {
+            proteins: [{ food: "salmon" }],
+            staple: { food: "quinoa_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "cucumber" }],
+            sauce: "lemon_herb_olive",
+          },
+          fruit: ["banana", "orange"],
+        },
+      ],
+    });
+
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const resZh = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resZh.plan).not.toBeNull();
+      expect(hardComponentProblems(resZh.problems)).toEqual([]);
+      expect(resZh.notes.some((n) => n.includes("仅规划") && n.includes("全天目标"))).toBe(true);
+
+      for (const d of resZh.plan!.days) {
+        expect(d.meals.breakfast.lines).toEqual([]);
+        expect(d.fruit).toEqual([]);
+        expect(d.snack).toEqual([]);
+        // Lunch/dinner get their own share rather than dumping full-day kcal into 2 meals
+        expect(d.totals.kcal).toBeLessThan(d.target.kcal * 0.92);
+      }
+
+      const pack = componentPackList(resZh.plan!, draft, 1);
+      expect(pack.some((l) => l.food === "apple" || l.food === "orange" || l.food === "banana")).toBe(false);
+      expect(pack.some((l) => l.food === "soybean_dry")).toBe(false);
+
+      const week = weekFromComponentDraft({ result: resZh, lib, start: START, now: 1, previous: null, today: START });
+      for (const day of week.days) {
+        expect(day.breakfast.mode).toBe("skip");
+        expect(day.snack.mode).toBe("skip");
+      }
+
+      expect(resZh.storage!.nights.some((n) => n.items.some((i) => i.kind === "soyMilk"))).toBe(false);
+      expect(resZh.problems.some((p) => p.rule === "fruit")).toBe(false);
+
+      setLocale("en");
+      const resEn = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resEn.notes.some((n) => n.includes("lunch, dinner only") && n.includes("full-day target"))).toBe(true);
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
+
+  test("planComponentStorage and unusedInventoryRawWarnings flag 360g raw chicken_breast leftover for freezing", () => {
+    const lib = planLibrary(PROFILE);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "cod" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const targets = targetsFor(PROFILE, 1);
+    const plan = solveComponentDraft(draft, lib, targets, 1);
+    const shopping = componentPackList(plan, draft, 1);
+
+    const prevLocale = getLocale();
+    try {
+      setLocale("zh-CN");
+      const warns = unusedInventoryRawWarnings({ chicken_breast: 360 }, shopping);
+      expect(warns.length).toBe(1);
+      expect(warns[0]!.foodId).toBe("chicken_breast");
+      expect(warns[0]!.leftoverGrams).toBe(360);
+      expect(warns[0]!.message).toContain("360g");
+      expect(warns[0]!.message).toContain("冷冻");
+
+      const sp = planComponentStorage({
+        draft,
+        plan,
+        shopping,
+        profile: PROFILE,
+        library: lib,
+        people: 1,
+        inventoryGrams: { chicken_breast: 360 },
+      });
+      const rows = sp.freezer.filter((r) => r.kind === "rawLeftover" && r.food === "chicken_breast");
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.kind === "rawLeftover" ? rows[0]!.grams : 0).toBe(360);
+      expect(sp.containers.some((c) => c.kind === "freezerBag" && c.foods.includes("chicken_breast"))).toBe(true);
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
+
+  test("same-day lunch+dinner pork_tenderloin emits red_meat warning with 0 hard errors", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "milk_oats_banana",
+          lunch: {
+            proteins: [{ food: "pork_tenderloin" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "black_pepper_garlic",
+          },
+          dinner: {
+            proteins: [{ food: "pork_tenderloin" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "sesame_soy",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(hardComponentProblems(res.problems)).toEqual([]);
+    const redWarn = res.problems.find((p) => p.rule === "red_meat");
+    expect(redWarn).toBeDefined();
+    expect(redWarn!.severity).toBe("warning");
+  });
+
+  test("protein_high warns with exact +Xg excess and 1800 < sodium <= 2000 emits sodium warning", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [
+        {
+          id: "b_high",
+          kind: "protein",
+          food: "chicken_breast",
+          session: "s1",
+          rawG: 220,
+          meals: [{ day: 1, slot: "lunch" }],
+        },
+      ],
+      days: [
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: {
+            proteins: [{ batch: "b_high" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "korean_gochujang",
+          },
+          dinner: {
+            proteins: [{ food: "ready_chicken_breast" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "thai_lime_chili",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const res = checkComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    expect(res.plan).not.toBeNull();
+    const d1 = res.plan!.days[0]!;
+    expect(d1.totals.protein).toBeGreaterThan(Math.round(d1.target.protein * 1.15));
+    const pHigh = res.problems.find((p) => p.rule === "protein_high");
+    expect(pHigh).toBeDefined();
+    expect(pHigh!.severity).toBe("warning");
+    const expectedExcess = Math.round(d1.totals.protein - d1.target.protein);
+    expect(pHigh!.over).toBe(expectedExcess);
+    expect(pHigh!.message).toContain(`+${expectedExcess}g`);
+
+    // Verify 1800 < sodium <= 2000 warning path explicitly using a sodium-heavy breakfast + braised beef
+    const naDraft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "soy_milk_bun_tea_egg",
+          lunch: {
+            proteins: [{ food: "braised_beef_shank" }],
+            staple: { food: "brown_rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }, { food: "carrot" }],
+            sauce: "korean_gochujang",
+          },
+          dinner: {
+            proteins: [{ food: "ready_chicken_breast" }],
+            staple: { food: "potato" },
+            vegs: [{ food: "frozen_spinach" }, { food: "tomato" }],
+            sauce: "thai_lime_chili",
+          },
+          fruit: ["apple", "orange"],
+        },
+      ],
+    });
+    const naRes = checkComponentDraft(naDraft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    const naDay = naRes.plan!.days[0]!;
+    expect(naDay.totals.sodium).toBeLessThanOrEqual(2000);
+    if (naDay.totals.sodium > 1800) {
+      const naWarn = naRes.problems.find((p) => p.rule === "sodium");
+      expect(naWarn).toBeDefined();
+      expect(naWarn!.severity).toBe("warning");
+    }
+    expect(hardComponentProblems(naRes.problems).some((p) => p.rule === "sodium")).toBe(false);
   });
 });

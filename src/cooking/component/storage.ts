@@ -24,7 +24,7 @@ import type { PrepStep } from "../timeline/steps";
 import { isRiceFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./catalog";
 import { sauceById } from "./sauces";
 import type { ComponentPlanLine, SolvedComponentPlan } from "./solve";
-import { isBatchRef, type ComponentCookMethod, type ComponentDraft } from "./types";
+import { draftIncludesMeal, isBatchRef, type ComponentCookMethod, type ComponentDraft } from "./types";
 
 const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
 const SLOT_AT = { breakfast: -0.5, lunch: 0.5, dinner: 1.5, prep: 0 } as const;
@@ -51,6 +51,34 @@ export interface ComponentStorageInput {
   profile: Pick<Profile, "boxes">;
   library: PlanLibrary;
   people?: number;
+  inventoryGrams?: Readonly<Record<string, number>>;
+}
+
+export function unusedInventoryRawWarnings(
+  inventoryGrams: Readonly<Record<string, number>> | undefined,
+  shopping: readonly PackLine[],
+): { foodId: string; invGrams: number; usedGrams: number; leftoverGrams: number; message: string }[] {
+  if (!inventoryGrams) return [];
+  const zh = getLocale() === "zh-CN";
+  const plannedByFood = new Map<string, number>();
+  for (const line of shopping) {
+    plannedByFood.set(line.food, (plannedByFood.get(line.food) ?? 0) + line.grams);
+  }
+  const out: { foodId: string; invGrams: number; usedGrams: number; leftoverGrams: number; message: string }[] = [];
+  for (const [foodId, invG] of Object.entries(inventoryGrams)) {
+    if (!Number.isFinite(invG) || invG <= 0) continue;
+    const food = foodById(foodId);
+    if (!food || !isRawFlesh(food)) continue;
+    const usedGrams = Math.round(plannedByFood.get(foodId) ?? 0);
+    const leftoverGrams = Math.round(invG - usedGrams);
+    if (leftoverGrams < 30) continue;
+    const name = shownName(food);
+    const message = zh
+      ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。`
+      : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
+    out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+  }
+  return out;
 }
 
 export function planComponentStorage(input: ComponentStorageInput): StoragePlan {
@@ -242,6 +270,18 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
   if (chilledOther.length) fridge.push({ kind: "chilled", foods: chilledOther, produce: false });
   if (jars.length) fridge.push({ kind: "jars", foods: jars });
   freezer.push(...leftovers, ...frozenMeals);
+  for (const warn of unusedInventoryRawWarnings(input.inventoryGrams, shopping)) {
+    const existingIdx = freezer.findIndex((r) => r.kind === "rawLeftover" && r.food === warn.foodId);
+    if (existingIdx >= 0) {
+      const existing = freezer[existingIdx] as Extract<StoreRow, { kind: "rawLeftover" }>;
+      if (warn.leftoverGrams > existing.grams) {
+        freezer[existingIdx] = { ...existing, grams: warn.leftoverGrams };
+      }
+    } else {
+      freezer.push({ kind: "rawLeftover", food: warn.foodId, grams: warn.leftoverGrams, weeks: RAW_FREEZER_WEEKS });
+      bagFoods.push(warn.foodId);
+    }
+  }
   if (frozenOther.length) freezer.push({ kind: "frozenOther", foods: frozenOther });
   if (room.length) cupboard.push({ kind: "room", foods: room });
   cupboard.push(...openedBread);
@@ -255,13 +295,16 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
   if (!boxed && leftContainers.length) containers.push({ kind: "potContainer", count: leftContainers.length, batches: leftContainers });
   if (bagFoods.length) containers.push({ kind: "freezerBag", count: bagFoods.length, foods: [...new Set(bagFoods)] });
 
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
   const nights: NightBefore[] = [];
   for (let day = shop + 1; day <= n; day++) {
     const items: NightItem[] = [];
-    const breakfast = lib.dish(draft.days[day - 1]?.breakfast ?? "");
-    if (breakfast?.equipment.includes("soy_milk_maker")) {
-      const foods = [...new Set(breakfast.ingredients.map((l) => l.food).filter((id) => foodById(id)?.keeps === "pantry"))];
-      items.push({ kind: "soyMilk", meal: { day, slot: "breakfast" }, dish: breakfast.id, foods });
+    if (includeBreakfast) {
+      const breakfast = lib.dish(draft.days[day - 1]?.breakfast ?? "");
+      if (breakfast?.equipment.includes("soy_milk_maker")) {
+        const foods = [...new Set(breakfast.ingredients.map((l) => l.food).filter((id) => foodById(id)?.keeps === "pantry"))];
+        items.push({ kind: "soyMilk", meal: { day, slot: "breakfast" }, dish: breakfast.id, foods });
+      }
     }
     for (const x of thaw.filter((x) => x.meal.day === day).sort((a, b) => byTime(a.meal, b.meal))) {
       items.push({ kind: "thaw", food: x.food, meal: x.meal, fromFrozen: x.fromFrozen });

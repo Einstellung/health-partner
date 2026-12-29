@@ -32,6 +32,7 @@ import {
 import { pickMethodForFood, prepMeasureGrams } from "./catalog";
 import { isSalinityLine, sauceById, sauceOilGrams } from "./sauces";
 import {
+  draftIncludesMeal,
   isBatchRef,
   type ComponentBatch,
   type ComponentDraft,
@@ -285,25 +286,36 @@ export function solveComponentDraft(
   people = 1,
 ): SolvedComponentPlan {
   let fit = NO_FIT;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  const fullDayMeals = includeBreakfast && includeSnack;
 
   const fixed = draft.days.map((d, i) => {
-    const breakfast = needBreakfast(lib, d.breakfast);
-    const bfLines: ComponentPlanLine[] = growBreakfast(breakfast.ingredients, targets[i]!).map((l) => ({
-      ...l,
-      source: "breakfast" as LineSource,
-      dish: breakfast.id,
-    }));
-    const fruit: ComponentPlanLine[] = d.fruit.flatMap((id) => {
-      const f = foodById(id);
-      return f ? [{ food: id, grams: fruitPortionG(f), role: "fruit" as IngredientRole, source: "fruit" as LineSource }] : [];
-    });
-    return { template: breakfast, breakfast: bfLines, fruit };
+    const template = includeBreakfast ? needBreakfast(lib, d.breakfast) : null;
+    const bfLines: ComponentPlanLine[] = template
+      ? growBreakfast(template.ingredients, targets[i]!).map((l) => ({
+          ...l,
+          source: "breakfast" as LineSource,
+          dish: template.id,
+        }))
+      : [];
+    const fruit: ComponentPlanLine[] = includeSnack
+      ? d.fruit.flatMap((id) => {
+          const f = foodById(id);
+          return f ? [{ food: id, grams: fruitPortionG(f), role: "fruit" as IngredientRole, source: "fruit" as LineSource }] : [];
+        })
+      : [];
+    return { template, breakfast: bfLines, fruit };
   });
 
   // Main protein target per lunch/dinner after subtracting breakfast, fruit, and typical background protein.
   const mainProteinTarget = fixed.map((f, i) => {
+    const t = targets[i]!;
+    if (!fullDayMeals) {
+      return Math.max(18, (t.meals.lunch.protein + t.meals.dinner.protein - 10) / 2);
+    }
     const around = totals([...f.breakfast, ...f.fruit]).protein;
-    return Math.max(18, (targets[i]!.protein - around - 14) / 2);
+    return Math.max(18, (t.protein - around - 14) / 2);
   });
 
   // Base grams per protein occurrence (or batch).
@@ -508,9 +520,10 @@ export function solveComponentDraft(
       const target = targets[idx]!;
       const f = fixed[idx]!;
       const solveDay = (bump: number, boost: number) => {
-        const bf = fitLines(fit, f.breakfast, day, "breakfast");
-        const left = target.kcal - totals([...bf, ...f.fruit]).kcal;
-        const share = target.meals.lunch.kcal / Math.max(1, target.meals.lunch.kcal + target.meals.dinner.kcal);
+        const bf = includeBreakfast ? fitLines(fit, f.breakfast, day, "breakfast") : [];
+        const mainKcal = target.meals.lunch.kcal + target.meals.dinner.kcal;
+        const left = fullDayMeals ? target.kcal - totals([...bf, ...f.fruit]).kcal : mainKcal;
+        const share = target.meals.lunch.kcal / Math.max(1, mainKcal);
         const parts = (["lunch", "dinner"] as const).map((slot) => {
           const rm = rawMeals[idx]![slot];
           const sauceOil = solveMealSauceAndOil(day, rm.plate, bump);
@@ -557,16 +570,18 @@ export function solveComponentDraft(
         const sum = totals([...bf, ...rest]);
         const maxProteinForDay = Math.max(target.protein * 1.30, (target.proteinCap ?? target.protein * 1.30) + 2);
         const proteinRoom = Math.max(0, maxProteinForDay - sum.protein);
-        const snack = componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium, proteinRoom);
+        const snack = includeSnack
+          ? componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium, proteinRoom)
+          : [];
         let bfLines = bf;
         const now = totals([...bf, ...rest, ...snack]);
-        if (now.kcal < target.kcal) {
+        if (includeBreakfast && f.template && now.kcal < target.kcal) {
           const grown = fitLines(
             fit,
             growBreakfast(f.template.ingredients, target, target.kcal - now.kcal).map((l) => ({
               ...l,
               source: "breakfast" as LineSource,
-              dish: f.template.id,
+              dish: f.template!.id,
             })),
             day,
             "breakfast",
@@ -585,20 +600,29 @@ export function solveComponentDraft(
         return { meals: { breakfast, ...meals }, snack, totals: dayTotals };
       };
 
+      const mainKcalTarget = target.meals.lunch.kcal + target.meals.dinner.kcal;
+      const expectedKcal = fullDayMeals
+        ? target.kcal
+        : (includeBreakfast ? totals(f.breakfast).kcal : 0) + mainKcalTarget + (includeSnack ? totals(f.fruit).kcal : 0);
+      const expectedShare = fullDayMeals ? 1 : expectedKcal / Math.max(1, target.kcal);
+      const targetFatFloor = fullDayMeals ? target.fatFloor : target.fatFloor * expectedShare;
+      const targetCarbFloor = fullDayMeals ? target.carbFloor : target.carbFloor * expectedShare;
+      const targetFatCap = fullDayMeals ? target.fatCap : target.fatCap * expectedShare;
+
       let bump = 0;
       let boost = 1;
       let out = solveDay(bump, boost);
-      for (let round = 1; round < MAX_FAT_ROUNDS && out.totals.fat < target.fatFloor; round++) {
+      for (let round = 1; round < MAX_FAT_ROUNDS && out.totals.fat < targetFatFloor; round++) {
         bump += FAT_BUMP_STEP;
         out = solveDay(bump, boost);
       }
-      for (let step = 0; step < 10 && out.totals.carbs < target.carbFloor; step++) {
+      for (let step = 0; step < 10 && out.totals.carbs < targetCarbFloor; step++) {
         boost += 0.1;
         out = solveDay(bump, boost);
       }
       for (
         let step = 0;
-        step < 3 && out.totals.kcal < DAY_KCAL_FLOOR * target.kcal && out.totals.fat + 10 <= target.fatCap;
+        step < 5 && out.totals.kcal < DAY_KCAL_FLOOR * expectedKcal && out.totals.fat + 10 <= targetFatCap;
         step++
       ) {
         bump += FAT_BUMP_STEP;
@@ -618,16 +642,35 @@ export function solveComponentDraft(
     return days;
   };
 
+  const expectedDayMacros = (d: SolvedDay) => {
+    if (fullDayMeals) {
+      return { kcal: d.target.kcal, protein: d.target.protein, fatFloor: d.target.fatFloor };
+    }
+    const kcal =
+      (includeBreakfast ? totals(d.meals.breakfast.lines).kcal : 0) +
+      d.target.meals.lunch.kcal +
+      d.target.meals.dinner.kcal +
+      (includeSnack ? totals(d.fruit).kcal : 0);
+    const protein =
+      (includeBreakfast ? totals(d.meals.breakfast.lines).protein : 0) +
+      d.target.meals.lunch.protein +
+      d.target.meals.dinner.protein +
+      (includeSnack ? totals(d.fruit).protein : 0);
+    const share = kcal / Math.max(1, d.target.kcal);
+    return { kcal, protein, fatFloor: d.target.fatFloor * share };
+  };
+
   // Closed-loop protein convergence: account for protein coming from vegs, staples, sauces, and snacks.
   let days = solveAll();
   for (let pass = 0; pass < 4; pass++) {
     let anyAdjusted = false;
     for (let i = 0; i < days.length; i++) {
       const d = days[i]!;
-      const delta = d.target.protein - d.totals.protein;
+      const exp = expectedDayMacros(d);
+      const delta = exp.protein - d.totals.protein;
       if (Math.abs(delta) <= 2.5) continue;
       const cur = mainProteinTarget[i]!;
-      const next = clamp(cur + (delta / 2) * 0.65, 14, d.target.protein * 0.7);
+      const next = clamp(cur + (delta / 2) * 0.65, 14, exp.protein * 0.7);
       if (Math.abs(next - cur) >= 0.4) {
         mainProteinTarget[i] = next;
         anyAdjusted = true;
@@ -640,7 +683,7 @@ export function solveComponentDraft(
   // Sodium guardrail 1: scale dipping sauce salinity ingredients down on days over DAY_SODIUM_MG.
   for (const d of days) {
     if (d.totals.sodium <= DAY_SODIUM_MG) continue;
-    for (const scale of [0.85, 0.7, 0.55, 0.45]) {
+    for (const scale of [0.85, 0.7, 0.55, 0.45, 0.35, 0.25]) {
       sauceSeasonScale.set(d.day, scale);
       days = solveAll();
       if ((days[d.day - 1]?.totals.sodium ?? 0) <= DAY_SODIUM_MG) break;
@@ -672,9 +715,10 @@ export function solveComponentDraft(
         const okAllDays = b.meals.every((m) => {
           const prevDay = days[m.day - 1]!;
           const td = trial[m.day - 1]!;
+          const exp = expectedDayMacros(td);
           return (
-            td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein &&
-            td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * td.target.kcal, prevDay.totals.kcal)
+            td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein &&
+            td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * exp.kcal, prevDay.totals.kcal)
           );
         });
         if (okAllDays) {
@@ -694,9 +738,10 @@ export function solveComponentDraft(
         freshProteinScale.set(key, Math.max(0.65, r1(cur - 0.1)));
         const trial = solveAll();
         const td = trial[d.day - 1]!;
+        const exp = expectedDayMacros(td);
         if (
-          td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein &&
-          td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * td.target.kcal, d.totals.kcal)
+          td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein &&
+          td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * exp.kcal, d.totals.kcal)
         ) {
           days = trial;
           moved = true;
@@ -708,25 +753,29 @@ export function solveComponentDraft(
     if (!moved) break;
   }
 
-  // Soft sodium headroom: gently pull days between 1800..2000mg toward <= 1800mg without starving flavor aromatics/acid.
+  // Soft sodium headroom: pull days over SOFT_SODIUM_TARGET_MG (1800mg) comfortably down (sauce salinity scale down to 0.25).
   for (const d of days) {
     if (d.totals.sodium <= SOFT_SODIUM_TARGET_MG || d.totals.sodium > DAY_SODIUM_MG) continue;
-    const prevScale = sauceSeasonScale.get(d.day) ?? 1;
-    for (const scale of [0.85, 0.75]) {
-      if (scale >= prevScale) continue;
+    let curScale = sauceSeasonScale.get(d.day) ?? 1;
+    let curSodium = d.totals.sodium;
+    for (const scale of [0.85, 0.75, 0.65, 0.55, 0.45, 0.35, 0.25]) {
+      if (scale >= curScale) continue;
       sauceSeasonScale.set(d.day, scale);
       const trial = solveAll();
       const td = trial[d.day - 1]!;
+      const exp = expectedDayMacros(td);
       if (
-        td.totals.sodium < d.totals.sodium &&
-        td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein &&
-        td.totals.kcal >= DAY_KCAL_FLOOR * td.target.kcal &&
-        td.totals.fat >= td.target.fatFloor - 1
+        td.totals.sodium < curSodium &&
+        td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein &&
+        td.totals.kcal >= DAY_KCAL_FLOOR * exp.kcal &&
+        td.totals.fat >= exp.fatFloor - 1
       ) {
         days = trial;
+        curScale = scale;
+        curSodium = td.totals.sodium;
         if (td.totals.sodium <= SOFT_SODIUM_TARGET_MG) break;
       } else {
-        sauceSeasonScale.set(d.day, prevScale);
+        sauceSeasonScale.set(d.day, curScale);
       }
     }
   }

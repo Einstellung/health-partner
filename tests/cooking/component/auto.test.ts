@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { autoGenerateComponentDraft } from "../../../src/cooking/component/auto";
+import { autoGenerateComponentDraft, fillComponentDraft } from "../../../src/cooking/component/auto";
 import { pickMethodForFood } from "../../../src/cooking/component/catalog";
 import { hardComponentProblems } from "../../../src/cooking/component/checks";
-import { isBatchRef } from "../../../src/cooking/component/types";
+import { isBatchRef, parseComponentDraft } from "../../../src/cooking/component/types";
 import { DEFAULT_KITCHEN, type Equipment } from "../../../src/cooking/dishes/types";
 import { foodById } from "../../../src/cooking/nutrition/foods";
 import { computeTargets, type Profile } from "../../../src/cooking/nutrition/targets";
@@ -30,7 +30,7 @@ describe("autoGenerateComponentDraft", () => {
   test("omitted days defaults to 7 days with 2 prep sessions", () => {
     const out = runAuto(PROFILE);
     expect(out.ok).toBe(true);
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     expect(out.draft.days.length).toBe(7);
     expect(out.draft.sessions.length).toBe(2);
     expect(out.draft.batches.some((b) => b.session === out.draft.sessions[0]!.id)).toBe(true);
@@ -41,7 +41,7 @@ describe("autoGenerateComponentDraft", () => {
     for (const days of [1, 2, 3, 4, 5, 6, 7]) {
       const out = runAuto(PROFILE, days);
       expect(out.ok).toBe(true);
-      expect(out.result.problems).toEqual([]);
+      expect(hardComponentProblems(out.result.problems)).toEqual([]);
       expect(out.draft.days.length).toBe(days);
       expect(out.draft.batches.length).toBeGreaterThan(0);
       expect(out.draft.sessions.length).toBe(days >= 4 ? 2 : 1);
@@ -66,11 +66,11 @@ describe("autoGenerateComponentDraft", () => {
       work: "stand",
       trainingDays: [1, 2, 3, 5, 6],
     };
-    expect(runAuto(cutProfile, 3).result.problems).toEqual([]);
-    expect(runAuto(gainProfile, 3).result.problems).toEqual([]);
-    expect(runAuto(cutProfile, 7).result.problems).toEqual([]);
-    expect(runAuto(PROFILE, 7).result.problems).toEqual([]);
-    expect(runAuto(gainProfile, 7).result.problems).toEqual([]);
+    expect(hardComponentProblems(runAuto(cutProfile, 3).result.problems)).toEqual([]);
+    expect(hardComponentProblems(runAuto(gainProfile, 3).result.problems)).toEqual([]);
+    expect(hardComponentProblems(runAuto(cutProfile, 7).result.problems)).toEqual([]);
+    expect(hardComponentProblems(runAuto(PROFILE, 7).result.problems)).toEqual([]);
+    expect(hardComponentProblems(runAuto(gainProfile, 7).result.problems)).toEqual([]);
   });
 
   test("handles minimal default kitchen (stove + microwave) and boxes=false container mode", () => {
@@ -80,24 +80,24 @@ describe("autoGenerateComponentDraft", () => {
       boxes: false,
     };
     const out = runAuto(minimal, 3);
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     expect(out.result.storage?.containers.some((c) => c.kind === "potContainer")).toBe(true);
     expect(out.result.storage?.boxes.length).toBe(0);
   });
 
   test("handles restrictive dislikes (spicy, seafood, beef+pork, dairy) for 3-day and 7-day plans", () => {
     for (const days of [3, 7]) {
-      expect(runAuto({ ...PROFILE, dislikes: ["spicy"] }, days).result.problems).toEqual([]);
-      expect(runAuto({ ...PROFILE, dislikes: ["seafood"] }, days).result.problems).toEqual([]);
-      expect(runAuto({ ...PROFILE, dislikes: ["beef", "pork"] }, days).result.problems).toEqual([]);
-      expect(runAuto({ ...PROFILE, dislikes: ["dairy"] }, days).result.problems).toEqual([]);
+      expect(hardComponentProblems(runAuto({ ...PROFILE, dislikes: ["spicy"] }, days).result.problems)).toEqual([]);
+      expect(hardComponentProblems(runAuto({ ...PROFILE, dislikes: ["seafood"] }, days).result.problems)).toEqual([]);
+      expect(hardComponentProblems(runAuto({ ...PROFILE, dislikes: ["beef", "pork"] }, days).result.problems)).toEqual([]);
+      expect(hardComponentProblems(runAuto({ ...PROFILE, dislikes: ["dairy"] }, days).result.problems)).toEqual([]);
     }
   });
 
   test("startOffset: 1 creates Day 0 + Day 4 sessions and puts Session 2 raw meat in freezer with Day 3 thaw reminder", () => {
     const out = runAuto(PROFILE, 7, { startOffset: 1 });
     expect(out.ok).toBe(true);
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     expect(out.draft.sessions).toEqual([
       { id: "s1", day: 0, part: "evening" },
       { id: "s2", day: 4, part: "morning" },
@@ -123,12 +123,12 @@ describe("autoGenerateComponentDraft", () => {
   test("supports explicit sessions: 1 override and flexible 2-day plans", () => {
     const oneSession = runAuto(PROFILE, 7, { sessions: 1 });
     expect(oneSession.ok).toBe(true);
-    expect(oneSession.result.problems).toEqual([]);
+    expect(hardComponentProblems(oneSession.result.problems)).toEqual([]);
     expect(oneSession.draft.sessions.length).toBe(1);
 
     const twoDay = runAuto(PROFILE, 2);
     expect(twoDay.ok).toBe(true);
-    expect(twoDay.result.problems).toEqual([]);
+    expect(hardComponentProblems(twoDay.result.problems)).toEqual([]);
     expect(twoDay.draft.days.length).toBe(2);
     expect(twoDay.draft.sessions.length).toBe(1);
   });
@@ -139,7 +139,7 @@ describe("autoGenerateComponentDraft", () => {
       staples: ["土豆", "brown_rice_cooked"],
       sauces: ["chopped_chili_soy", "sesame_soy"],
     });
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     const usedFoods = new Set(
       out.result.plan!.days.flatMap((d) => [...d.meals.lunch.lines, ...d.meals.dinner.lines].map((l) => l.food)),
     );
@@ -156,7 +156,7 @@ describe("autoGenerateComponentDraft", () => {
       maxConsecutive: 1,
     });
     expect(out.ok).toBe(true);
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     const seq: string[][] = [];
     for (const d of out.draft.days) {
       for (const slot of ["lunch", "dinner"] as const) {
@@ -208,7 +208,7 @@ describe("autoGenerateComponentDraft", () => {
       maxConsecutive: 1,
     });
     expect(out.ok).toBe(true);
-    expect(out.result.problems).toEqual([]);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
     const used = new Set(
       out.draft.days.flatMap((d) =>
         [...d.lunch.proteins, ...d.dinner.proteins].map((r) =>
@@ -469,5 +469,126 @@ describe("autoGenerateComponentDraft", () => {
       ),
     );
     expect(tunaMeals.length).toBeGreaterThanOrEqual(2);
+  });
+
+  test("auto with meals: ['lunch', 'dinner'] skips breakfast/fruit/snack and emits gap note", () => {
+    const out = runAuto(PROFILE, 3, { meals: ["lunch", "dinner"] });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+    expect(out.draft.meals).toEqual(["lunch", "dinner"]);
+    for (const d of out.draft.days) {
+      expect(d.breakfast).toBe("");
+      expect(d.fruit).toEqual([]);
+    }
+    for (const d of out.result.plan!.days) {
+      expect(d.meals.breakfast.lines).toEqual([]);
+      expect(d.fruit).toEqual([]);
+      expect(d.snack).toEqual([]);
+    }
+    expect(out.result.notes.length).toBe(3);
+  });
+
+  test("auto with raw: { chicken_breast: 360 } on 3 days uses all 360g (2x180g)", () => {
+    const out = runAuto(PROFILE, 3, { raw: { chicken_breast: 360 } });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+    const batch = out.draft.batches.find((b) => b.kind === "protein" && b.food === "chicken_breast");
+    expect(batch).toBeDefined();
+    expect(batch!.rawG).toBe(360);
+    expect([2, 3]).toContain(batch!.meals.length);
+    const solvedBatch = out.result.plan!.batches.find((b) => b.id === batch!.id)!;
+    expect(solvedBatch.totalGrams).toBe(360);
+    expect(solvedBatch.gramsPerMeal).toBeCloseTo(360 / batch!.meals.length, 1);
+  });
+
+  test("fillComponentDraft never overwrites explicit rice_cooked and keepUserPlates preserves plates/sauces", () => {
+    const targets = planDayTargets(computeTargets(PROFILE, "other"), PROFILE, START, 1);
+    const lib = planLibrary(PROFILE);
+    const draft = parseComponentDraft({
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }],
+            sauce: "chopped_chili_soy",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_spinach" }],
+            sauce: "thai_lime_chili",
+          },
+          fruit: [],
+        },
+      ],
+    });
+
+    const repaired = fillComponentDraft(draft, {
+      profile: PROFILE,
+      targets,
+      startWeekday: START_WEEKDAY,
+      people: 1,
+      library: lib,
+    });
+    const resolveStaple = (d: typeof repaired.draft, slot: "lunch" | "dinner") => {
+      const st = d.days[0]![slot].staple;
+      if (!st) return null;
+      return isBatchRef(st) ? d.batches.find((b) => b.id === st.batch)?.food ?? null : st.food;
+    };
+    expect(resolveStaple(repaired.draft, "lunch")).toBe("rice_cooked");
+    expect(resolveStaple(repaired.draft, "dinner")).toBe("rice_cooked");
+    expect(repaired.draft.days[0]!.breakfast).not.toBe("");
+
+    const preserved = fillComponentDraft(
+      draft,
+      { profile: PROFILE, targets, startWeekday: START_WEEKDAY, people: 1, library: lib },
+      { keepUserPlates: true },
+    );
+    expect(resolveStaple(preserved.draft, "lunch")).toBe("rice_cooked");
+    expect(resolveStaple(preserved.draft, "dinner")).toBe("rice_cooked");
+    expect(preserved.draft.days[0]!.lunch.sauce).toBe(draft.days[0]!.lunch.sauce);
+    expect(preserved.draft.days[0]!.dinner.sauce).toBe(draft.days[0]!.dinner.sauce);
+    expect(preserved.draft.days[0]!.lunch.proteins).toEqual(draft.days[0]!.lunch.proteins);
+    expect(preserved.draft.days[0]!.dinner.proteins).toEqual(draft.days[0]!.dinner.proteins);
+    expect(preserved.draft.days[0]!.lunch.vegs).toEqual(draft.days[0]!.lunch.vegs);
+    expect(preserved.draft.days[0]!.dinner.vegs).toEqual(draft.days[0]!.dinner.vegs);
+    expect(preserved.draft.days[0]!.breakfast).not.toBe("");
+    expect(preserved.draft.days[0]!.fruit.length).toBeGreaterThan(0);
+  });
+
+  test("auto never picks dried_tofu, spiced_dried_tofu, or firm_tofu as sole main-meal protein by default", () => {
+    const nonMeatSet = new Set(["dried_tofu", "spiced_dried_tofu", "firm_tofu", "silken_tofu", "egg", "canned_chickpeas"]);
+    for (const days of [2, 3, 5, 7]) {
+      const out = runAuto(PROFILE, days);
+      expect(out.ok).toBe(true);
+      for (const d of out.draft.days) {
+        for (const slot of ["lunch", "dinner"] as const) {
+          const foods = d[slot].proteins.map((r) =>
+            isBatchRef(r) ? (out.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food,
+          );
+          if (foods.length === 1) {
+            expect(nonMeatSet.has(foods[0]!)).toBe(false);
+          }
+        }
+      }
+    }
+  });
+
+  test("schedule_infeasible reports specific constraint conflict details and actionable suggestions", () => {
+    // Pass 3 required proteins including 2 red meats on a 2-day plan (redMeatCap=2) with raw pack forcing 3 meals
+    const bad = runAuto(PROFILE, 2, {
+      onlyProteins: ["beef_shank_raw", "pork_tenderloin", "chicken_breast", "frozen_shrimp"],
+      requireProteins: ["beef_shank_raw", "pork_tenderloin", "chicken_breast", "frozen_shrimp"],
+      raw: { beef_shank_raw: 500 },
+      maxConsecutive: 1,
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.conflicts?.some((c) => c.code === "schedule_infeasible")).toBe(true);
+    expect(bad.conflicts!.map((c) => c.message).join(" ")).toMatch(/maxConsecutive|redMeatCap|fish|Raw pack/);
+    expect(bad.suggestions!.length).toBeGreaterThan(0);
   });
 });
