@@ -131,7 +131,7 @@ import {
 import { fillDraft } from "./planner/fill";
 import { equipmentNamed, kitchenOf, planLibrary, type PlanLibrary } from "./planner/library";
 import { libraryListing } from "./planner/listing";
-import { packList, lessHave, shownName } from "./planner/packs";
+import { packList, lessHave, isRawFlesh, shownName } from "./planner/packs";
 import { prepMinutes } from "./planner/prep";
 import { sessionForMeal } from "./planner/rice";
 import {
@@ -1905,22 +1905,23 @@ export async function autoComponentDraft(
     const people = profile.people ?? 1;
     for (const [id, g] of Object.entries(hints.raw)) {
       if (!hintAllowedProtein(id) || explicitRawIds.has(id)) continue;
-      // Unit-counted foods (e.g. eggs: 600g = 12 eggs) and oversized packs should not be
-      // forced into a single batch pot; they remain in prefer/softRequire/inventoryProteins.
-      if (foodById(id)?.unit) continue;
+      // Only animal raw flesh (no unit-counted foods, tofu, or canned beans) enters softRaw.
+      const f = foodById(id);
+      if (!f || !isRawFlesh(f) || f.unit || g < 180) continue;
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && g > range.max) continue;
       inventoryRaw[id] = g;
     }
-    // Also include fridge/freezer perishable batchable proteins >= 180g (e.g. 360g chicken breast)
+    // Also include fridge/freezer raw flesh batchable proteins >= 180g (e.g. 360g chicken breast)
     // as softRaw so autoComponentDraft consumes them rather than leaving raw meat unused.
     for (const item of Object.values(ctx.inventory.items)) {
+      if (item.excludeFromMain) continue;
       if (item.grams < 180) continue;
       if (item.where !== "fridge" && item.where !== "freezer") continue;
       const id = item.foodId;
       if (id in inventoryRaw || explicitRawIds.has(id) || !hintAllowedProtein(id)) continue;
       const f = foodById(id);
-      if (!f || f.unit || lib.foodBlocked(id)) continue;
+      if (!f || !isRawFlesh(f) || f.unit || lib.foodBlocked(id)) continue;
       if (!canBatchFood(id, "protein").ok) continue;
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && item.grams > range.max) continue;
@@ -2695,27 +2696,28 @@ export async function showInventory(root = dataDir()): Promise<OpResult> {
     for (const r of rows) {
       const f = foodById(r.foodId);
       const label = f ? shownName(f) : r.foodId;
+      const noMain = r.excludeFromMain ? (zh ? "（不作正餐蛋白）" : " (excluded from main protein)") : "";
       const note = r.note ? (zh ? `（${r.note}）` : ` (${r.note})`) : "";
       if (r.source === "sufficient") {
         lines.push(
           zh
-            ? `    - ${label}：够用（按每餐用量与钠核算）${note}`
-            : `    - ${label}: sufficient (tracked per meal for sodium & oil)${note}`,
+            ? `    - ${label}：够用（按每餐用量与钠核算）${noMain}${note}`
+            : `    - ${label}: sufficient (tracked per meal for sodium & oil)${noMain}${note}`,
         );
       } else if (r.source === "estimated") {
         lines.push(
           zh
-            ? `    - ${label}：约 ${r.grams}g（估算）${note}`
-            : `    - ${label}: ~${r.grams}g (estimated)${note}`,
+            ? `    - ${label}：约 ${r.grams}g（估算）${noMain}${note}`
+            : `    - ${label}: ~${r.grams}g (estimated)${noMain}${note}`,
         );
       } else if (r.source === "measured") {
         lines.push(
           zh
-            ? `    - ${label}：${r.grams}g（实测）${note}`
-            : `    - ${label}: ${r.grams}g (measured)${note}`,
+            ? `    - ${label}：${r.grams}g（实测）${noMain}${note}`
+            : `    - ${label}: ${r.grams}g (measured)${noMain}${note}`,
         );
       } else {
-        lines.push(zh ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+        lines.push(zh ? `    - ${label}：${r.grams}g${noMain}${note}` : `    - ${label}: ${r.grams}g${noMain}${note}`);
       }
     }
   }
@@ -2725,7 +2727,7 @@ export async function showInventory(root = dataDir()): Promise<OpResult> {
 export async function setInventoryItem(
   query: string,
   grams?: number,
-  opts: { where?: InventoryPlace; note?: string } = {},
+  opts: { where?: InventoryPlace; note?: string; excludeFromMain?: boolean } = {},
   root = dataDir(),
   now: number = Date.now(),
 ): Promise<OpResult> {
@@ -2774,6 +2776,7 @@ export async function setInventoryItem(
       grams: amount,
       where,
       source,
+      ...(opts.excludeFromMain ? { excludeFromMain: true } : {}),
       updatedAt,
       ...(note ? { note } : {}),
     };

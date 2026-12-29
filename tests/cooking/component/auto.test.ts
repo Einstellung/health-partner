@@ -618,18 +618,22 @@ describe("autoGenerateComponentDraft", () => {
     // Partial meal mode emits 0 kcal/protein/fat below-90% warnings
     expect(okOut.result.problems.some((p) => p.rule === "kcal" || p.rule === "protein" || p.rule === "fat")).toBe(false);
 
-    // Overflowing softRaw packs on a 3-day window (needs >= 8 meals across 6 slots):
-    // drops lowest-priority pack (firm_tofu) cleanly while preserving perishable meats and emitting a freeze note
+    // Overflowing animal meat softRaw packs on a 3-day window (chicken_breast 500 + chicken_tender 500 + pork_tenderloin 500):
+    // drops a meat pack cleanly with a freeze note while keeping every meal animal meat/seafood with no same-day repeat
     const overflowOut = runAuto(PROFILE, 3, {
       meals: ["lunch", "dinner"],
       staples: ["rice_cooked"],
-      preferProteins: ["chicken_breast", "chicken_tender", "pork_tenderloin", "firm_tofu"],
-      softRaw: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500, firm_tofu: 600 },
-      inventoryProteins: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500, firm_tofu: 600 },
+      preferProteins: ["chicken_breast", "chicken_tender", "pork_tenderloin"],
+      softRaw: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500 },
+      inventoryProteins: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500 },
     });
     expect(overflowOut.ok).toBe(true);
     expect(hardComponentProblems(overflowOut.result.problems)).toEqual([]);
-    expect(overflowOut.notes.some((n) => /freeze|冷冻/i.test(n) && /firm[_ ]tofu|老豆腐|北豆腐|豆腐/i.test(n))).toBe(true);
+    expect(
+      overflowOut.notes.some(
+        (n) => /freeze|冷冻/i.test(n) && /chicken[ _]breast|chicken[ _]tender|pork|鸡胸|鸡里脊|猪里脊/i.test(n),
+      ),
+    ).toBe(true);
     // Any dropped batch must not leave an out-of-range rawG override on the draft
     for (const b of overflowOut.draft.batches) {
       if (b.rawG !== undefined) {
@@ -637,6 +641,94 @@ describe("autoGenerateComponentDraft", () => {
         expect(b.rawG / b.meals.length).toBeGreaterThanOrEqual(f.minG - 0.1);
         expect(b.rawG / b.meals.length).toBeLessThanOrEqual(f.maxG + 0.1);
       }
+    }
+  });
+
+  test("Round 3 repro: animal-first primary proteins, no same-day/consecutive repeat, inventory meats used, protein >= 70g", () => {
+    const out = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      preferProteins: ["chicken_breast", "canned_tuna_water", "frozen_shrimp", "firm_tofu", "egg", "canned_black_beans"],
+      softRequireProteins: ["chicken_breast", "canned_tuna_water", "frozen_shrimp", "firm_tofu", "egg", "canned_black_beans"],
+      softRaw: { chicken_breast: 360, firm_tofu: 400 },
+      inventoryProteins: {
+        chicken_breast: 360,
+        canned_tuna_water: 420,
+        frozen_shrimp: 150,
+        chicken_thigh: 50,
+        firm_tofu: 400,
+        egg: 150,
+        canned_black_beans: 400,
+      },
+    });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+
+    const animalCats = new Set(["meat", "poultry", "seafood"]);
+    const seq: string[][] = [];
+    const usedProteins = new Set<string>();
+    for (const d of out.draft.days) {
+      const dayMealFoods: string[][] = [];
+      for (const slot of ["lunch", "dinner"] as const) {
+        const foods = d[slot].proteins.map((r) =>
+          isBatchRef(r) ? (out.draft.batches.find((b) => b.id === r.batch)?.food ?? "") : r.food,
+        );
+        // Hard constraint #1: every lunch & dinner has animal meat/poultry/seafood primary protein
+        expect(foods.some((fid) => animalCats.has(foodById(fid)?.proteinCategory ?? ""))).toBe(true);
+        for (const f of foods) usedProteins.add(f);
+        dayMealFoods.push(foods);
+        seq.push(foods);
+      }
+      // No same-day duplicate protein
+      const lunchSet = new Set(dayMealFoods[0]!);
+      expect(dayMealFoods[1]!.some((f) => lunchSet.has(f))).toBe(false);
+    }
+    // No consecutive repeat across meals
+    for (let i = 1; i < seq.length; i++) {
+      expect(seq[i]!.some((f) => seq[i - 1]!.includes(f))).toBe(false);
+    }
+    // Inventory meats/seafood are used
+    expect(usedProteins.has("chicken_breast")).toBe(true);
+    expect(usedProteins.has("canned_tuna_water")).toBe(true);
+    expect(usedProteins.has("frozen_shrimp")).toBe(true);
+    // Dry beans / non-meat never become sole main protein
+    expect(usedProteins.has("black_soybean_dry")).toBe(false);
+    // Included-meal protein floor: every day >= 85% of lunch+dinner target (PROFILE has 85g/day -> 51g L+D -> 43.4g floor; solver hits 60g+)
+    for (const d of out.result.plan!.days) {
+      const ldTarget = d.target.meals.lunch.protein + d.target.meals.dinner.protein;
+      expect(d.totals.protein).toBeGreaterThanOrEqual(0.85 * ldTarget);
+      expect(d.totals.protein).toBeGreaterThanOrEqual(55);
+    }
+
+    // Also verify high-protein (~115g+) gain profile clears >= 70g on every lunch+dinner day
+    const gainProfile: Profile = {
+      ...PROFILE,
+      goal: "gain",
+      sex: "m",
+      heightCm: 183,
+      weightKg: 82,
+      work: "stand",
+      trainingDays: [1, 2, 3, 5, 6],
+    };
+    const gainOut = runAuto(gainProfile, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      preferProteins: ["chicken_breast", "canned_tuna_water", "frozen_shrimp", "firm_tofu", "egg", "canned_black_beans"],
+      softRequireProteins: ["chicken_breast", "canned_tuna_water", "frozen_shrimp", "firm_tofu", "egg", "canned_black_beans"],
+      softRaw: { chicken_breast: 360, firm_tofu: 400 },
+      inventoryProteins: {
+        chicken_breast: 360,
+        canned_tuna_water: 420,
+        frozen_shrimp: 150,
+        chicken_thigh: 50,
+        firm_tofu: 400,
+        egg: 150,
+        canned_black_beans: 400,
+      },
+    });
+    expect(gainOut.ok).toBe(true);
+    for (const d of gainOut.result.plan!.days) {
+      expect(d.totals.protein).toBeGreaterThanOrEqual(70);
     }
   });
 

@@ -5,6 +5,7 @@ import { dryToPlannedGrams, foodById, type Food } from "./nutrition/foods";
 import { isOnHand } from "./plan/shopping";
 import type { ShoppingItem } from "./plan/types";
 import type { PlanLibrary } from "./planner/library";
+import { isRawFlesh } from "./planner/packs";
 import type { StoragePlan } from "./planner/storage";
 
 export type InventoryPlace = "fridge" | "freezer" | "pantry";
@@ -19,8 +20,14 @@ export interface InventoryItem {
   grams: number;
   where: InventoryPlace;
   source?: InventoryAmountSource;
+  excludeFromMain?: boolean;
   note?: string;
   updatedAt: string;
+}
+
+export function isAnimalMeatOrSeafood(foodId: string): boolean {
+  const cat = foodById(foodId)?.proteinCategory;
+  return cat === "meat" || cat === "poultry" || cat === "seafood";
 }
 
 export function isCondimentOrOil(food: Food): boolean {
@@ -83,6 +90,7 @@ export function parseInventory(raw: unknown): CookingInventory {
         grams,
         where,
         ...(source ? { source } : {}),
+        ...(value.excludeFromMain === true ? { excludeFromMain: true } : {}),
         updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
         ...(typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}),
       };
@@ -112,6 +120,7 @@ export function inventoryToAutoHints(
 ): {
   preferProteins: string[];
   requireProteins: string[];
+  supplementProteins: string[];
   raw: Record<string, number>;
   inventoryProteins: Record<string, number>;
   staples: string[];
@@ -120,6 +129,7 @@ export function inventoryToAutoHints(
 } {
   const preferProteins: string[] = [];
   const requireProteins: string[] = [];
+  const supplementProteins: string[] = [];
   const raw: Record<string, number> = {};
   const inventoryProteins: Record<string, number> = {};
   const staples: string[] = [];
@@ -134,17 +144,23 @@ export function inventoryToAutoHints(
     const food = foodById(id);
     if (!food) continue;
 
-    if (isCatalogFood(id, "protein")) {
-      if (!preferProteins.includes(id)) preferProteins.push(id);
-      inventoryProteins[id] = item.grams;
-      if (
-        ((item.where === "fridge" || item.where === "freezer") && item.grams >= 120) ||
-        (food.keeps === "pantry" && item.grams >= 120)
-      ) {
-        if (!requireProteins.includes(id)) requireProteins.push(id);
-      }
-      if (canBatchFood(id, "protein").ok && food.category === "protein" && item.grams >= 250 && item.grams <= 1200) {
-        raw[id] = item.grams;
+    if (!item.excludeFromMain && isCatalogFood(id, "protein")) {
+      if (isAnimalMeatOrSeafood(id)) {
+        inventoryProteins[id] = item.grams;
+        if (item.grams >= Math.min(food.minG, 80) && !preferProteins.includes(id)) {
+          preferProteins.push(id);
+        }
+        if (
+          item.grams >= Math.max(food.minG, 120) &&
+          (item.where === "fridge" || item.where === "freezer" || food.keeps === "pantry")
+        ) {
+          if (!requireProteins.includes(id)) requireProteins.push(id);
+        }
+        if (isRawFlesh(food) && canBatchFood(id, "protein").ok && item.grams >= 180 && item.grams <= 1200) {
+          raw[id] = item.grams;
+        }
+      } else {
+        if (!supplementProteins.includes(id)) supplementProteins.push(id);
       }
     }
 
@@ -175,7 +191,7 @@ export function inventoryToAutoHints(
     .map((x) => x.id);
   const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
 
-  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs, preferSauces };
+  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, staples, vegs, preferSauces };
 }
 
 /**

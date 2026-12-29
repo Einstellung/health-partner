@@ -1745,4 +1745,83 @@ describe("component solver & checks", () => {
       setLocale(prevLocale);
     }
   });
+
+  test("partial meals emit actionable protein warning below 85% included-meal floor and unusedInventoryRawWarnings flags chilled tofu without freezing it", () => {
+    const lib = planLibrary(PROFILE);
+    // Use a 150g/day protein target so lunch+dinner target is 90g (85% floor = 76.5g); 2x firm_tofu (~70g max) falls short.
+    const targets = targetsFor(PROFILE, 1).map((t) => ({
+      ...t,
+      protein: 150,
+      meals: {
+        ...t.meals,
+        lunch: { ...t.meals.lunch, protein: 45 },
+        dinner: { ...t.meals.dinner, protein: 45 },
+      },
+    }));
+    const draft = parseComponentDraft({
+      meals: ["lunch", "dinner"],
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "",
+          lunch: {
+            proteins: [{ food: "firm_tofu" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }],
+            sauce: "lemon_herb_olive",
+          },
+          dinner: {
+            proteins: [{ food: "firm_tofu" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_spinach" }],
+            sauce: "lemon_herb_olive",
+          },
+          fruit: [],
+        },
+      ],
+    });
+    const prevLocale = getLocale();
+    try {
+      setLocale("en");
+      const res = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      const pWarn = res.problems.find((p) => p.rule === "protein");
+      expect(pWarn).toBeDefined();
+      expect(pWarn!.severity).toBe("warning");
+      expect(pWarn!.message).toMatch(/planned meals provide only \d+g protein, below the \d+g floor for lunch, dinner/);
+
+      // Unused firm_tofu warning (short fridge shelf life) + chicken_thigh 50g raw leftover warning
+      const warnsEn = unusedInventoryRawWarnings({ chicken_thigh: 50, firm_tofu: 400 }, []);
+      expect(warnsEn.find((w) => w.foodId === "chicken_thigh")?.message).toMatch(/50g.*freeze/i);
+      expect(warnsEn.find((w) => w.foodId === "firm_tofu")?.message).toMatch(/400g.*short fridge shelf life/i);
+
+      setLocale("zh-CN");
+      const warnsZh = unusedInventoryRawWarnings({ chicken_thigh: 50, firm_tofu: 400 }, []);
+      expect(warnsZh.find((w) => w.foodId === "chicken_thigh")?.message).toContain("50g");
+      expect(warnsZh.find((w) => w.foodId === "chicken_thigh")?.message).toContain("冷冻");
+      expect(warnsZh.find((w) => w.foodId === "firm_tofu")?.message).toContain("400g");
+      expect(warnsZh.find((w) => w.foodId === "firm_tofu")?.message).toContain("浸水冷藏");
+
+      // planComponentStorage must NOT push firm_tofu into freezer rawLeftover
+      const sp = planComponentStorage({
+        draft,
+        plan: res.plan!,
+        shopping: [],
+        profile: PROFILE,
+        library: lib,
+        people: 1,
+        inventoryGrams: { chicken_thigh: 50, firm_tofu: 400 },
+      });
+      expect(sp.freezer.some((r) => r.kind === "rawLeftover" && r.food === "chicken_thigh")).toBe(true);
+      expect(sp.freezer.some((r) => r.kind === "rawLeftover" && r.food === "firm_tofu")).toBe(false);
+    } finally {
+      setLocale(prevLocale);
+    }
+  });
 });

@@ -68,15 +68,23 @@ export function unusedInventoryRawWarnings(
   for (const [foodId, invG] of Object.entries(inventoryGrams)) {
     if (!Number.isFinite(invG) || invG <= 0) continue;
     const food = foodById(foodId);
-    if (!food || !isRawFlesh(food)) continue;
+    if (!food) continue;
     const usedGrams = Math.round(plannedByFood.get(foodId) ?? 0);
     const leftoverGrams = Math.round(invG - usedGrams);
-    if (leftoverGrams < 30) continue;
     const name = shownName(food);
-    const message = zh
-      ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。`
-      : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
-    out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    if (isRawFlesh(food)) {
+      if (leftoverGrams < 30) continue;
+      const message = zh
+        ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。`
+        : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    } else if (food.roles.includes("protein") && !food.unit && (food.keeps === "d1-2" || food.keeps === "d3-5")) {
+      if (leftoverGrams < 50) continue;
+      const message = zh
+        ? `库存${name}约 ${leftoverGrams}g 未排入本次正餐主蛋白（冷藏保质期短，建议作加餐/配菜或浸水冷藏尽快食用）。`
+        : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    }
   }
   return out;
 }
@@ -271,6 +279,8 @@ export function planComponentStorage(input: ComponentStorageInput): StoragePlan 
   if (jars.length) fridge.push({ kind: "jars", foods: jars });
   freezer.push(...leftovers, ...frozenMeals);
   for (const warn of unusedInventoryRawWarnings(input.inventoryGrams, shopping)) {
+    const f = foodById(warn.foodId);
+    if (!f || !isRawFlesh(f)) continue;
     const existingIdx = freezer.findIndex((r) => r.kind === "rawLeftover" && r.food === warn.foodId);
     if (existingIdx >= 0) {
       const existing = freezer[existingIdx] as Extract<StoreRow, { kind: "rawLeftover" }>;

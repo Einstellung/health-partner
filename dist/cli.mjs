@@ -1714,6 +1714,1284 @@ function dishStorage(dish) {
   return { fridgeDays: s.fridgeDays, freezable, freezeWeeks: freezable ? s.freezeWeeks : 0 };
 }
 
+// src/cooking/dishes/types.ts
+var DISH_ROLES = ["main", "breakfast", "staple", "side"];
+var INGREDIENT_ROLES = [
+  "protein",
+  "veg",
+  "staple",
+  "oil",
+  "seasoning",
+  "fruit",
+  "topping"
+];
+var ADD_ON_ROLES = ["veg", "fruit", "topping"];
+var CUISINES = [
+  "chinese",
+  "japanese",
+  "southeast_asian",
+  "american",
+  "mexican",
+  "italian",
+  "mediterranean",
+  "other"
+];
+var EQUIPMENT = [
+  "stove",
+  "oven",
+  "air_fryer",
+  "rice_cooker",
+  "pressure_cooker",
+  "slow_cooker",
+  "steamer",
+  "microwave",
+  "kettle",
+  "soy_milk_maker",
+  "toaster"
+];
+var DEFAULT_KITCHEN = ["stove", "microwave"];
+
+// src/cooking/component/catalog.ts
+var BATCH_PROTEIN_IDS = [
+  "chicken_breast",
+  "chicken_thigh",
+  "chicken_tender",
+  "beef_shank_raw",
+  "lean_beef",
+  "lean_pork_leg",
+  "pork_tenderloin",
+  "firm_tofu",
+  "dried_tofu",
+  "spiced_dried_tofu",
+  "egg",
+  "braised_beef_shank",
+  "ready_chicken_breast",
+  "tea_egg",
+  "canned_chickpeas",
+  "canned_black_beans",
+  "canned_kidney_beans"
+];
+var FRESH_PROTEIN_IDS = [
+  "frozen_shrimp",
+  "white_shrimp",
+  "salmon",
+  "cod",
+  "basa_fillet",
+  "frozen_tilapia_fillet",
+  "scallop",
+  "squid",
+  "beef_hotpot_slices",
+  "canned_tuna_water",
+  "canned_salmon",
+  "canned_sardine",
+  "canned_mackerel_tomato"
+];
+var BATCH_STAPLE_IDS = [
+  "potato",
+  "baby_potato",
+  "sweet_potato",
+  "purple_sweet_potato",
+  "waxy_corn_cob",
+  "sweet_corn_cob",
+  "chinese_yam",
+  "taro",
+  "brown_rice_cooked",
+  "multigrain_rice_raw",
+  "rice_cooked",
+  "millet_raw",
+  "quinoa_cooked"
+];
+var FRESH_STAPLE_IDS = [
+  "oats",
+  "whole_wheat_pita",
+  "whole_wheat_tortilla",
+  "whole_wheat_toast",
+  "steamed_bun",
+  "whole_wheat_bun",
+  "microwave_grain_rice",
+  "soba_fresh",
+  "whole_wheat_pasta_dry"
+];
+var BATCH_VEG_IDS = [
+  "carrot",
+  "pumpkin",
+  "white_radish",
+  "lotus_root",
+  "shiitake",
+  "king_oyster_mushroom",
+  "button_mushroom",
+  "zucchini",
+  "cauliflower",
+  "kelp_knot",
+  "wood_ear"
+];
+var FRESH_VEG_IDS = [
+  "frozen_broccoli",
+  "frozen_spinach",
+  "frozen_green_beans",
+  "frozen_cauliflower",
+  "frozen_edamame",
+  "frozen_peas",
+  "broccoli",
+  "bok_choy",
+  "pak_choi_white",
+  "spinach",
+  "choy_sum",
+  "gai_lan",
+  "asparagus",
+  "okra",
+  "green_beans",
+  "enoki",
+  "red_bell_pepper",
+  "yellow_bell_pepper",
+  "green_pepper",
+  "cherry_tomato",
+  "tomato",
+  "cucumber",
+  "romaine",
+  "red_cabbage"
+];
+var BATCH_SET = {
+  protein: new Set(BATCH_PROTEIN_IDS),
+  staple: new Set(BATCH_STAPLE_IDS),
+  veg: new Set(BATCH_VEG_IDS)
+};
+var FRESH_SET = {
+  protein: new Set(FRESH_PROTEIN_IDS),
+  staple: new Set(FRESH_STAPLE_IDS),
+  veg: new Set(FRESH_VEG_IDS)
+};
+var ALL_SET = {
+  protein: new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS]),
+  staple: new Set([...BATCH_STAPLE_IDS, ...FRESH_STAPLE_IDS]),
+  veg: new Set([...BATCH_VEG_IDS, ...FRESH_VEG_IDS])
+};
+var RICE_IDS = new Set([
+  "rice_cooked",
+  "brown_rice_cooked",
+  "multigrain_rice_raw",
+  "black_rice_raw",
+  "millet_raw"
+]);
+var READY_TO_EAT = new Set([
+  "braised_beef_shank",
+  "ready_chicken_breast",
+  "tea_egg",
+  "dried_tofu",
+  "spiced_dried_tofu",
+  "canned_chickpeas",
+  "canned_black_beans",
+  "canned_kidney_beans",
+  "canned_tuna_water",
+  "canned_salmon",
+  "canned_sardine",
+  "canned_mackerel_tomato",
+  "whole_wheat_toast",
+  "whole_wheat_pita",
+  "whole_wheat_tortilla",
+  "oats",
+  "cherry_tomato",
+  "tomato",
+  "cucumber",
+  "romaine",
+  "red_cabbage"
+]);
+function isRiceFood(foodId) {
+  return RICE_IDS.has(foodId);
+}
+function isCatalogFood(foodId, kind) {
+  return ALL_SET[kind].has(foodId);
+}
+function prepMeasureGrams(foodId, plannedTotalGrams) {
+  const cookedGrams = Math.max(0, Math.round(plannedTotalGrams));
+  const food = foodById(foodId);
+  if (food?.boughtDry && food.pack?.labelG && food.pack.grams > 0 && cookedGrams > 0) {
+    const dryYield = food.pack.grams / food.pack.labelG;
+    const rawDry = cookedGrams / dryYield;
+    const prepGrams = rawDry < 20 ? Math.max(1, Math.round(rawDry)) : Math.max(10, Math.round(rawDry / 5) * 5);
+    return {
+      basis: "dry_for_cooked",
+      prepGrams,
+      cookedGrams,
+      label: `${prepGrams}g dry -> ~${cookedGrams}g cooked`
+    };
+  }
+  return {
+    basis: "as_planned",
+    prepGrams: cookedGrams,
+    cookedGrams,
+    label: `${cookedGrams}g`
+  };
+}
+function canUseComponentFood(foodId, kind, mode) {
+  const food = foodById(foodId);
+  if (!food)
+    return { ok: false, reason: `Unknown food "${foodId}".` };
+  const roleOk = kind === "protein" ? food.roles.includes("protein") : kind === "staple" ? food.roles.includes("staple") : food.roles.includes("veg");
+  if (!roleOk) {
+    return { ok: false, reason: `${food.zh} (${foodId}) cannot serve as a ${kind} component.` };
+  }
+  if (!ALL_SET[kind].has(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is not in the verified component ${kind} catalog (run \`cooking component foods --kind ${kind}\`).`
+    };
+  }
+  if (mode === "fresh") {
+    return { ok: true };
+  }
+  if (food.proteinCategory === "seafood" || food.tags.includes("fish") || food.tags.includes("seafood")) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is fish/seafood; reheating makes it dry and fishy, so cook it fresh in 3–5 min at the meal.`
+    };
+  }
+  if (foodId === "beef_hotpot_slices") {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is thin-sliced meat that turns tough when reheated; blanch/steam it fresh in 2–3 min at the meal.`
+    };
+  }
+  if (BATCH_SET[kind].has(foodId))
+    return { ok: true };
+  if (kind === "veg" && FRESH_SET.veg.has(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) turns soft or watery if stored cooked; cook or wash it fresh at the meal.`
+    };
+  }
+  if (kind === "protein" && FRESH_SET.protein.has(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is best served fresh at the meal rather than batch-cooked.`
+    };
+  }
+  if (kind === "staple" && FRESH_SET.staple.has(foodId)) {
+    return {
+      ok: false,
+      reason: `${food.zh} (${foodId}) is warmed/cooked fresh in a few minutes rather than batch-cooked.`
+    };
+  }
+  return { ok: false, reason: `${food.zh} (${foodId}) cannot be batch-prepped as ${kind}.` };
+}
+function canBatchFood(foodId, kind) {
+  return canUseComponentFood(foodId, kind, "batch");
+}
+var DEFAULT_SET = new Set(DEFAULT_KITCHEN);
+function routesForFood(foodId, kind, grams) {
+  const food = foodById(foodId);
+  if (foodId === "quinoa_cooked") {
+    return [
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 20, zh: "藜麦淘洗加水用电饭煲煮熟", en: "rinse and cook quinoa in rice cooker" },
+      { method: "simmer", device: "stove", activeMin: 3, waitMin: 15, zh: "藜麦淘洗加 2 倍水加盖小火焖煮 15 分钟", en: "simmer rinsed quinoa covered 15 min until tender" }
+    ];
+  }
+  if (foodId === "oats") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "燕麦片加热水或牛奶微波 2 分钟", en: "microwave oats with hot water for 2 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "燕麦片加沸水小火煮 3 分钟", en: "simmer oats 3 min until soft" }
+    ];
+  }
+  if (foodId === "microwave_grain_rice" || foodId === "steamed_bun" || foodId === "whole_wheat_bun") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "微波炉高火加热 2 分钟", en: "microwave 2 min until steaming hot" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上锅蒸 5–6 分钟热透", en: "steam 5–6 min until heated through" },
+      { method: "steam", device: "stove", activeMin: 2, waitMin: 6, zh: "加蒸笼热锅蒸 6 分钟", en: "steam over simmering water 6 min" }
+    ];
+  }
+  if (foodId === "soba_fresh" || foodId === "whole_wheat_pasta_dry") {
+    return [
+      {
+        method: "boil",
+        device: "stove",
+        activeMin: 3,
+        waitMin: foodId === "whole_wheat_pasta_dry" ? 9 : 4,
+        zh: foodId === "whole_wheat_pasta_dry" ? "沸水下全麦意面煮 9 分钟捞出沥干" : "沸水下鲜荞麦面煮 3–4 分钟捞出过水",
+        en: foodId === "whole_wheat_pasta_dry" ? "boil whole-wheat pasta 9 min until al dente, drain" : "boil fresh soba 3–4 min and drain"
+      }
+    ];
+  }
+  if (foodId === "kelp_knot") {
+    return [
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" }
+    ];
+  }
+  if (foodId === "wood_ear") {
+    return [
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "干木耳提前泡发洗净去蒂，沸水焯烫 2–3 分钟捞出沥干", en: "soak dried wood ear, wash, blanch 2–3 min in boiling water and drain" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "泡发木耳洗净加一勺水盖盖微波 2 分钟", en: "microwave soaked wood ear covered with a splash of water 2 min" }
+    ];
+  }
+  if (READY_TO_EAT.has(foodId)) {
+    if (kind === "veg") {
+      return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "洗净切好直接拌汁", en: "wash and slice for the plate" }];
+    }
+    return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "拆袋/切块直接分装", en: "slice/portion ready-to-eat" }];
+  }
+  if (isRiceFood(foodId)) {
+    return [
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 35, zh: "淘洗加水用电饭煲煮熟", en: "rinse and cook in rice cooker" },
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 3, waitMin: 20, zh: "淘洗加水用压力锅煮熟", en: "rinse and pressure-cook" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 25, zh: "加水煮开后小火焖熟", en: "simmer covered on stove until tender" }
+    ];
+  }
+  if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
+    return [
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
+      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片、葱段与少许料酒去腥，小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" }
+    ];
+  }
+  if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
+    return [
+      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，空气炸锅 185°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185°C until cooked through" },
+      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，烤箱 200°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200°C until cooked through" },
+      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "切片/切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，平底锅少油（从当餐油预算取约 3–5g/份）中小火双面煎至微焦熟透", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3–5g oil/portion over medium-low until lightly browned and cooked through" },
+      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加姜片、葱段、料酒与少许底盐抓匀，上锅蒸 15 分钟至熟透", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅加姜片、葱段、料酒与少许花椒/底盐，微沸焖煮 12–15 分钟去腥熟透", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12–15 min until cooked through" }
+    ];
+  }
+  if (foodId === "egg") {
+    return [
+      {
+        method: "boil",
+        device: "stove",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "冷水下锅水开后煮满 10 分钟至蛋黄完全凝固（勿做溏心），过凉水后带壳冷藏（吃前现剥）",
+        en: "boil 10 min until yolks are fully set (no runny yolks), cool in cold water, chill unpeeled (peel just before eating)"
+      },
+      {
+        method: "steam",
+        device: "steamer",
+        activeMin: 1,
+        waitMin: 10,
+        zh: "带壳上汽蒸满 10 分钟至蛋黄完全凝固，过凉水后带壳冷藏（吃前现剥）",
+        en: "steam unpeeled 10 min until yolks are fully set, cool, chill unpeeled"
+      }
+    ];
+  }
+  if (foodId === "firm_tofu") {
+    return [
+      { method: "steam", device: "steamer", activeMin: 3, waitMin: 10, zh: "北豆腐切大块蒸 10 分钟定型去豆腥", en: "cube firm tofu and steam 10 min" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "北豆腐切块盖盖微波 4 分钟定型", en: "cube firm tofu and microwave 4 min" },
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 6, zh: "北豆腐切块沸水焯煮 5 分钟捞出沥干", en: "blanch cubed firm tofu 5 min and drain" }
+    ];
+  }
+  if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
+    return [
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水加姜片、葱段与少许料酒烫/涮 2–3 分钟去腥至断生捞出", en: "blanch in simmering water with ginger, scallion & cooking wine 2–3 min until just cooked" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "铺姜片、葱段淋少许料酒上汽清蒸 6 分钟去腥至熟", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "加姜片与少许料酒盖盖微波高火 3 分钟去腥蒸熟", en: "microwave covered with ginger & cooking wine 3 min until cooked through" }
+    ];
+  }
+  if (kind === "staple") {
+    if (grams !== undefined && grams > 500) {
+      const batches = Math.ceil(grams / 450);
+      return [
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上灶台蒸笼蒸约 25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket ~25 min until fork-tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
+      ];
+    }
+    return [
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
+      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上灶台蒸笼蒸 20–25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket 20–25 min until fork-tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" }
+    ];
+  }
+  if (food?.category === "frozen") {
+    return [
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "冷冻直接加一勺水盖盖微波 3–4 分钟", en: "microwave from frozen with a splash of water 3–4 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "开水直接焯熟 3 分钟捞出沥干", en: "blanch from frozen 3 min and drain" }
+    ];
+  }
+  if (kind === "veg") {
+    const isBatchVeg = BATCH_SET.veg.has(foodId);
+    if (isBatchVeg && grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "切块上灶台蒸笼蒸约 14 分钟至软", en: "cut and steam on stove with steamer basket ~14 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+      ];
+    }
+    if (grams !== undefined && grams > 600) {
+      const batches = Math.ceil(grams / 500);
+      return [
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+      ];
+    }
+    if (isBatchVeg) {
+      return [
+        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
+        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "切块上灶台蒸笼蒸约 12 分钟至软", en: "cut and steam on stove with steamer basket ~12 min until tender" },
+        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
+        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
+      ];
+    }
+    return [
+      { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
+      { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
+    ];
+  }
+  return [
+    { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "锅中煮熟后沥干冷藏", en: "cook on stove until tender and chill" }
+  ];
+}
+function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested, grams) {
+  const routes = routesForFood(foodId, kind, grams);
+  const fits = (r) => r.device === "counter" || kitchen.has(r.device);
+  if (requested) {
+    const exact = routes.find((r) => r.method === requested && fits(r));
+    if (exact)
+      return exact;
+  }
+  return routes.find(fits) ?? routes[routes.length - 1];
+}
+function resolveSessionComponentRoutes(batches, kitchen, burners = 2) {
+  const result = new Map;
+  for (const b of batches) {
+    result.set(b.id, pickMethodForFood(b.food, b.kind, kitchen, b.method, b.prepGrams));
+  }
+  if (!kitchen.has("stove") || burners < 2)
+    return result;
+  const hasLongProteinBraise = batches.some((b) => {
+    if (b.kind !== "protein")
+      return false;
+    const r = result.get(b.id);
+    return r.device === "pressure_cooker" && r.waitMin >= 20;
+  });
+  if (!hasLongProteinBraise)
+    return result;
+  const fits = (r) => r.device === "counter" || kitchen.has(r.device);
+  for (const b of batches) {
+    if (b.kind !== "staple" || b.method === "pressure_cook")
+      continue;
+    const current = result.get(b.id);
+    if (current.device !== "pressure_cooker")
+      continue;
+    if (isRiceFood(b.food)) {
+      result.set(b.id, {
+        method: "simmer",
+        device: "stove",
+        activeMin: 5,
+        waitMin: 25,
+        zh: "加水煮开后加盖小火焖熟（压力锅正炖肉，改用灶台并行煮饭省约 20 分钟）",
+        en: "bring to a boil and simmer covered on stove (runs in parallel while pressure cooker braises meat)"
+      });
+    } else {
+      const candidates = routesForFood(b.food, b.kind, b.prepGrams).filter((r) => r.device !== "pressure_cooker" && fits(r));
+      const offloaded = candidates.find((r) => r.method === "steam" && r.device === "steamer") ?? candidates.find((r) => r.method === "steam" && r.device === "stove") ?? candidates.find((r) => r.method === "boil" && r.device === "stove") ?? candidates[0];
+      if (offloaded)
+        result.set(b.id, offloaded);
+    }
+  }
+  return result;
+}
+function freshFinishText(foodId, kind, kitchen, zh, requested) {
+  const f = foodById(foodId);
+  const name = f ? zh ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id : foodId;
+  const r = pickMethodForFood(foodId, kind, kitchen, requested);
+  return zh ? `${name}（${r.zh}）` : `${name} (${r.en})`;
+}
+function listCatalogFoods(lib, kind) {
+  const kinds = kind ? [kind] : ["protein", "staple", "veg"];
+  const out = [];
+  for (const k of kinds) {
+    for (const id of ALL_SET[k]) {
+      const f = foodById(id);
+      if (!f || lib.foodBlocked(id))
+        continue;
+      out.push({ kind: k, batchable: BATCH_SET[k].has(id), food: f });
+    }
+  }
+  return out;
+}
+
+// src/cooking/dishes/serving.ts
+var REFERENCE_TARGET = {
+  main: { by: "protein", value: 25 },
+  breakfast: { by: "as_written", value: 0 },
+  staple: { by: "kcal", value: 200 },
+  side: { by: "veg", value: 150 }
+};
+var CHEESES = new Set(["cheese_slice", "low_fat_cheese_slice", "mozzarella"]);
+function isAddedFat(food) {
+  return food.roles.includes("fat") || food.roles.includes("sauce") || CHEESES.has(food.id);
+}
+function totals(lines) {
+  const t = { kcal: 0, protein: 0, fat: 0, carbs: 0, addedFat: 0, sodium: 0, addedSugar: 0, vegG: 0, realVegG: 0, deepVegG: 0 };
+  for (const line of lines) {
+    const f = foodById(line.food);
+    if (!f)
+      continue;
+    const k = line.grams / 100;
+    t.kcal += f.kcal * k;
+    t.protein += f.protein * k;
+    t.fat += f.fat * k;
+    t.carbs += f.carbs * k;
+    if (isAddedFat(f) || line.role === "topping")
+      t.addedFat += f.fat * k;
+    t.sodium += (f.sodium ?? 0) * k;
+    t.addedSugar += (f.addedSugar ?? 0) * k;
+    if (line.role === "veg") {
+      t.vegG += line.grams;
+      if (!f.aromatic) {
+        t.realVegG += line.grams;
+        if (f.deepColor)
+          t.deepVegG += line.grams;
+      }
+    }
+  }
+  return t;
+}
+function referenceServing(dish) {
+  const target = REFERENCE_TARGET[dish.role];
+  const base = totals(dish.ingredients);
+  if (target.by === "as_written")
+    return { ...base, factor: 1, ingredients: dish.ingredients.map((i) => ({ ...i })) };
+  const have = target.by === "protein" ? base.protein : target.by === "kcal" ? base.kcal : base.vegG;
+  if (!(have > 0))
+    return null;
+  const factor = target.value / have;
+  const ingredients = dish.ingredients.map((i) => ({ ...i, grams: i.grams * factor }));
+  return { ...totals(ingredients), factor, ingredients };
+}
+function wayServing(serving, way) {
+  const ingredients = [...serving.ingredients, ...way.addOns.map((i) => ({ ...i }))];
+  return { ...totals(ingredients), factor: serving.factor, ingredients };
+}
+
+// src/cooking/component/sauces.ts
+var DIPPING_SAUCES = [
+  {
+    id: "chopped_chili_soy",
+    name: "剁椒蒜蓉汁",
+    nameEn: "Chopped Chili & Garlic Soy",
+    note: "经典小红书成分餐万能蘸水：剁椒蒜辣鲜香配香油。",
+    noteEn: "Classic chili-garlic soy dip with toasted sesame oil.",
+    lines: [
+      { food: "garlic_chili_sauce", grams: 5, role: "seasoning", flavor: "salinity" },
+      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" },
+      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
+      { food: "rice_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
+      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" }
+    ]
+  },
+  {
+    id: "sesame_soy",
+    name: "芝麻酱拌汁",
+    nameEn: "Sesame Soy Dressing",
+    note: "浓郁芝麻酱配薄盐酱油与米醋，富含健康脂肪且补钙。",
+    noteEn: "Rich sesame paste with reduced-salt soy, rice vinegar, and garlic.",
+    lines: [
+      { food: "sesame_paste", grams: 15, role: "oil", flavor: "fat" },
+      { food: "reduced_salt_soy_sauce", grams: 6, role: "seasoning", flavor: "salinity" },
+      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
+      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" }
+    ]
+  },
+  {
+    id: "thai_lime_chili",
+    name: "泰式青柠酸辣汁",
+    nameEn: "Thai Lime Chili Dip",
+    note: "青柠提酸解腻，极配白灼虾仁、鸡胸与清蒸蔬菜。",
+    noteEn: "Bright lime and chili soy dip, ideal for shrimp and steamed greens.",
+    lines: [
+      { food: "lime", grams: 12, role: "seasoning", flavor: "acid" },
+      { food: "reduced_salt_soy_sauce", grams: 5, role: "seasoning", flavor: "salinity" },
+      { food: "chili_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
+      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" }
+    ]
+  },
+  {
+    id: "teriyaki_ginger",
+    name: "姜香照烧汁",
+    nameEn: "Ginger Teriyaki Glaze",
+    note: "微甜咸鲜带姜香，适合鸡肉、三文鱼与烤根茎蔬菜。",
+    noteEn: "Sweet-savory teriyaki glaze balanced with ginger, vinegar, and sesame.",
+    lines: [
+      { food: "teriyaki_sauce", grams: 10, role: "seasoning", flavor: "salinity" },
+      { food: "ginger_paste", grams: 3, role: "seasoning", flavor: "aroma" },
+      { food: "rice_vinegar", grams: 4, role: "seasoning", flavor: "acid" },
+      { food: "sesame_seeds", grams: 4, role: "topping", flavor: "texture" }
+    ]
+  },
+  {
+    id: "black_pepper_garlic",
+    name: "蒜香黑椒油醋汁",
+    nameEn: "Garlic Black Pepper Vinaigrette",
+    note: "无大豆无麸质不辣，橄榄油与香醋托出肉香。",
+    noteEn: "Soy-free, gluten-free, non-spicy olive oil & black pepper vinaigrette.",
+    lines: [
+      { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
+      { food: "black_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
+      { food: "garlic_paste", grams: 4, role: "seasoning", flavor: "aroma" },
+      { food: "ground_black_pepper", grams: 1, role: "seasoning", flavor: "aroma" },
+      { food: "salt", grams: 0.5, role: "seasoning", flavor: "salinity" }
+    ]
+  },
+  {
+    id: "sichuan_chili_oil",
+    name: "川味香辣汁",
+    nameEn: "Sichuan Chili Oil Dip",
+    note: "油辣椒配陈醋与花椒粉，麻辣鲜香、一口解乏。",
+    noteEn: "Chili crisp, black vinegar, soy, and Sichuan peppercorn dip.",
+    lines: [
+      { food: "chili_crisp", grams: 7, role: "oil", flavor: "salinity" },
+      { food: "black_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
+      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
+      { food: "sichuan_pepper_powder", grams: 1, role: "seasoning", flavor: "aroma" }
+    ]
+  },
+  {
+    id: "lemon_herb_olive",
+    name: "地中海柠檬香草油",
+    nameEn: "Lemon Herb Olive Drizzle",
+    note: "无大豆无麸质不辣，柠檬清香配橄榄油与蒜香香草。",
+    noteEn: "Soy-free, gluten-free Mediterranean olive oil, lemon, and herb drizzle.",
+    lines: [
+      { food: "olive_oil", grams: 7, role: "oil", flavor: "fat" },
+      { food: "lemon", grams: 10, role: "seasoning", flavor: "acid" },
+      { food: "garlic_herb_seasoning", grams: 2, role: "seasoning", flavor: "salinity" },
+      { food: "ground_black_pepper", grams: 1, role: "seasoning", flavor: "aroma" }
+    ]
+  },
+  {
+    id: "japanese_miso_sesame",
+    name: "日式味噌芝麻汁",
+    nameEn: "Miso Sesame Dressing",
+    note: "味噌咸鲜回甘，配姜蓉与香油，拌豆腐和杂粮极佳。",
+    noteEn: "Umami miso, rice vinegar, sesame oil, and ginger dressing.",
+    lines: [
+      { food: "miso", grams: 7, role: "seasoning", flavor: "salinity" },
+      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
+      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" },
+      { food: "ginger_paste", grams: 2, role: "seasoning", flavor: "aroma" }
+    ]
+  },
+  {
+    id: "korean_gochujang",
+    name: "韩式微辣拌汁",
+    nameEn: "Gochujang Sesame Sauce",
+    note: "韩式辣酱加米醋和香油，适合鸡腿、牛肉与蒸土豆拌碗。",
+    noteEn: "Sweet-spicy gochujang thinned with rice vinegar, sesame oil, and seeds.",
+    lines: [
+      { food: "gochujang", grams: 10, role: "seasoning", flavor: "salinity" },
+      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
+      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" },
+      { food: "sesame_seeds", grams: 3, role: "topping", flavor: "texture" }
+    ]
+  },
+  {
+    id: "cumin_dry_rub",
+    name: "孜然香辣拌油",
+    nameEn: "Cumin Spice & Oil Toss",
+    note: "孜然与美式辣椒粉配橄榄油，还原烧烤风味。",
+    noteEn: "Smoky cumin, chili blend, olive oil, and sesame seeds.",
+    lines: [
+      { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
+      { food: "ground_cumin", grams: 2, role: "seasoning", flavor: "aroma" },
+      { food: "chili_powder_blend", grams: 2, role: "seasoning", flavor: "salinity" },
+      { food: "sesame_seeds", grams: 4, role: "topping", flavor: "texture" },
+      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" }
+    ]
+  }
+];
+var BY_ID4 = new Map(DIPPING_SAUCES.map((s) => [s.id, s]));
+var customDippingSauces = [];
+function holdCustomDippingSauces(sauces) {
+  customDippingSauces = [...sauces];
+}
+function allDippingSauces() {
+  return customDippingSauces.length ? [...DIPPING_SAUCES, ...customDippingSauces] : DIPPING_SAUCES;
+}
+function sauceById(id) {
+  const key = id.trim();
+  return BY_ID4.get(key) ?? customDippingSauces.find((s) => s.id === key);
+}
+function sauceBlocked(sauce, lib) {
+  for (const line of sauce.lines) {
+    if (lib.foodBlocked(line.food))
+      return line.food;
+  }
+  return null;
+}
+function sauceTotals(sauce) {
+  const lines = sauce.lines.map((l) => ({
+    food: l.food,
+    grams: l.grams,
+    role: l.role
+  }));
+  return totals(lines);
+}
+function sauceOilGrams(sauce) {
+  let g = 0;
+  for (const l of sauce.lines) {
+    if (l.role !== "oil")
+      continue;
+    const f = foodById(l.food);
+    g += f ? l.grams * f.fat / 100 : l.grams;
+  }
+  return g;
+}
+function isSalinityLine(line) {
+  if (line.flavor)
+    return line.flavor === "salinity";
+  return (foodById(line.food)?.sodium ?? 0) >= 1000;
+}
+
+// src/cooking/plan/types.ts
+var MEAL_MODES = ["make", "out", "delivery", "bought", "skip"];
+var MEAL_KEYS = ["breakfast", "lunch", "dinner", "snack"];
+var MAIN_MEAL_KEYS = ["breakfast", "lunch", "dinner"];
+var FLAVOURS = [
+  { id: "herb", zh: "香草", en: "Herbs" },
+  { id: "garlic", zh: "蒜香", en: "Garlic" },
+  { id: "lemon-pepper", zh: "柠檬胡椒", en: "Lemon pepper" },
+  { id: "black-pepper", zh: "黑椒", en: "Black pepper" },
+  { id: "cajun", zh: "卡津", en: "Cajun" },
+  { id: "tex-mex", zh: "墨西哥风味", en: "Tex-Mex" },
+  { id: "smoked-paprika", zh: "烟熏红椒", en: "Smoked paprika" },
+  { id: "cumin", zh: "孜然", en: "Cumin" },
+  { id: "bbq", zh: "烧烤", en: "BBQ" },
+  { id: "curry", zh: "咖喱", en: "Curry" },
+  { id: "tomato", zh: "番茄", en: "Tomato" },
+  { id: "pesto", zh: "青酱", en: "Pesto" },
+  { id: "vinaigrette", zh: "油醋", en: "Vinaigrette" },
+  { id: "sweet", zh: "甜口", en: "Sweet" },
+  { id: "plain", zh: "原味", en: "Plain" },
+  { id: "soy-ginger", zh: "姜葱酱油", en: "Soy & ginger", local: true },
+  { id: "scallion-oil", zh: "葱油", en: "Scallion oil", local: true },
+  { id: "sesame", zh: "麻酱", en: "Sesame", local: true },
+  { id: "teriyaki", zh: "照烧", en: "Teriyaki", local: true },
+  { id: "sweet-sour", zh: "糖醋", en: "Sweet & sour", local: true },
+  { id: "spicy-sichuan", zh: "麻辣", en: "Sichuan spicy", local: true },
+  { id: "hot-sour", zh: "酸辣", en: "Hot & sour", local: true },
+  { id: "miso", zh: "味噌", en: "Miso", local: true }
+];
+var CATEGORY_ORDER = [
+  "produce",
+  "protein",
+  "dairy",
+  "frozen",
+  "grains",
+  "pantry",
+  "other"
+];
+var KEEPS_ORDER = ["d1-2", "d3-5", "w1", "w2plus", "pantry"];
+var EMPTY_SHOPPING = {
+  items: [],
+  reader: [],
+  dropped: {},
+  replaced: {},
+  checked: {},
+  doneOn: null,
+  have: {}
+};
+
+// src/cooking/plan/pots.ts
+var FRIDGE_DAYS = FRIDGE_DAYS_AFTER_COOK;
+var MIN_POT_MEALS = 2;
+function compareRefs(a, b) {
+  if (a.date !== b.date)
+    return a.date < b.date ? -1 : 1;
+  return MEAL_KEYS.indexOf(a.meal) - MEAL_KEYS.indexOf(b.meal);
+}
+function refKey(ref) {
+  return `${ref.date}|${ref.meal}`;
+}
+var same = (a, b) => a.date === b.date && a.meal === b.meal;
+function potMeals(plan, id) {
+  const out = [];
+  for (const day of plan.days) {
+    for (const key of MEAL_KEYS) {
+      const meal = day[key];
+      if (meal.mode === "make" && meal.pot === id)
+        out.push({ date: day.date, meal: key });
+    }
+  }
+  return out;
+}
+function potShareG(rawG, meals) {
+  return meals > 0 ? Math.round(rawG / meals / 5) * 5 : 0;
+}
+function potStorage(cook, ref) {
+  if (same(cook, ref))
+    return "fresh";
+  const days = daysBetween(cook.date, ref.date) ?? 0;
+  return days <= FRIDGE_DAYS ? "fridge" : "freezer";
+}
+function potBoxing(plan, pot) {
+  if (!Array.isArray(pot.packed))
+    return null;
+  const free = [...pot.packed].sort((a, b) => compareRefs(a.for, b.for));
+  const take = (i) => free.splice(i, 1)[0];
+  const taken = [];
+  const rest = [];
+  for (const ref of potMeals(plan, pot.id)) {
+    if (same(ref, pot.cook))
+      continue;
+    const i = free.findIndex((b) => same(b.for, ref));
+    if (i >= 0)
+      taken.push({ ref, box: take(i) });
+    else
+      rest.push(ref);
+  }
+  const unboxed = [];
+  for (const ref of rest) {
+    const wants = (daysBetween(pot.cook.date, ref.date) ?? 0) <= FRIDGE_DAYS ? "fridge" : "freezer";
+    const i = free.findIndex((b) => b.storage === wants);
+    const j = i >= 0 ? i : free.length ? 0 : -1;
+    if (j >= 0)
+      taken.push({ ref, box: take(j) });
+    else
+      unboxed.push(ref);
+  }
+  return { taken, spares: free, unboxed };
+}
+function potPortions(plan) {
+  const out = new Map;
+  for (const pot of plan.pots ?? []) {
+    const boxing = potBoxing(plan, pot);
+    if (boxing) {
+      const packed = [...pot.packed ?? []].sort((a, b) => compareRefs(a.for, b.for));
+      const count = packed.length + 1;
+      const boxes2 = packed.map((b) => ({ ref: b.for, storage: b.storage }));
+      const base = { pot, count, shareG: potShareG(pot.rawG, count), boxes: boxes2 };
+      if (potMeals(plan, pot.id).some((r) => same(r, pot.cook))) {
+        out.set(refKey(pot.cook), { ...base, ref: pot.cook, index: 1, storage: "fresh", cooks: true });
+      }
+      for (const { ref, box } of boxing.taken) {
+        out.set(refKey(ref), { ...base, ref, index: packed.indexOf(box) + 2, storage: box.storage, cooks: false });
+      }
+      continue;
+    }
+    const meals = potMeals(plan, pot.id);
+    if (meals.length < MIN_POT_MEALS)
+      continue;
+    const shareG = potShareG(pot.rawG, meals.length);
+    const boxes = meals.filter((r) => !same(r, pot.cook)).map((ref) => ({ ref, storage: potStorage(pot.cook, ref) }));
+    meals.forEach((ref, i) => {
+      out.set(refKey(ref), {
+        pot,
+        ref,
+        index: i + 1,
+        count: meals.length,
+        shareG,
+        storage: potStorage(pot.cook, ref),
+        cooks: same(ref, pot.cook),
+        boxes
+      });
+    });
+  }
+  return out;
+}
+function thawTonight(plan, date) {
+  const out = [];
+  for (const portion of potPortions(plan).values()) {
+    if (portion.storage !== "freezer" || daysBetween(date, portion.ref.date) !== 1)
+      continue;
+    out.push({ pot: portion.pot, ref: portion.ref });
+  }
+  return out.sort((a, b) => compareRefs(a.ref, b.ref));
+}
+function settlePots(plan, left) {
+  if (!plan.pots)
+    return plan;
+  const was = left ? potPortions(left.before).get(refKey(left.ref)) : undefined;
+  const today = left?.today ?? null;
+  const pots = [];
+  for (const pot of plan.pots) {
+    const meals = potMeals(plan, pot.id);
+    const first = meals[0];
+    if (!first)
+      continue;
+    if (!meals.some((r) => same(r, pot.cook))) {
+      const { packed: _2, ...rest2 } = pot;
+      pots.push({ ...rest2, cook: first });
+      continue;
+    }
+    const cooked = today !== null && pot.cook.date <= today;
+    if (cooked && !pot.packed && was && was.pot.id === pot.id && !was.cooks) {
+      const packed = was.boxes.map((b) => ({ for: b.ref, storage: b.storage === "freezer" ? "freezer" : "fridge" }));
+      pots.push({ ...pot, packed });
+    } else {
+      pots.push(pot);
+    }
+  }
+  const { pots: _, ...rest } = plan;
+  return pots.length ? { ...rest, pots } : rest;
+}
+
+// src/cooking/nutrition/targets.ts
+var COOKING_OILS = ["peanut_oil", "canola_oil", "olive_oil"];
+function isCookingOil(id) {
+  return COOKING_OILS.includes(id);
+}
+var COOK_PARTS = ["morning", "afternoon", "evening"];
+var BMI_CUTS = {
+  CN: { overweight: 24, obese: 28 },
+  other: { overweight: 25, obese: 30 }
+};
+var FAT_PCT = {
+  CN: { default: 0.25, cap: 0.3 },
+  other: { default: 0.3, cap: 0.35 }
+};
+var PAL_BASE = { sit: 1.4, stand: 1.6, labor: 1.8 };
+var KCAL_PER_KG = 7700;
+var TRAINING_PAL_BONUS = 0.1;
+var GAIN_SURPLUS = 0.05;
+var MEAL_SHARE = {
+  breakfast: 0.25,
+  lunch: 0.35,
+  dinner: 0.3,
+  snack: 0.1
+};
+var POST_WORKOUT_SHIFT = 0.05;
+var r5 = (x) => Math.round(x / 5) * 5;
+var r50 = (x) => Math.round(x / 50) * 50;
+var ceil5 = (x) => Math.ceil(x / 5) * 5;
+var floor5 = (x) => Math.floor(x / 5) * 5;
+function bodyFatInRange(sex, pct) {
+  if (pct == null || !Number.isFinite(pct))
+    return false;
+  return sex === "m" ? pct >= 5 && pct <= 45 : pct >= 10 && pct <= 55;
+}
+function isTrainingDay(profile, isoWeekday2) {
+  return profile.trainingDays.includes(isoWeekday2);
+}
+function dayPlan(isTraining, trainTime) {
+  if (!isTraining)
+    return { order: ["breakfast", "lunch", "snack", "dinner"], postWorkout: null };
+  if (trainTime === "morning")
+    return { order: ["snack", "breakfast", "lunch", "dinner"], postWorkout: "breakfast" };
+  if (trainTime === "midday")
+    return { order: ["breakfast", "snack", "lunch", "dinner"], postWorkout: "lunch" };
+  return { order: ["breakfast", "lunch", "snack", "dinner"], postWorkout: "dinner" };
+}
+function mealTargets(day, postWorkout) {
+  const snackP = Math.min(10, day.protein * 0.1);
+  const mainP = (day.protein - snackP) / 3;
+  const share = { ...MEAL_SHARE };
+  if (postWorkout) {
+    const others = ["breakfast", "lunch", "dinner"].filter((m) => m !== postWorkout);
+    const pool = others.reduce((s, m) => s + MEAL_SHARE[m], 0);
+    for (const m of others)
+      share[m] = MEAL_SHARE[m] - POST_WORKOUT_SHIFT * MEAL_SHARE[m] / pool;
+    share[postWorkout] = MEAL_SHARE[postWorkout] + POST_WORKOUT_SHIFT;
+  }
+  const t = (m) => ({ kcal: day.kcal * share[m], protein: m === "snack" ? snackP : mainP });
+  return { breakfast: t("breakfast"), lunch: t("lunch"), dinner: t("dinner"), snack: t("snack") };
+}
+function computeTargets(profile, region) {
+  const W = profile.weightKg;
+  const H = profile.heightCm;
+  const male = profile.sex === "m";
+  const cuts = BMI_CUTS[region];
+  const fatPct = FAT_PCT[region];
+  const bmi = W / (H / 100) ** 2;
+  const bfOk = bodyFatInRange(profile.sex, profile.bodyFatPct);
+  const ffm = bfOk ? W * (1 - profile.bodyFatPct / 100) : null;
+  const mifflin = 10 * W + 6.25 * H - 5 * profile.age + (male ? 5 : -161);
+  const bmr = ffm != null ? 22 * ffm + 500 : mifflin;
+  const nTrain = new Set(profile.trainingDays.filter((d) => d >= 1 && d <= 7)).size;
+  const palBase = PAL_BASE[profile.work];
+  const palTraining = Math.min(2, palBase + TRAINING_PAL_BONUS);
+  const palRest = palBase;
+  const palAverage = (nTrain * palTraining + (7 - nTrain) * palRest) / 7;
+  const tdeeTraining = bmr * palTraining;
+  const tdeeRest = bmr * palRest;
+  const tdeeAverage = bmr * palAverage;
+  const bmiClass = bmi < cuts.overweight ? "normal" : bmi < cuts.obese ? "overweight" : "obese";
+  let weeklyKcal = tdeeAverage;
+  let deficit = 0;
+  let cutRule = null;
+  if (profile.goal === "cut") {
+    if (bmiClass === "normal") {
+      deficit = 0.005 * W * KCAL_PER_KG / 7;
+      weeklyKcal = tdeeAverage - deficit;
+      cutRule = "weight-percent";
+    } else {
+      weeklyKcal = tdeeAverage * (bmiClass === "overweight" ? 0.85 : 0.8);
+      deficit = tdeeAverage - weeklyKcal;
+      cutRule = bmiClass === "overweight" ? "overweight-85" : "obese-80";
+    }
+  } else if (profile.goal === "gain") {
+    weeklyKcal = tdeeAverage * (1 + GAIN_SURPLUS);
+  }
+  const kcalFloor = Math.max(bmr, male ? 1200 : 1000);
+  const dayKcal = (pal) => {
+    let k = weeklyKcal * pal / palAverage;
+    if (profile.goal === "cut")
+      k = Math.max(k, kcalFloor);
+    return r50(k);
+  };
+  const trains = nTrain >= 2;
+  const overweightRef = cuts.overweight * (H / 100) ** 2;
+  const usesReferenceWeight = bmi >= cuts.overweight;
+  const refWeightKg = usesReferenceWeight ? overweightRef : W;
+  let proteinRule;
+  let rawProtein;
+  if (profile.goal === "cut" && trains && ffm != null) {
+    proteinRule = { kind: "ffm", perKg: 2.3, ffmKg: ffm };
+    rawProtein = 2.3 * ffm;
+  } else {
+    const perKg = profile.goal === "cut" ? trains ? 1.8 : 1.4 : profile.goal === "gain" ? trains ? 1.8 : 1.6 : trains ? 1.4 : 1.2;
+    proteinRule = { kind: "weight", perKg, refWeightKg, usesReferenceWeight };
+    rawProtein = perKg * refWeightKg;
+  }
+  const proteinFloor = male ? 65 : 55;
+  const proteinCap = Math.min(2.2 * W, ffm != null ? 3.1 * ffm : Infinity);
+  const protein = r5(Math.min(proteinCap, Math.max(proteinFloor, rawProtein)));
+  const carbFloor = profile.goal === "gain" && trains ? Math.max(130, 3 * W) : 130;
+  const day = (kind) => {
+    const pal = kind === "training" ? palTraining : palRest;
+    let kcal = dayKcal(pal);
+    const fatFloor = Math.max(0.5 * W, 0.2 * kcal / 9);
+    const fatCap = fatPct.cap * kcal / 9;
+    const fatMin = ceil5(fatFloor);
+    let fat = Math.max(fatMin, Math.min(r5(fatPct.default * kcal / 9), fatCap));
+    let carbs = (kcal - 4 * protein - 9 * fat) / 4;
+    let kcalRaisedForCarbs = false;
+    if (carbs < carbFloor) {
+      fat = Math.max(fatMin, floor5((kcal - 4 * protein - 4 * carbFloor) / 9));
+      carbs = (kcal - 4 * protein - 9 * fat) / 4;
+      if (carbs < carbFloor) {
+        kcal = Math.ceil((4 * protein + 9 * fat + 4 * carbFloor) / 50) * 50;
+        carbs = (kcal - 4 * protein - 9 * fat) / 4;
+        kcalRaisedForCarbs = true;
+      }
+    }
+    const { order, postWorkout } = dayPlan(kind === "training", profile.trainTime);
+    return {
+      kind,
+      pal,
+      tdee: bmr * pal,
+      kcal,
+      protein,
+      ...Number.isFinite(proteinCap) ? { proteinCap: Math.round(proteinCap * 10) / 10 } : {},
+      fat,
+      carbs: r5(carbs),
+      fatFloor,
+      fatCap,
+      carbFloor,
+      kcalRaisedForCarbs,
+      order,
+      postWorkout,
+      meals: mealTargets({ kcal, protein }, postWorkout)
+    };
+  };
+  const training = day("training");
+  const rest = day("rest");
+  const weekAverageKcal = (nTrain * training.kcal + (7 - nTrain) * rest.kcal) / 7;
+  return {
+    region,
+    bmi,
+    bmiCuts: cuts,
+    bmiClass,
+    ffm,
+    bmr,
+    bmrFormula: ffm != null ? "cunningham" : "mifflin",
+    mifflin,
+    trainingDaysPerWeek: nTrain,
+    palBase,
+    palTraining,
+    palRest,
+    palAverage,
+    tdeeTraining,
+    tdeeRest,
+    tdeeAverage,
+    weeklyKcal,
+    deficit,
+    cutRule,
+    kcalFloor,
+    protein,
+    proteinRule,
+    proteinFloor,
+    proteinCap,
+    fatDefaultPct: fatPct.default,
+    fatCapPct: fatPct.cap,
+    training,
+    rest,
+    weekAverageKcal,
+    weightChangeKgPerWeek: (weekAverageKcal - tdeeAverage) * 7 / KCAL_PER_KG
+  };
+}
+function targetsForWeekday(targets, profile, isoWeekday2) {
+  return isTrainingDay(profile, isoWeekday2) ? targets.training : targets.rest;
+}
+
+// src/cooking/plan/week.ts
+function lastDate(plan) {
+  return plan.days.length ? plan.days[plan.days.length - 1]?.date ?? "" : "";
+}
+function dayOn(plan, date) {
+  return plan?.days.find((d) => d.date === date) ?? null;
+}
+function planExhausted(plan, localDate2) {
+  if (!plan || plan.days.length === 0)
+    return true;
+  const diff = daysBetween(lastDate(plan), localDate2);
+  return diff === null ? true : diff > 0;
+}
+function weekId(startDate) {
+  return `week-${startDate}`;
+}
+function settle(meal, became, place) {
+  if (became === "make")
+    return meal.mode === "make" ? meal : { mode: "make" };
+  const next = { mode: became };
+  if (place)
+    next.place = place;
+  if (meal.note)
+    next.note = meal.note;
+  return next;
+}
+function applyDeviation(plan, deviation, profile = null, today = null) {
+  const target = dayOn(plan, deviation.date);
+  const before = target?.[deviation.meal];
+  if (!target || !before)
+    return { plan, attention: [] };
+  const ref = { date: deviation.date, meal: deviation.meal };
+  const settled = settle(before, deviation.became, deviation.place);
+  const days = plan.days.map((d) => d.date === ref.date ? { ...d, [ref.meal]: settled } : d);
+  const next = settlePots({ ...plan, days, revision: plan.revision + 1 }, { ref, before: plan, today });
+  const attention = [];
+  if (settled.mode === "make" && !settled.items?.length)
+    attention.push(ref);
+  if (before.mode === "make" && settled.mode !== "make") {
+    const after = nextMadeMainMeal(next, ref, profile);
+    if (after)
+      attention.push(after);
+  }
+  return { plan: next, attention: attention.slice(0, 2) };
+}
+function nextMadeMainMeal(plan, ref, profile) {
+  const limit = addDays(ref.date, 1);
+  const training = profile ? isTrainingDay(profile, isoWeekday(ref.date)) : false;
+  const eaten = dayPlan(training, profile?.trainTime ?? "evening").order;
+  const order = (key) => eaten.indexOf(key);
+  for (const day of plan.days) {
+    if (day.date < ref.date || day.date > limit)
+      continue;
+    for (const key of MAIN_MEAL_KEYS) {
+      if (day.date === ref.date && order(key) <= order(ref.meal))
+        continue;
+      if (day[key].mode === "make")
+        return { date: day.date, meal: key };
+    }
+  }
+  return null;
+}
+
+// src/cooking/plan/shopping.ts
+function shoppingItemKey(item) {
+  return `${item.category}\x00${item.name.trim().toLowerCase()}`;
+}
+function currentList(state) {
+  const out = [];
+  for (const item of state.items) {
+    const key = shoppingItemKey(item);
+    if (state.dropped[key])
+      continue;
+    const swap = state.replaced[key];
+    out.push(swap ? { ...item, ...swap } : { ...item });
+  }
+  for (const item of state.reader)
+    out.push({ ...item });
+  return out;
+}
+function isOnHand(item) {
+  return item.pack?.onHand === true;
+}
+function reconcileShoppingList(state, derived) {
+  return { ...state, items: [...derived] };
+}
+function freshShoppingList(previous, derived, have = {}) {
+  const reader = previous.doneOn ? [] : previous.reader.map(({ afterDone: _after, ...line }) => line);
+  return { items: [...derived], reader, dropped: {}, replaced: {}, checked: {}, doneOn: null, have: { ...have } };
+}
+function addReaderItem(state, item) {
+  const key = shoppingItemKey(item);
+  if (state.reader.some((i) => shoppingItemKey(i) === key))
+    return state;
+  const line = { ...item, source: "reader" };
+  if (state.doneOn)
+    line.afterDone = true;
+  else
+    delete line.afterDone;
+  return { ...state, reader: [...state.reader, line] };
+}
+function removeShoppingItem(state, name) {
+  const wanted = name.trim().toLowerCase();
+  const list2 = currentList(state);
+  const hit = list2.find((i) => i.name.trim().toLowerCase() === wanted);
+  if (!hit)
+    return null;
+  if (hit.source === "reader") {
+    return {
+      state: { ...state, reader: state.reader.filter((i) => i.name.trim().toLowerCase() !== wanted) },
+      removed: hit
+    };
+  }
+  const source = state.items.find((i) => {
+    const key = shoppingItemKey(i);
+    const swap = state.replaced[key];
+    return (swap?.name ?? i.name).trim().toLowerCase() === wanted;
+  });
+  if (!source)
+    return null;
+  return {
+    state: { ...state, dropped: { ...state.dropped, [shoppingItemKey(source)]: true } },
+    removed: hit
+  };
+}
+function replaceShoppingItem(state, from, to) {
+  const wanted = from.trim().toLowerCase();
+  const source = state.items.find((i) => {
+    const key2 = shoppingItemKey(i);
+    if (state.dropped[key2])
+      return false;
+    const swap2 = state.replaced[key2];
+    return (swap2?.name ?? i.name).trim().toLowerCase() === wanted;
+  });
+  if (!source)
+    return null;
+  const key = shoppingItemKey(source);
+  const swap = {
+    name: to.name.trim(),
+    en: to.en.trim().toLowerCase(),
+    category: source.category,
+    keeps: source.keeps,
+    qty: (to.qty ?? "").trim() || source.qty
+  };
+  return {
+    state: { ...state, replaced: { ...state.replaced, [key]: swap } },
+    line: { ...source, ...swap }
+  };
+}
+function markShoppingDone(state, date) {
+  return { ...state, doneOn: date };
+}
+
 // src/cooking/messages-en.ts
 var messages_en_default = {
   title: "Meals",
@@ -2602,294 +3880,416 @@ function formatDateTime(value, options) {
   return new Intl.DateTimeFormat(currentLocale === "zh-CN" ? "zh-CN" : "en-US", options).format(value);
 }
 
-// src/cooking/dishes/serving.ts
-var REFERENCE_TARGET = {
-  main: { by: "protein", value: 25 },
-  breakfast: { by: "as_written", value: 0 },
-  staple: { by: "kcal", value: 200 },
-  side: { by: "veg", value: 150 }
+// src/cooking/planner/draft.ts
+var MAX_PLAN_DAYS = 7;
+var DEFAULT_PLAN_DAYS = 7;
+var PREP_DAY = 0;
+var POT_MEALS = { min: 1, max: 3 };
+var MAX_PREP_SESSIONS = 2;
+var MAX_DRAFT_ROUNDS = 4;
+var PLAN_SLOTS = ["breakfast", "lunch", "dinner"];
+var MAIN_SLOTS = ["lunch", "dinner"];
+function isBatchMain(main) {
+  return "batch" in main;
+}
+var SESSION_PART_ORDER = {
+  morning: 0,
+  afternoon: 1,
+  evening: 2
 };
-var CHEESES = new Set(["cheese_slice", "low_fat_cheese_slice", "mozzarella"]);
-function isAddedFat(food) {
-  return food.roles.includes("fat") || food.roles.includes("sauce") || CHEESES.has(food.id);
+function sortSessions(sessions) {
+  return [...sessions].sort((a, b) => a.day - b.day || (SESSION_PART_ORDER[a.part] ?? 9) - (SESSION_PART_ORDER[b.part] ?? 9));
 }
-function totals(lines) {
-  const t2 = { kcal: 0, protein: 0, fat: 0, carbs: 0, addedFat: 0, sodium: 0, addedSugar: 0, vegG: 0, realVegG: 0, deepVegG: 0 };
-  for (const line of lines) {
-    const f = foodById(line.food);
-    if (!f)
-      continue;
-    const k = line.grams / 100;
-    t2.kcal += f.kcal * k;
-    t2.protein += f.protein * k;
-    t2.fat += f.fat * k;
-    t2.carbs += f.carbs * k;
-    if (isAddedFat(f) || line.role === "topping")
-      t2.addedFat += f.fat * k;
-    t2.sodium += (f.sodium ?? 0) * k;
-    t2.addedSugar += (f.addedSugar ?? 0) * k;
-    if (line.role === "veg") {
-      t2.vegG += line.grams;
-      if (!f.aromatic) {
-        t2.realVegG += line.grams;
-        if (f.deepColor)
-          t2.deepVegG += line.grams;
-      }
-    }
-  }
-  return t2;
+function mealName(day, slot) {
+  return day === PREP_DAY ? `Day 0 ${slot} (the prep day)` : `Day ${day} ${slot}`;
 }
-function referenceServing(dish) {
-  const target = REFERENCE_TARGET[dish.role];
-  const base = totals(dish.ingredients);
-  if (target.by === "as_written")
-    return { ...base, factor: 1, ingredients: dish.ingredients.map((i) => ({ ...i })) };
-  const have = target.by === "protein" ? base.protein : target.by === "kcal" ? base.kcal : base.vegG;
-  if (!(have > 0))
-    return null;
-  const factor = target.value / have;
-  const ingredients = dish.ingredients.map((i) => ({ ...i, grams: i.grams * factor }));
-  return { ...totals(ingredients), factor, ingredients };
+function draftMeal(draft, day, slot) {
+  if (day === PREP_DAY)
+    return slot === "dinner" ? draft.prepDinner : undefined;
+  return draft.days[day - 1]?.[slot];
 }
-function wayServing(serving, way) {
-  const ingredients = [...serving.ingredients, ...way.addOns.map((i) => ({ ...i }))];
-  return { ...totals(ingredients), factor: serving.factor, ingredients };
+function draftMeals(draft) {
+  return [
+    ...draft.prepDinner ? [{ day: PREP_DAY, slot: "dinner", meal: draft.prepDinner }] : [],
+    ...draft.days.flatMap((d, i) => MAIN_SLOTS.map((slot) => ({ day: i + 1, slot, meal: d[slot] })))
+  ];
 }
-
-// src/cooking/nutrition/targets.ts
-var COOKING_OILS = ["peanut_oil", "canola_oil", "olive_oil"];
-function isCookingOil(id) {
-  return COOKING_OILS.includes(id);
+var str2 = (v) => typeof v === "string" ? v.trim() : "";
+var int2 = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
+var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
+var obj2 = (v) => v && typeof v === "object" ? v : {};
+var list2 = (v) => Array.isArray(v) ? v : [];
+function toMain(raw) {
+  const m = obj2(raw);
+  if (str2(m.batch))
+    return { batch: str2(m.batch), way: int2(m.way) };
+  const staple = str2(m.staple);
+  return staple ? { dish: str2(m.dish), staple } : { dish: str2(m.dish) };
 }
-var COOK_PARTS = ["morning", "afternoon", "evening"];
-var BMI_CUTS = {
-  CN: { overweight: 24, obese: 28 },
-  other: { overweight: 25, obese: 30 }
-};
-var FAT_PCT = {
-  CN: { default: 0.25, cap: 0.3 },
-  other: { default: 0.3, cap: 0.35 }
-};
-var PAL_BASE = { sit: 1.4, stand: 1.6, labor: 1.8 };
-var KCAL_PER_KG = 7700;
-var TRAINING_PAL_BONUS = 0.1;
-var GAIN_SURPLUS = 0.05;
-var MEAL_SHARE = {
-  breakfast: 0.25,
-  lunch: 0.35,
-  dinner: 0.3,
-  snack: 0.1
-};
-var POST_WORKOUT_SHIFT = 0.05;
-var r5 = (x) => Math.round(x / 5) * 5;
-var r50 = (x) => Math.round(x / 50) * 50;
-var ceil5 = (x) => Math.ceil(x / 5) * 5;
-var floor5 = (x) => Math.floor(x / 5) * 5;
-function bodyFatInRange(sex, pct) {
-  if (pct == null || !Number.isFinite(pct))
-    return false;
-  return sex === "m" ? pct >= 5 && pct <= 45 : pct >= 10 && pct <= 55;
+function toMeal(raw) {
+  const m = obj2(raw);
+  return { main: toMain(m.main), sides: list2(m.sides).map(str2).filter(Boolean) };
 }
-function isTrainingDay(profile, isoWeekday2) {
-  return profile.trainingDays.includes(isoWeekday2);
-}
-function dayPlan(isTraining, trainTime) {
-  if (!isTraining)
-    return { order: ["breakfast", "lunch", "snack", "dinner"], postWorkout: null };
-  if (trainTime === "morning")
-    return { order: ["snack", "breakfast", "lunch", "dinner"], postWorkout: "breakfast" };
-  if (trainTime === "midday")
-    return { order: ["breakfast", "snack", "lunch", "dinner"], postWorkout: "lunch" };
-  return { order: ["breakfast", "lunch", "snack", "dinner"], postWorkout: "dinner" };
-}
-function mealTargets(day, postWorkout) {
-  const snackP = Math.min(10, day.protein * 0.1);
-  const mainP = (day.protein - snackP) / 3;
-  const share = { ...MEAL_SHARE };
-  if (postWorkout) {
-    const others = ["breakfast", "lunch", "dinner"].filter((m) => m !== postWorkout);
-    const pool = others.reduce((s, m) => s + MEAL_SHARE[m], 0);
-    for (const m of others)
-      share[m] = MEAL_SHARE[m] - POST_WORKOUT_SHIFT * MEAL_SHARE[m] / pool;
-    share[postWorkout] = MEAL_SHARE[postWorkout] + POST_WORKOUT_SHIFT;
-  }
-  const t2 = (m) => ({ kcal: day.kcal * share[m], protein: m === "snack" ? snackP : mainP });
-  return { breakfast: t2("breakfast"), lunch: t2("lunch"), dinner: t2("dinner"), snack: t2("snack") };
-}
-function computeTargets(profile, region) {
-  const W = profile.weightKg;
-  const H = profile.heightCm;
-  const male = profile.sex === "m";
-  const cuts = BMI_CUTS[region];
-  const fatPct = FAT_PCT[region];
-  const bmi = W / (H / 100) ** 2;
-  const bfOk = bodyFatInRange(profile.sex, profile.bodyFatPct);
-  const ffm = bfOk ? W * (1 - profile.bodyFatPct / 100) : null;
-  const mifflin = 10 * W + 6.25 * H - 5 * profile.age + (male ? 5 : -161);
-  const bmr = ffm != null ? 22 * ffm + 500 : mifflin;
-  const nTrain = new Set(profile.trainingDays.filter((d) => d >= 1 && d <= 7)).size;
-  const palBase = PAL_BASE[profile.work];
-  const palTraining = Math.min(2, palBase + TRAINING_PAL_BONUS);
-  const palRest = palBase;
-  const palAverage = (nTrain * palTraining + (7 - nTrain) * palRest) / 7;
-  const tdeeTraining = bmr * palTraining;
-  const tdeeRest = bmr * palRest;
-  const tdeeAverage = bmr * palAverage;
-  const bmiClass = bmi < cuts.overweight ? "normal" : bmi < cuts.obese ? "overweight" : "obese";
-  let weeklyKcal = tdeeAverage;
-  let deficit = 0;
-  let cutRule = null;
-  if (profile.goal === "cut") {
-    if (bmiClass === "normal") {
-      deficit = 0.005 * W * KCAL_PER_KG / 7;
-      weeklyKcal = tdeeAverage - deficit;
-      cutRule = "weight-percent";
-    } else {
-      weeklyKcal = tdeeAverage * (bmiClass === "overweight" ? 0.85 : 0.8);
-      deficit = tdeeAverage - weeklyKcal;
-      cutRule = bmiClass === "overweight" ? "overweight-85" : "obese-80";
-    }
-  } else if (profile.goal === "gain") {
-    weeklyKcal = tdeeAverage * (1 + GAIN_SURPLUS);
-  }
-  const kcalFloor = Math.max(bmr, male ? 1200 : 1000);
-  const dayKcal = (pal) => {
-    let k = weeklyKcal * pal / palAverage;
-    if (profile.goal === "cut")
-      k = Math.max(k, kcalFloor);
-    return r50(k);
-  };
-  const trains = nTrain >= 2;
-  const overweightRef = cuts.overweight * (H / 100) ** 2;
-  const usesReferenceWeight = bmi >= cuts.overweight;
-  const refWeightKg = usesReferenceWeight ? overweightRef : W;
-  let proteinRule;
-  let rawProtein;
-  if (profile.goal === "cut" && trains && ffm != null) {
-    proteinRule = { kind: "ffm", perKg: 2.3, ffmKg: ffm };
-    rawProtein = 2.3 * ffm;
-  } else {
-    const perKg = profile.goal === "cut" ? trains ? 1.8 : 1.4 : profile.goal === "gain" ? trains ? 1.8 : 1.6 : trains ? 1.4 : 1.2;
-    proteinRule = { kind: "weight", perKg, refWeightKg, usesReferenceWeight };
-    rawProtein = perKg * refWeightKg;
-  }
-  const proteinFloor = male ? 65 : 55;
-  const proteinCap = Math.min(2.2 * W, ffm != null ? 3.1 * ffm : Infinity);
-  const protein = r5(Math.min(proteinCap, Math.max(proteinFloor, rawProtein)));
-  const carbFloor = profile.goal === "gain" && trains ? Math.max(130, 3 * W) : 130;
-  const day = (kind) => {
-    const pal = kind === "training" ? palTraining : palRest;
-    let kcal = dayKcal(pal);
-    const fatFloor = Math.max(0.5 * W, 0.2 * kcal / 9);
-    const fatCap = fatPct.cap * kcal / 9;
-    const fatMin = ceil5(fatFloor);
-    let fat = Math.max(fatMin, Math.min(r5(fatPct.default * kcal / 9), fatCap));
-    let carbs = (kcal - 4 * protein - 9 * fat) / 4;
-    let kcalRaisedForCarbs = false;
-    if (carbs < carbFloor) {
-      fat = Math.max(fatMin, floor5((kcal - 4 * protein - 4 * carbFloor) / 9));
-      carbs = (kcal - 4 * protein - 9 * fat) / 4;
-      if (carbs < carbFloor) {
-        kcal = Math.ceil((4 * protein + 9 * fat + 4 * carbFloor) / 50) * 50;
-        carbs = (kcal - 4 * protein - 9 * fat) / 4;
-        kcalRaisedForCarbs = true;
-      }
-    }
-    const { order, postWorkout } = dayPlan(kind === "training", profile.trainTime);
-    return {
-      kind,
-      pal,
-      tdee: bmr * pal,
-      kcal,
-      protein,
-      ...Number.isFinite(proteinCap) ? { proteinCap: Math.round(proteinCap * 10) / 10 } : {},
-      fat,
-      carbs: r5(carbs),
-      fatFloor,
-      fatCap,
-      carbFloor,
-      kcalRaisedForCarbs,
-      order,
-      postWorkout,
-      meals: mealTargets({ kcal, protein }, postWorkout)
-    };
-  };
-  const training = day("training");
-  const rest = day("rest");
-  const weekAverageKcal = (nTrain * training.kcal + (7 - nTrain) * rest.kcal) / 7;
+function parseDraft(raw) {
+  const r = obj2(raw);
+  const asked = { breakfast: str2(obj2(r.asked).breakfast), staple: str2(obj2(r.asked).staple) };
   return {
-    region,
-    bmi,
-    bmiCuts: cuts,
-    bmiClass,
-    ffm,
-    bmr,
-    bmrFormula: ffm != null ? "cunningham" : "mifflin",
-    mifflin,
-    trainingDaysPerWeek: nTrain,
-    palBase,
-    palTraining,
-    palRest,
-    palAverage,
-    tdeeTraining,
-    tdeeRest,
-    tdeeAverage,
-    weeklyKcal,
-    deficit,
-    cutRule,
-    kcalFloor,
-    protein,
-    proteinRule,
-    proteinFloor,
-    proteinCap,
-    fatDefaultPct: fatPct.default,
-    fatCapPct: fatPct.cap,
-    training,
-    rest,
-    weekAverageKcal,
-    weightChangeKgPerWeek: (weekAverageKcal - tdeeAverage) * 7 / KCAL_PER_KG
+    ...r.prepDinner && typeof r.prepDinner === "object" ? { prepDinner: toMeal(r.prepDinner) } : {},
+    ...asked.breakfast || asked.staple ? { asked: { ...asked.breakfast ? { breakfast: asked.breakfast } : {}, ...asked.staple ? { staple: asked.staple } : {} } } : {},
+    days: list2(r.days).map((d) => {
+      const day = obj2(d);
+      return {
+        breakfast: str2(day.breakfast),
+        lunch: toMeal(day.lunch),
+        dinner: toMeal(day.dinner),
+        fruit: list2(day.fruit).map(str2).filter(Boolean)
+      };
+    }),
+    batches: list2(r.batches).map((b) => {
+      const batch = obj2(b);
+      return {
+        id: str2(batch.id),
+        dish: str2(batch.dish),
+        session: str2(batch.session),
+        meals: list2(batch.meals).map((m) => ({ day: int2(obj2(m).day), slot: str2(obj2(m).slot) })),
+        ...batch.rawG !== undefined && batch.rawG !== null ? { rawG: num2(batch.rawG) } : {}
+      };
+    }),
+    sessions: list2(r.sessions).map((s) => {
+      const session = obj2(s);
+      return { id: str2(session.id), day: int2(session.day), part: str2(session.part) };
+    })
   };
 }
-function targetsForWeekday(targets, profile, isoWeekday2) {
-  return isTrainingDay(profile, isoWeekday2) ? targets.training : targets.rest;
+
+// src/cooking/planner/packs.ts
+var LEFTOVER_IGNORE = { share: 0.2, grams: 50 };
+var LEFTOVER_CHECKED = new Set(["d1-2", "d3-5"]);
+var wholeCount = (grams, unit) => Math.max(1, Math.ceil(grams / unit - 0.02));
+function leftoverChecked(food) {
+  return LEFTOVER_CHECKED.has(food.keeps) && !!food.pack && !keptInCupboard(food) && !isRawFlesh(food) && !isBoughtFrozen(food);
+}
+var SHOP_DAY = 1;
+function shopDay(draft) {
+  return Math.min(SHOP_DAY, ...draft.sessions.map((s) => s.day).filter((d) => Number.isFinite(d)));
+}
+var RAW_KEEP_DAYS = { "d1-2": 1, "d3-5": 3 };
+function isRawFlesh(food) {
+  return food.category === "protein" && food.keeps in RAW_KEEP_DAYS && ["meat", "poultry", "seafood"].includes(food.proteinCategory ?? "");
+}
+function rawKeepsUntil(food, shop = SHOP_DAY) {
+  return shop + (RAW_KEEP_DAYS[food.keeps] ?? 0);
+}
+function isBoughtFrozen(food) {
+  return food.category === "frozen";
+}
+function keptInCupboard(food) {
+  if (food.boughtDry)
+    return true;
+  if (food.category === "produce")
+    return false;
+  const keeps = food.keeps === "pantry" || food.keeps === "w2plus";
+  return keeps && (food.roles.includes("sauce") || food.roles.includes("fat")) && !food.roles.includes("protein");
+}
+function buyFor(food, grams) {
+  if (food.assumedHome)
+    return { by: "onHand" };
+  if (food.pack)
+    return { by: "pack", count: wholeCount(grams, food.pack.grams), packG: food.pack.grams, kind: food.pack.kind, ...food.pack.labelG ? { labelG: food.pack.labelG } : {} };
+  if (food.unit)
+    return { by: "unit", count: Math.max(1, Math.round(grams / food.unit.grams)) };
+  if (food.piece)
+    return { by: "piece", count: wholeCount(grams, food.piece.grams), pieceG: food.piece.grams };
+  return { by: "weight" };
+}
+function dayNeeded(draft, day, slot) {
+  if (slot === "breakfast")
+    return day;
+  const main = draftMeal(draft, day, slot)?.main;
+  if (!main || !isBatchMain(main))
+    return day;
+  const batch = draft.batches.find((b) => b.id === main.batch);
+  const session = draft.sessions.find((s) => s.id === batch?.session);
+  return session?.day ?? day;
+}
+function homeOils(plan) {
+  const out = new Set;
+  const meals = [...plan.days.flatMap((d) => [d.meals.breakfast, d.meals.lunch, d.meals.dinner]), ...plan.prepDinner ? [plan.prepDinner] : []];
+  for (const m of meals)
+    for (const l of m.lines)
+      if (l.role === "oil" && (l.cookingOil || l.source === "oil"))
+        out.add(l.food);
+  return out;
+}
+function packList(plan, draft, people = 1) {
+  const atHome = homeOils(plan);
+  const need = new Map;
+  const add = (food, grams, day) => {
+    const had = need.get(food);
+    need.set(food, {
+      grams: (had?.grams ?? 0) + grams * people,
+      firstDay: Math.min(had?.firstDay ?? day, day),
+      lastDay: Math.max(had?.lastDay ?? day, day)
+    });
+  };
+  for (const d of plan.days) {
+    for (const slot of ["breakfast", "lunch", "dinner"]) {
+      for (const l of d.meals[slot].lines)
+        add(l.food, l.grams, l.source === "main" ? dayNeeded(draft, d.day, slot) : d.day);
+    }
+    for (const l of [...d.fruit, ...d.snack])
+      add(l.food, l.grams, d.day);
+  }
+  if (plan.prepDinner) {
+    for (const l of plan.prepDinner.lines)
+      add(l.food, l.grams, l.source === "main" ? dayNeeded(draft, PREP_DAY, "dinner") : PREP_DAY);
+  }
+  const shop = shopDay(draft);
+  const out = [];
+  for (const [id, n] of need) {
+    const food = foodById(id);
+    if (!food)
+      continue;
+    const buy = atHome.has(id) ? { by: "onHand" } : buyFor(food, n.grams);
+    const raw = isRawFlesh(food);
+    const freeze = raw && n.lastDay > rawKeepsUntil(food, shop);
+    const frozen = isBoughtFrozen(food);
+    const checked = leftoverChecked(food) && buy.by === "pack";
+    const leftover = checked && buy.by === "pack" ? { grams: Math.max(0, buy.count * buy.packG - n.grams), spoilsDay: n.firstDay + (food.pack?.openDays ?? 0) } : null;
+    out.push({ food: id, grams: n.grams, buy, firstDay: n.firstDay, lastDay: n.lastDay, freeze, frozen, leftover });
+  }
+  return out.sort((a, b) => a.firstDay - b.firstDay || a.food.localeCompare(b.food));
+}
+function lessHave(line, have) {
+  const food = foodById(line.food);
+  if (!food || !have || have <= 0 || line.buy.by === "onHand")
+    return line;
+  const rest = line.grams - have;
+  if (rest < 1)
+    return { ...line, buy: { by: "onHand" }, have, freeze: false, leftover: null };
+  const buy = buyFor(food, rest);
+  const leftover = line.leftover && buy.by === "pack" ? { ...line.leftover, grams: Math.max(0, buy.count * buy.packG - rest) } : null;
+  return { ...line, buy, have, leftover };
+}
+function leftoverMatters(line) {
+  if (!line.leftover || line.buy.by !== "pack")
+    return false;
+  return line.leftover.grams >= Math.max(LEFTOVER_IGNORE.share * line.buy.packG, LEFTOVER_IGNORE.grams);
+}
+var BOUGHT_DRY_EN = {
+  rice_cooked: "white rice",
+  brown_rice_cooked: "brown rice",
+  quinoa_cooked: "quinoa",
+  wood_ear: "dried wood ear mushrooms"
+};
+function shownName(food) {
+  if (getLocale() !== "zh-CN") {
+    return food.en || food.id.replace(/_/g, " ");
+  }
+  return food.zh.replace(/（[^）]*）$/, "");
+}
+function boughtName(food) {
+  if (getLocale() !== "zh-CN") {
+    return BOUGHT_DRY_EN[food.id] ?? shownName(food);
+  }
+  return food.boughtDry?.zh ?? shownName(food);
+}
+var about = (g) => Math.max(10, Math.round(g / 10) * 10);
+function buyText(line) {
+  const b = line.buy;
+  if (b.by === "onHand" && line.have)
+    return t("meals.pack.have", { grams: Math.round(line.have) });
+  if (b.by === "pack")
+    return t("meals.pack.about", { qty: t(`meals.pack.${b.kind}`, { count: b.count }), grams: b.count * (b.labelG ?? b.packG) });
+  if (b.by === "piece")
+    return t("meals.pack.about", { qty: t("meals.pack.piece", { count: b.count }), grams: about(b.count * b.pieceG) });
+  if (b.by === "unit")
+    return t("meals.pack.piece", { count: b.count });
+  if (b.by === "onHand")
+    return t("meals.pack.onHand");
+  return "";
 }
 
-// src/cooking/dishes/types.ts
-var DISH_ROLES = ["main", "breakfast", "staple", "side"];
-var INGREDIENT_ROLES = [
-  "protein",
-  "veg",
-  "staple",
-  "oil",
-  "seasoning",
-  "fruit",
-  "topping"
-];
-var ADD_ON_ROLES = ["veg", "fruit", "topping"];
-var CUISINES = [
-  "chinese",
-  "japanese",
-  "southeast_asian",
-  "american",
-  "mexican",
-  "italian",
-  "mediterranean",
-  "other"
-];
-var EQUIPMENT = [
-  "stove",
-  "oven",
-  "air_fryer",
-  "rice_cooker",
-  "pressure_cooker",
-  "slow_cooker",
-  "steamer",
-  "microwave",
-  "kettle",
-  "soy_milk_maker",
-  "toaster"
-];
-var DEFAULT_KITCHEN = ["stove", "microwave"];
+// src/cooking/inventory.ts
+var INVENTORY_PLACES = new Set(["fridge", "freezer", "pantry"]);
+var INVENTORY_SOURCES = new Set(["measured", "estimated", "sufficient"]);
+function isAnimalMeatOrSeafood(foodId) {
+  const cat = foodById(foodId)?.proteinCategory;
+  return cat === "meat" || cat === "poultry" || cat === "seafood";
+}
+function isCondimentOrOil(food) {
+  return food.roles.includes("sauce") || food.roles.includes("fat") || !!food.assumedHome || food.category === "pantry" && !food.boughtDry && !food.roles.includes("protein") && !food.roles.includes("staple");
+}
+function emptyInventory(now = Date.now()) {
+  return {
+    items: {},
+    updatedAt: new Date(now).toISOString()
+  };
+}
+function defaultPlaceForFood(food) {
+  if (food.category === "frozen")
+    return "freezer";
+  if (food.keeps === "pantry" || food.boughtDry || food.assumedHome)
+    return "pantry";
+  return "fridge";
+}
+function defaultGramsForFood(food) {
+  return food.pack?.labelG ?? food.pack?.grams ?? (food.unit ? food.unit.grams * 10 : 500);
+}
+function parseInventory(raw) {
+  if (!isObject(raw))
+    return emptyInventory();
+  const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString();
+  const items = {};
+  if (isObject(raw.items)) {
+    for (const [key, value] of Object.entries(raw.items)) {
+      if (!isObject(value))
+        continue;
+      const foodId = typeof value.foodId === "string" && value.foodId.trim() ? value.foodId.trim() : key;
+      const grams = typeof value.grams === "number" && Number.isFinite(value.grams) && value.grams >= 0 ? Math.round(value.grams) : null;
+      if (!foodId || grams === null)
+        continue;
+      const food = foodById(foodId);
+      const where = typeof value.where === "string" && INVENTORY_PLACES.has(value.where) ? value.where : food ? defaultPlaceForFood(food) : "pantry";
+      const source = typeof value.source === "string" && INVENTORY_SOURCES.has(value.source) ? value.source : undefined;
+      const item = {
+        foodId,
+        grams,
+        where,
+        ...source ? { source } : {},
+        ...value.excludeFromMain === true ? { excludeFromMain: true } : {},
+        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
+        ...typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}
+      };
+      items[foodId] = item;
+    }
+  }
+  return { items, updatedAt };
+}
+function inventoryToHaveMap(inv) {
+  const have = {};
+  for (const item of Object.values(inv.items)) {
+    if (item.grams <= 0)
+      continue;
+    const food = foodById(item.foodId);
+    if (item.source === "sufficient" || food && isCondimentOrOil(food)) {
+      have[item.foodId] = Math.max(item.grams, 5000);
+      continue;
+    }
+    have[item.foodId] = dryToPlannedGrams(item.foodId, item.grams);
+  }
+  return have;
+}
+function inventoryToAutoHints(inv, lib) {
+  const preferProteins = [];
+  const requireProteins = [];
+  const supplementProteins = [];
+  const raw = {};
+  const inventoryProteins = {};
+  const staples = [];
+  const vegs = [];
+  const haveIds = new Set;
+  for (const item of Object.values(inv.items)) {
+    if (item.grams <= 0)
+      continue;
+    const id = item.foodId;
+    haveIds.add(id);
+    if (lib.foodBlocked(id))
+      continue;
+    const food = foodById(id);
+    if (!food)
+      continue;
+    if (!item.excludeFromMain && isCatalogFood(id, "protein")) {
+      if (isAnimalMeatOrSeafood(id)) {
+        inventoryProteins[id] = item.grams;
+        if (item.grams >= Math.min(food.minG, 80) && !preferProteins.includes(id)) {
+          preferProteins.push(id);
+        }
+        if (item.grams >= Math.max(food.minG, 120) && (item.where === "fridge" || item.where === "freezer" || food.keeps === "pantry")) {
+          if (!requireProteins.includes(id))
+            requireProteins.push(id);
+        }
+        if (isRawFlesh(food) && canBatchFood(id, "protein").ok && item.grams >= 180 && item.grams <= 1200) {
+          raw[id] = item.grams;
+        }
+      } else {
+        if (!supplementProteins.includes(id))
+          supplementProteins.push(id);
+      }
+    }
+    if (isCatalogFood(id, "staple") && item.grams >= 200) {
+      if (!staples.includes(id))
+        staples.push(id);
+    }
+    if (isCatalogFood(id, "veg") && item.grams >= 150) {
+      if (!vegs.includes(id))
+        vegs.push(id);
+    }
+  }
+  const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
+  const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
+  const scoredBuiltIn = allSauces.filter((s) => !s.custom).map((s) => {
+    let matchedInv = 0;
+    let missing = 0;
+    for (const line of s.lines) {
+      if (haveIds.has(line.food))
+        matchedInv++;
+      else if (!foodById(line.food)?.assumedHome)
+        missing++;
+    }
+    return { id: s.id, matchedInv, missing, sodium: sauceTotals(s).sodium };
+  }).filter((x) => x.matchedInv > 0 && x.missing <= 1).sort((a, b) => a.missing - b.missing || b.matchedInv - a.matchedInv || a.sodium - b.sodium).map((x) => x.id);
+  const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
+  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, staples, vegs, preferSauces };
+}
+function carryoverFromStorage(inv, storage, shoppingItems, now) {
+  const items = { ...inv.items };
+  const added = [];
+  const updatedAt = new Date(now).toISOString();
+  for (const row of storage?.freezer ?? []) {
+    if (row.kind !== "rawLeftover")
+      continue;
+    const leftoverGrams = Math.round(row.grams);
+    if (leftoverGrams <= 0)
+      continue;
+    const existing = items[row.food];
+    const nextGrams = existing ? Math.max(existing.grams, leftoverGrams) : leftoverGrams;
+    if (!existing || nextGrams > existing.grams || existing.where !== "freezer") {
+      items[row.food] = {
+        foodId: row.food,
+        grams: nextGrams,
+        where: "freezer",
+        note: "leftover from previous week",
+        updatedAt
+      };
+      added.push({ foodId: row.food, grams: nextGrams, where: "freezer" });
+    }
+  }
+  for (const shopItem of shoppingItems) {
+    if (isOnHand(shopItem) || !shopItem.foodId)
+      continue;
+    const food = foodById(shopItem.foodId);
+    if (!food)
+      continue;
+    if ((food.keeps === "pantry" || food.boughtDry) && !items[food.id]) {
+      const grams = defaultGramsForFood(food);
+      items[food.id] = {
+        foodId: food.id,
+        grams,
+        where: "pantry",
+        updatedAt
+      };
+      added.push({ foodId: food.id, grams, where: "pantry" });
+    }
+  }
+  return {
+    inventory: {
+      items,
+      updatedAt: added.length ? updatedAt : inv.updatedAt
+    },
+    added
+  };
+}
 
 // src/cooking/dishes/check.ts
 var LIMITS = {
@@ -2987,7 +4387,7 @@ function checkDish(dish, opts = {}) {
   const fail = [];
   const add = (f) => fail.push(f);
   const ways = dish.ways ?? [];
-  const isBatchMain = dish.role === "main" && dish.prep === "batch";
+  const isBatchMain2 = dish.role === "main" && dish.prep === "batch";
   const isStaple = (id) => foodById(id)?.roles.includes("staple") || opts.stapleDishIds?.has(id) === true;
   const checkLines = (lines, allowed, way) => {
     const at = way == null ? "" : `way ${way + 1}: `;
@@ -3059,7 +4459,7 @@ function checkDish(dish, opts = {}) {
       message: `${method.id} (${method.zh}) is made at the meal; only hands-off methods (stew, braise, pressure cook, slow cook, roast, bake, steam, simmer, grain) can be batched`
     });
   }
-  if (isBatchMain) {
+  if (isBatchMain2) {
     for (const line of dish.ingredients) {
       const food = foodById(line.food);
       if (line.role === "protein" && food && isFishOrSeafood(food)) {
@@ -3101,14 +4501,14 @@ function checkDish(dish, opts = {}) {
   if (dish.staples.length && !(dish.role === "main" && dish.prep === "fresh")) {
     add({
       rule: "staples",
-      message: isBatchMain ? "a batch main names its staple on each way, not in staples" : `only a fresh main lists staples; a ${dish.role} has none`
+      message: isBatchMain2 ? "a batch main names its staple on each way, not in staples" : `only a fresh main lists staples; a ${dish.role} has none`
     });
   }
   for (const s of dish.staples) {
     if (!isStaple(s))
       add({ rule: "staples", message: `staple ${s} is neither a staple food nor a staple dish` });
   }
-  if (isBatchMain) {
+  if (isBatchMain2) {
     if (ways.length < WAYS.min || ways.length > WAYS.max) {
       add({
         rule: "ways",
@@ -3175,7 +4575,7 @@ function checkDish(dish, opts = {}) {
   }
   const lim = LIMITS[dish.role];
   const hasStaple = dish.ingredients.some((i) => i.role === "staple");
-  const wayServings = isBatchMain ? ways.map((w) => wayServing(serving, w)) : [];
+  const wayServings = isBatchMain2 ? ways.map((w) => wayServing(serving, w)) : [];
   const plates = wayServings.length ? wayServings.map((s, way) => ({ s, way })) : [{ s: serving }];
   for (const { s, way } of plates) {
     const at = way == null ? "" : `way ${way + 1}: `;
@@ -3268,55 +4668,6 @@ function checkDish(dish, opts = {}) {
   return fail.length ? { ok: false, failures: fail, serving, ways: wayServings } : { ok: true, serving, ways: wayServings };
 }
 
-// src/cooking/plan/types.ts
-var MEAL_MODES = ["make", "out", "delivery", "bought", "skip"];
-var MEAL_KEYS = ["breakfast", "lunch", "dinner", "snack"];
-var MAIN_MEAL_KEYS = ["breakfast", "lunch", "dinner"];
-var FLAVOURS = [
-  { id: "herb", zh: "香草", en: "Herbs" },
-  { id: "garlic", zh: "蒜香", en: "Garlic" },
-  { id: "lemon-pepper", zh: "柠檬胡椒", en: "Lemon pepper" },
-  { id: "black-pepper", zh: "黑椒", en: "Black pepper" },
-  { id: "cajun", zh: "卡津", en: "Cajun" },
-  { id: "tex-mex", zh: "墨西哥风味", en: "Tex-Mex" },
-  { id: "smoked-paprika", zh: "烟熏红椒", en: "Smoked paprika" },
-  { id: "cumin", zh: "孜然", en: "Cumin" },
-  { id: "bbq", zh: "烧烤", en: "BBQ" },
-  { id: "curry", zh: "咖喱", en: "Curry" },
-  { id: "tomato", zh: "番茄", en: "Tomato" },
-  { id: "pesto", zh: "青酱", en: "Pesto" },
-  { id: "vinaigrette", zh: "油醋", en: "Vinaigrette" },
-  { id: "sweet", zh: "甜口", en: "Sweet" },
-  { id: "plain", zh: "原味", en: "Plain" },
-  { id: "soy-ginger", zh: "姜葱酱油", en: "Soy & ginger", local: true },
-  { id: "scallion-oil", zh: "葱油", en: "Scallion oil", local: true },
-  { id: "sesame", zh: "麻酱", en: "Sesame", local: true },
-  { id: "teriyaki", zh: "照烧", en: "Teriyaki", local: true },
-  { id: "sweet-sour", zh: "糖醋", en: "Sweet & sour", local: true },
-  { id: "spicy-sichuan", zh: "麻辣", en: "Sichuan spicy", local: true },
-  { id: "hot-sour", zh: "酸辣", en: "Hot & sour", local: true },
-  { id: "miso", zh: "味噌", en: "Miso", local: true }
-];
-var CATEGORY_ORDER = [
-  "produce",
-  "protein",
-  "dairy",
-  "frozen",
-  "grains",
-  "pantry",
-  "other"
-];
-var KEEPS_ORDER = ["d1-2", "d3-5", "w1", "w2plus", "pantry"];
-var EMPTY_SHOPPING = {
-  items: [],
-  reader: [],
-  dropped: {},
-  replaced: {},
-  checked: {},
-  doneOn: null,
-  have: {}
-};
-
 // src/cooking/plan/checks.ts
 var DAY_KCAL_FLOOR = 0.9;
 function isFishy(meal) {
@@ -3332,88 +4683,6 @@ function fishMeals(plan) {
       if (day[key].mode === "make" && isFishy(day[key]))
         n++;
   return n;
-}
-
-// src/cooking/planner/draft.ts
-var MAX_PLAN_DAYS = 7;
-var DEFAULT_PLAN_DAYS = 7;
-var PREP_DAY = 0;
-var POT_MEALS = { min: 1, max: 3 };
-var MAX_PREP_SESSIONS = 2;
-var MAX_DRAFT_ROUNDS = 4;
-var PLAN_SLOTS = ["breakfast", "lunch", "dinner"];
-var MAIN_SLOTS = ["lunch", "dinner"];
-function isBatchMain(main) {
-  return "batch" in main;
-}
-var SESSION_PART_ORDER = {
-  morning: 0,
-  afternoon: 1,
-  evening: 2
-};
-function sortSessions(sessions) {
-  return [...sessions].sort((a, b) => a.day - b.day || (SESSION_PART_ORDER[a.part] ?? 9) - (SESSION_PART_ORDER[b.part] ?? 9));
-}
-function mealName(day, slot) {
-  return day === PREP_DAY ? `Day 0 ${slot} (the prep day)` : `Day ${day} ${slot}`;
-}
-function draftMeal(draft, day, slot) {
-  if (day === PREP_DAY)
-    return slot === "dinner" ? draft.prepDinner : undefined;
-  return draft.days[day - 1]?.[slot];
-}
-function draftMeals(draft) {
-  return [
-    ...draft.prepDinner ? [{ day: PREP_DAY, slot: "dinner", meal: draft.prepDinner }] : [],
-    ...draft.days.flatMap((d, i) => MAIN_SLOTS.map((slot) => ({ day: i + 1, slot, meal: d[slot] })))
-  ];
-}
-var str2 = (v) => typeof v === "string" ? v.trim() : "";
-var int2 = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
-var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
-var obj2 = (v) => v && typeof v === "object" ? v : {};
-var list2 = (v) => Array.isArray(v) ? v : [];
-function toMain(raw) {
-  const m = obj2(raw);
-  if (str2(m.batch))
-    return { batch: str2(m.batch), way: int2(m.way) };
-  const staple = str2(m.staple);
-  return staple ? { dish: str2(m.dish), staple } : { dish: str2(m.dish) };
-}
-function toMeal(raw) {
-  const m = obj2(raw);
-  return { main: toMain(m.main), sides: list2(m.sides).map(str2).filter(Boolean) };
-}
-function parseDraft(raw) {
-  const r = obj2(raw);
-  const asked = { breakfast: str2(obj2(r.asked).breakfast), staple: str2(obj2(r.asked).staple) };
-  return {
-    ...r.prepDinner && typeof r.prepDinner === "object" ? { prepDinner: toMeal(r.prepDinner) } : {},
-    ...asked.breakfast || asked.staple ? { asked: { ...asked.breakfast ? { breakfast: asked.breakfast } : {}, ...asked.staple ? { staple: asked.staple } : {} } } : {},
-    days: list2(r.days).map((d) => {
-      const day = obj2(d);
-      return {
-        breakfast: str2(day.breakfast),
-        lunch: toMeal(day.lunch),
-        dinner: toMeal(day.dinner),
-        fruit: list2(day.fruit).map(str2).filter(Boolean)
-      };
-    }),
-    batches: list2(r.batches).map((b) => {
-      const batch = obj2(b);
-      return {
-        id: str2(batch.id),
-        dish: str2(batch.dish),
-        session: str2(batch.session),
-        meals: list2(batch.meals).map((m) => ({ day: int2(obj2(m).day), slot: str2(obj2(m).slot) })),
-        ...batch.rawG !== undefined && batch.rawG !== null ? { rawG: num2(batch.rawG) } : {}
-      };
-    }),
-    sessions: list2(r.sessions).map((s) => {
-      const session = obj2(s);
-      return { id: str2(session.id), day: int2(session.day), part: str2(session.part) };
-    })
-  };
 }
 
 // src/cooking/dishes/user-dishes.ts
@@ -5982,154 +7251,6 @@ function planRiceBySession(draft, lib) {
   return out;
 }
 
-// src/cooking/planner/packs.ts
-var LEFTOVER_IGNORE = { share: 0.2, grams: 50 };
-var LEFTOVER_CHECKED = new Set(["d1-2", "d3-5"]);
-var wholeCount = (grams, unit) => Math.max(1, Math.ceil(grams / unit - 0.02));
-function leftoverChecked(food) {
-  return LEFTOVER_CHECKED.has(food.keeps) && !!food.pack && !keptInCupboard(food) && !isRawFlesh(food) && !isBoughtFrozen(food);
-}
-var SHOP_DAY = 1;
-function shopDay(draft) {
-  return Math.min(SHOP_DAY, ...draft.sessions.map((s) => s.day).filter((d) => Number.isFinite(d)));
-}
-var RAW_KEEP_DAYS = { "d1-2": 1, "d3-5": 3 };
-function isRawFlesh(food) {
-  return food.category === "protein" && food.keeps in RAW_KEEP_DAYS && ["meat", "poultry", "seafood"].includes(food.proteinCategory ?? "");
-}
-function rawKeepsUntil(food, shop = SHOP_DAY) {
-  return shop + (RAW_KEEP_DAYS[food.keeps] ?? 0);
-}
-function isBoughtFrozen(food) {
-  return food.category === "frozen";
-}
-function keptInCupboard(food) {
-  if (food.boughtDry)
-    return true;
-  if (food.category === "produce")
-    return false;
-  const keeps = food.keeps === "pantry" || food.keeps === "w2plus";
-  return keeps && (food.roles.includes("sauce") || food.roles.includes("fat")) && !food.roles.includes("protein");
-}
-function buyFor(food, grams) {
-  if (food.assumedHome)
-    return { by: "onHand" };
-  if (food.pack)
-    return { by: "pack", count: wholeCount(grams, food.pack.grams), packG: food.pack.grams, kind: food.pack.kind, ...food.pack.labelG ? { labelG: food.pack.labelG } : {} };
-  if (food.unit)
-    return { by: "unit", count: Math.max(1, Math.round(grams / food.unit.grams)) };
-  if (food.piece)
-    return { by: "piece", count: wholeCount(grams, food.piece.grams), pieceG: food.piece.grams };
-  return { by: "weight" };
-}
-function dayNeeded(draft, day, slot) {
-  if (slot === "breakfast")
-    return day;
-  const main = draftMeal(draft, day, slot)?.main;
-  if (!main || !isBatchMain(main))
-    return day;
-  const batch = draft.batches.find((b) => b.id === main.batch);
-  const session = draft.sessions.find((s) => s.id === batch?.session);
-  return session?.day ?? day;
-}
-function homeOils(plan) {
-  const out = new Set;
-  const meals = [...plan.days.flatMap((d) => [d.meals.breakfast, d.meals.lunch, d.meals.dinner]), ...plan.prepDinner ? [plan.prepDinner] : []];
-  for (const m of meals)
-    for (const l of m.lines)
-      if (l.role === "oil" && (l.cookingOil || l.source === "oil"))
-        out.add(l.food);
-  return out;
-}
-function packList(plan, draft, people = 1) {
-  const atHome = homeOils(plan);
-  const need = new Map;
-  const add = (food, grams, day) => {
-    const had = need.get(food);
-    need.set(food, {
-      grams: (had?.grams ?? 0) + grams * people,
-      firstDay: Math.min(had?.firstDay ?? day, day),
-      lastDay: Math.max(had?.lastDay ?? day, day)
-    });
-  };
-  for (const d of plan.days) {
-    for (const slot of ["breakfast", "lunch", "dinner"]) {
-      for (const l of d.meals[slot].lines)
-        add(l.food, l.grams, l.source === "main" ? dayNeeded(draft, d.day, slot) : d.day);
-    }
-    for (const l of [...d.fruit, ...d.snack])
-      add(l.food, l.grams, d.day);
-  }
-  if (plan.prepDinner) {
-    for (const l of plan.prepDinner.lines)
-      add(l.food, l.grams, l.source === "main" ? dayNeeded(draft, PREP_DAY, "dinner") : PREP_DAY);
-  }
-  const shop = shopDay(draft);
-  const out = [];
-  for (const [id, n] of need) {
-    const food = foodById(id);
-    if (!food)
-      continue;
-    const buy = atHome.has(id) ? { by: "onHand" } : buyFor(food, n.grams);
-    const raw = isRawFlesh(food);
-    const freeze = raw && n.lastDay > rawKeepsUntil(food, shop);
-    const frozen = isBoughtFrozen(food);
-    const checked = leftoverChecked(food) && buy.by === "pack";
-    const leftover = checked && buy.by === "pack" ? { grams: Math.max(0, buy.count * buy.packG - n.grams), spoilsDay: n.firstDay + (food.pack?.openDays ?? 0) } : null;
-    out.push({ food: id, grams: n.grams, buy, firstDay: n.firstDay, lastDay: n.lastDay, freeze, frozen, leftover });
-  }
-  return out.sort((a, b) => a.firstDay - b.firstDay || a.food.localeCompare(b.food));
-}
-function lessHave(line2, have) {
-  const food = foodById(line2.food);
-  if (!food || !have || have <= 0 || line2.buy.by === "onHand")
-    return line2;
-  const rest = line2.grams - have;
-  if (rest < 1)
-    return { ...line2, buy: { by: "onHand" }, have, freeze: false, leftover: null };
-  const buy = buyFor(food, rest);
-  const leftover = line2.leftover && buy.by === "pack" ? { ...line2.leftover, grams: Math.max(0, buy.count * buy.packG - rest) } : null;
-  return { ...line2, buy, have, leftover };
-}
-function leftoverMatters(line2) {
-  if (!line2.leftover || line2.buy.by !== "pack")
-    return false;
-  return line2.leftover.grams >= Math.max(LEFTOVER_IGNORE.share * line2.buy.packG, LEFTOVER_IGNORE.grams);
-}
-var BOUGHT_DRY_EN = {
-  rice_cooked: "white rice",
-  brown_rice_cooked: "brown rice",
-  quinoa_cooked: "quinoa",
-  wood_ear: "dried wood ear mushrooms"
-};
-function shownName(food) {
-  if (getLocale() !== "zh-CN") {
-    return food.en || food.id.replace(/_/g, " ");
-  }
-  return food.zh.replace(/（[^）]*）$/, "");
-}
-function boughtName(food) {
-  if (getLocale() !== "zh-CN") {
-    return BOUGHT_DRY_EN[food.id] ?? shownName(food);
-  }
-  return food.boughtDry?.zh ?? shownName(food);
-}
-var about = (g) => Math.max(10, Math.round(g / 10) * 10);
-function buyText(line2) {
-  const b = line2.buy;
-  if (b.by === "onHand" && line2.have)
-    return t("meals.pack.have", { grams: Math.round(line2.have) });
-  if (b.by === "pack")
-    return t("meals.pack.about", { qty: t(`meals.pack.${b.kind}`, { count: b.count }), grams: b.count * (b.labelG ?? b.packG) });
-  if (b.by === "piece")
-    return t("meals.pack.about", { qty: t("meals.pack.piece", { count: b.count }), grams: about(b.count * b.pieceG) });
-  if (b.by === "unit")
-    return t("meals.pack.piece", { count: b.count });
-  if (b.by === "onHand")
-    return t("meals.pack.onHand");
-  return "";
-}
-
 // src/cooking/nutrition/solve.ts
 var STAPLE_KCAL_CAP = 400;
 function rowNutrition(food, grams) {
@@ -6143,203 +7264,6 @@ function mealCells(slot, target, totals2, produceG) {
     produce: produceG >= (slot === "lunch" || slot === "dinner" ? 150 : 80),
     carbs: totals2.carbs >= (main ? 30 : 15)
   };
-}
-
-// src/cooking/plan/pots.ts
-var FRIDGE_DAYS = FRIDGE_DAYS_AFTER_COOK;
-var MIN_POT_MEALS = 2;
-function compareRefs(a, b) {
-  if (a.date !== b.date)
-    return a.date < b.date ? -1 : 1;
-  return MEAL_KEYS.indexOf(a.meal) - MEAL_KEYS.indexOf(b.meal);
-}
-function refKey(ref) {
-  return `${ref.date}|${ref.meal}`;
-}
-var same = (a, b) => a.date === b.date && a.meal === b.meal;
-function potMeals(plan, id) {
-  const out = [];
-  for (const day of plan.days) {
-    for (const key of MEAL_KEYS) {
-      const meal = day[key];
-      if (meal.mode === "make" && meal.pot === id)
-        out.push({ date: day.date, meal: key });
-    }
-  }
-  return out;
-}
-function potShareG(rawG, meals) {
-  return meals > 0 ? Math.round(rawG / meals / 5) * 5 : 0;
-}
-function potStorage(cook, ref) {
-  if (same(cook, ref))
-    return "fresh";
-  const days = daysBetween(cook.date, ref.date) ?? 0;
-  return days <= FRIDGE_DAYS ? "fridge" : "freezer";
-}
-function potBoxing(plan, pot) {
-  if (!Array.isArray(pot.packed))
-    return null;
-  const free = [...pot.packed].sort((a, b) => compareRefs(a.for, b.for));
-  const take = (i) => free.splice(i, 1)[0];
-  const taken = [];
-  const rest = [];
-  for (const ref of potMeals(plan, pot.id)) {
-    if (same(ref, pot.cook))
-      continue;
-    const i = free.findIndex((b) => same(b.for, ref));
-    if (i >= 0)
-      taken.push({ ref, box: take(i) });
-    else
-      rest.push(ref);
-  }
-  const unboxed = [];
-  for (const ref of rest) {
-    const wants = (daysBetween(pot.cook.date, ref.date) ?? 0) <= FRIDGE_DAYS ? "fridge" : "freezer";
-    const i = free.findIndex((b) => b.storage === wants);
-    const j = i >= 0 ? i : free.length ? 0 : -1;
-    if (j >= 0)
-      taken.push({ ref, box: take(j) });
-    else
-      unboxed.push(ref);
-  }
-  return { taken, spares: free, unboxed };
-}
-function potPortions(plan) {
-  const out = new Map;
-  for (const pot of plan.pots ?? []) {
-    const boxing = potBoxing(plan, pot);
-    if (boxing) {
-      const packed = [...pot.packed ?? []].sort((a, b) => compareRefs(a.for, b.for));
-      const count = packed.length + 1;
-      const boxes2 = packed.map((b) => ({ ref: b.for, storage: b.storage }));
-      const base = { pot, count, shareG: potShareG(pot.rawG, count), boxes: boxes2 };
-      if (potMeals(plan, pot.id).some((r) => same(r, pot.cook))) {
-        out.set(refKey(pot.cook), { ...base, ref: pot.cook, index: 1, storage: "fresh", cooks: true });
-      }
-      for (const { ref, box } of boxing.taken) {
-        out.set(refKey(ref), { ...base, ref, index: packed.indexOf(box) + 2, storage: box.storage, cooks: false });
-      }
-      continue;
-    }
-    const meals = potMeals(plan, pot.id);
-    if (meals.length < MIN_POT_MEALS)
-      continue;
-    const shareG = potShareG(pot.rawG, meals.length);
-    const boxes = meals.filter((r) => !same(r, pot.cook)).map((ref) => ({ ref, storage: potStorage(pot.cook, ref) }));
-    meals.forEach((ref, i) => {
-      out.set(refKey(ref), {
-        pot,
-        ref,
-        index: i + 1,
-        count: meals.length,
-        shareG,
-        storage: potStorage(pot.cook, ref),
-        cooks: same(ref, pot.cook),
-        boxes
-      });
-    });
-  }
-  return out;
-}
-function thawTonight(plan, date) {
-  const out = [];
-  for (const portion of potPortions(plan).values()) {
-    if (portion.storage !== "freezer" || daysBetween(date, portion.ref.date) !== 1)
-      continue;
-    out.push({ pot: portion.pot, ref: portion.ref });
-  }
-  return out.sort((a, b) => compareRefs(a.ref, b.ref));
-}
-function settlePots(plan, left) {
-  if (!plan.pots)
-    return plan;
-  const was = left ? potPortions(left.before).get(refKey(left.ref)) : undefined;
-  const today = left?.today ?? null;
-  const pots = [];
-  for (const pot of plan.pots) {
-    const meals = potMeals(plan, pot.id);
-    const first = meals[0];
-    if (!first)
-      continue;
-    if (!meals.some((r) => same(r, pot.cook))) {
-      const { packed: _2, ...rest2 } = pot;
-      pots.push({ ...rest2, cook: first });
-      continue;
-    }
-    const cooked = today !== null && pot.cook.date <= today;
-    if (cooked && !pot.packed && was && was.pot.id === pot.id && !was.cooks) {
-      const packed = was.boxes.map((b) => ({ for: b.ref, storage: b.storage === "freezer" ? "freezer" : "fridge" }));
-      pots.push({ ...pot, packed });
-    } else {
-      pots.push(pot);
-    }
-  }
-  const { pots: _, ...rest } = plan;
-  return pots.length ? { ...rest, pots } : rest;
-}
-
-// src/cooking/plan/week.ts
-function lastDate(plan) {
-  return plan.days.length ? plan.days[plan.days.length - 1]?.date ?? "" : "";
-}
-function dayOn(plan, date) {
-  return plan?.days.find((d) => d.date === date) ?? null;
-}
-function planExhausted(plan, localDate2) {
-  if (!plan || plan.days.length === 0)
-    return true;
-  const diff = daysBetween(lastDate(plan), localDate2);
-  return diff === null ? true : diff > 0;
-}
-function weekId(startDate) {
-  return `week-${startDate}`;
-}
-function settle(meal, became, place) {
-  if (became === "make")
-    return meal.mode === "make" ? meal : { mode: "make" };
-  const next = { mode: became };
-  if (place)
-    next.place = place;
-  if (meal.note)
-    next.note = meal.note;
-  return next;
-}
-function applyDeviation(plan, deviation, profile = null, today = null) {
-  const target = dayOn(plan, deviation.date);
-  const before = target?.[deviation.meal];
-  if (!target || !before)
-    return { plan, attention: [] };
-  const ref = { date: deviation.date, meal: deviation.meal };
-  const settled = settle(before, deviation.became, deviation.place);
-  const days = plan.days.map((d) => d.date === ref.date ? { ...d, [ref.meal]: settled } : d);
-  const next = settlePots({ ...plan, days, revision: plan.revision + 1 }, { ref, before: plan, today });
-  const attention = [];
-  if (settled.mode === "make" && !settled.items?.length)
-    attention.push(ref);
-  if (before.mode === "make" && settled.mode !== "make") {
-    const after = nextMadeMainMeal(next, ref, profile);
-    if (after)
-      attention.push(after);
-  }
-  return { plan: next, attention: attention.slice(0, 2) };
-}
-function nextMadeMainMeal(plan, ref, profile) {
-  const limit = addDays(ref.date, 1);
-  const training = profile ? isTrainingDay(profile, isoWeekday(ref.date)) : false;
-  const eaten = dayPlan(training, profile?.trainTime ?? "evening").order;
-  const order = (key) => eaten.indexOf(key);
-  for (const day of plan.days) {
-    if (day.date < ref.date || day.date > limit)
-      continue;
-    for (const key of MAIN_MEAL_KEYS) {
-      if (day.date === ref.date && order(key) <= order(ref.meal))
-        continue;
-      if (day[key].mode === "make")
-        return { date: day.date, meal: key };
-    }
-  }
-  return null;
 }
 
 // src/cooking/plan/solve-week.ts
@@ -7803,659 +8727,6 @@ function checkDraft(input, ctx, opts = {}) {
   return { problems: solvedProblems(plan, lib, shopping), notes, draft, plan, shopping, storage };
 }
 
-// src/cooking/component/catalog.ts
-var BATCH_PROTEIN_IDS = [
-  "chicken_breast",
-  "chicken_thigh",
-  "chicken_tender",
-  "beef_shank_raw",
-  "lean_beef",
-  "lean_pork_leg",
-  "pork_tenderloin",
-  "firm_tofu",
-  "dried_tofu",
-  "spiced_dried_tofu",
-  "egg",
-  "braised_beef_shank",
-  "ready_chicken_breast",
-  "tea_egg",
-  "canned_chickpeas",
-  "canned_black_beans",
-  "canned_kidney_beans"
-];
-var FRESH_PROTEIN_IDS = [
-  "frozen_shrimp",
-  "white_shrimp",
-  "salmon",
-  "cod",
-  "basa_fillet",
-  "frozen_tilapia_fillet",
-  "scallop",
-  "squid",
-  "beef_hotpot_slices",
-  "canned_tuna_water",
-  "canned_salmon",
-  "canned_sardine",
-  "canned_mackerel_tomato"
-];
-var BATCH_STAPLE_IDS = [
-  "potato",
-  "baby_potato",
-  "sweet_potato",
-  "purple_sweet_potato",
-  "waxy_corn_cob",
-  "sweet_corn_cob",
-  "chinese_yam",
-  "taro",
-  "brown_rice_cooked",
-  "multigrain_rice_raw",
-  "rice_cooked",
-  "millet_raw",
-  "quinoa_cooked"
-];
-var FRESH_STAPLE_IDS = [
-  "oats",
-  "whole_wheat_pita",
-  "whole_wheat_tortilla",
-  "whole_wheat_toast",
-  "steamed_bun",
-  "whole_wheat_bun",
-  "microwave_grain_rice",
-  "soba_fresh",
-  "whole_wheat_pasta_dry"
-];
-var BATCH_VEG_IDS = [
-  "carrot",
-  "pumpkin",
-  "white_radish",
-  "lotus_root",
-  "shiitake",
-  "king_oyster_mushroom",
-  "button_mushroom",
-  "zucchini",
-  "cauliflower",
-  "kelp_knot",
-  "wood_ear"
-];
-var FRESH_VEG_IDS = [
-  "frozen_broccoli",
-  "frozen_spinach",
-  "frozen_green_beans",
-  "frozen_cauliflower",
-  "frozen_edamame",
-  "frozen_peas",
-  "broccoli",
-  "bok_choy",
-  "pak_choi_white",
-  "spinach",
-  "choy_sum",
-  "gai_lan",
-  "asparagus",
-  "okra",
-  "green_beans",
-  "enoki",
-  "red_bell_pepper",
-  "yellow_bell_pepper",
-  "green_pepper",
-  "cherry_tomato",
-  "tomato",
-  "cucumber",
-  "romaine",
-  "red_cabbage"
-];
-var BATCH_SET = {
-  protein: new Set(BATCH_PROTEIN_IDS),
-  staple: new Set(BATCH_STAPLE_IDS),
-  veg: new Set(BATCH_VEG_IDS)
-};
-var FRESH_SET = {
-  protein: new Set(FRESH_PROTEIN_IDS),
-  staple: new Set(FRESH_STAPLE_IDS),
-  veg: new Set(FRESH_VEG_IDS)
-};
-var ALL_SET = {
-  protein: new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS]),
-  staple: new Set([...BATCH_STAPLE_IDS, ...FRESH_STAPLE_IDS]),
-  veg: new Set([...BATCH_VEG_IDS, ...FRESH_VEG_IDS])
-};
-var RICE_IDS = new Set([
-  "rice_cooked",
-  "brown_rice_cooked",
-  "multigrain_rice_raw",
-  "black_rice_raw",
-  "millet_raw"
-]);
-var READY_TO_EAT = new Set([
-  "braised_beef_shank",
-  "ready_chicken_breast",
-  "tea_egg",
-  "dried_tofu",
-  "spiced_dried_tofu",
-  "canned_chickpeas",
-  "canned_black_beans",
-  "canned_kidney_beans",
-  "canned_tuna_water",
-  "canned_salmon",
-  "canned_sardine",
-  "canned_mackerel_tomato",
-  "whole_wheat_toast",
-  "whole_wheat_pita",
-  "whole_wheat_tortilla",
-  "oats",
-  "cherry_tomato",
-  "tomato",
-  "cucumber",
-  "romaine",
-  "red_cabbage"
-]);
-function isRiceFood(foodId) {
-  return RICE_IDS.has(foodId);
-}
-function isCatalogFood(foodId, kind) {
-  return ALL_SET[kind].has(foodId);
-}
-function prepMeasureGrams(foodId, plannedTotalGrams) {
-  const cookedGrams = Math.max(0, Math.round(plannedTotalGrams));
-  const food = foodById(foodId);
-  if (food?.boughtDry && food.pack?.labelG && food.pack.grams > 0 && cookedGrams > 0) {
-    const dryYield = food.pack.grams / food.pack.labelG;
-    const rawDry = cookedGrams / dryYield;
-    const prepGrams = rawDry < 20 ? Math.max(1, Math.round(rawDry)) : Math.max(10, Math.round(rawDry / 5) * 5);
-    return {
-      basis: "dry_for_cooked",
-      prepGrams,
-      cookedGrams,
-      label: `${prepGrams}g dry -> ~${cookedGrams}g cooked`
-    };
-  }
-  return {
-    basis: "as_planned",
-    prepGrams: cookedGrams,
-    cookedGrams,
-    label: `${cookedGrams}g`
-  };
-}
-function canUseComponentFood(foodId, kind, mode) {
-  const food = foodById(foodId);
-  if (!food)
-    return { ok: false, reason: `Unknown food "${foodId}".` };
-  const roleOk = kind === "protein" ? food.roles.includes("protein") : kind === "staple" ? food.roles.includes("staple") : food.roles.includes("veg");
-  if (!roleOk) {
-    return { ok: false, reason: `${food.zh} (${foodId}) cannot serve as a ${kind} component.` };
-  }
-  if (!ALL_SET[kind].has(foodId)) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) is not in the verified component ${kind} catalog (run \`cooking component foods --kind ${kind}\`).`
-    };
-  }
-  if (mode === "fresh") {
-    return { ok: true };
-  }
-  if (food.proteinCategory === "seafood" || food.tags.includes("fish") || food.tags.includes("seafood")) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) is fish/seafood; reheating makes it dry and fishy, so cook it fresh in 3–5 min at the meal.`
-    };
-  }
-  if (foodId === "beef_hotpot_slices") {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) is thin-sliced meat that turns tough when reheated; blanch/steam it fresh in 2–3 min at the meal.`
-    };
-  }
-  if (BATCH_SET[kind].has(foodId))
-    return { ok: true };
-  if (kind === "veg" && FRESH_SET.veg.has(foodId)) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) turns soft or watery if stored cooked; cook or wash it fresh at the meal.`
-    };
-  }
-  if (kind === "protein" && FRESH_SET.protein.has(foodId)) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) is best served fresh at the meal rather than batch-cooked.`
-    };
-  }
-  if (kind === "staple" && FRESH_SET.staple.has(foodId)) {
-    return {
-      ok: false,
-      reason: `${food.zh} (${foodId}) is warmed/cooked fresh in a few minutes rather than batch-cooked.`
-    };
-  }
-  return { ok: false, reason: `${food.zh} (${foodId}) cannot be batch-prepped as ${kind}.` };
-}
-function canBatchFood(foodId, kind) {
-  return canUseComponentFood(foodId, kind, "batch");
-}
-var DEFAULT_SET = new Set(DEFAULT_KITCHEN);
-function routesForFood(foodId, kind, grams) {
-  const food = foodById(foodId);
-  if (foodId === "quinoa_cooked") {
-    return [
-      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 20, zh: "藜麦淘洗加水用电饭煲煮熟", en: "rinse and cook quinoa in rice cooker" },
-      { method: "simmer", device: "stove", activeMin: 3, waitMin: 15, zh: "藜麦淘洗加 2 倍水加盖小火焖煮 15 分钟", en: "simmer rinsed quinoa covered 15 min until tender" }
-    ];
-  }
-  if (foodId === "oats") {
-    return [
-      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "燕麦片加热水或牛奶微波 2 分钟", en: "microwave oats with hot water for 2 min" },
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "燕麦片加沸水小火煮 3 分钟", en: "simmer oats 3 min until soft" }
-    ];
-  }
-  if (foodId === "microwave_grain_rice" || foodId === "steamed_bun" || foodId === "whole_wheat_bun") {
-    return [
-      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "微波炉高火加热 2 分钟", en: "microwave 2 min until steaming hot" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上锅蒸 5–6 分钟热透", en: "steam 5–6 min until heated through" },
-      { method: "steam", device: "stove", activeMin: 2, waitMin: 6, zh: "加蒸笼热锅蒸 6 分钟", en: "steam over simmering water 6 min" }
-    ];
-  }
-  if (foodId === "soba_fresh" || foodId === "whole_wheat_pasta_dry") {
-    return [
-      {
-        method: "boil",
-        device: "stove",
-        activeMin: 3,
-        waitMin: foodId === "whole_wheat_pasta_dry" ? 9 : 4,
-        zh: foodId === "whole_wheat_pasta_dry" ? "沸水下全麦意面煮 9 分钟捞出沥干" : "沸水下鲜荞麦面煮 3–4 分钟捞出过水",
-        en: foodId === "whole_wheat_pasta_dry" ? "boil whole-wheat pasta 9 min until al dente, drain" : "boil fresh soba 3–4 min and drain"
-      }
-    ];
-  }
-  if (foodId === "kelp_knot") {
-    return [
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" }
-    ];
-  }
-  if (foodId === "wood_ear") {
-    return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "干木耳提前泡发洗净去蒂，沸水焯烫 2–3 分钟捞出沥干", en: "soak dried wood ear, wash, blanch 2–3 min in boiling water and drain" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "泡发木耳洗净加一勺水盖盖微波 2 分钟", en: "microwave soaked wood ear covered with a splash of water 2 min" }
-    ];
-  }
-  if (READY_TO_EAT.has(foodId)) {
-    if (kind === "veg") {
-      return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "洗净切好直接拌汁", en: "wash and slice for the plate" }];
-    }
-    return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "拆袋/切块直接分装", en: "slice/portion ready-to-eat" }];
-  }
-  if (isRiceFood(foodId)) {
-    return [
-      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 35, zh: "淘洗加水用电饭煲煮熟", en: "rinse and cook in rice cooker" },
-      { method: "pressure_cook", device: "pressure_cooker", activeMin: 3, waitMin: 20, zh: "淘洗加水用压力锅煮熟", en: "rinse and pressure-cook" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 25, zh: "加水煮开后小火焖熟", en: "simmer covered on stove until tender" }
-    ];
-  }
-  if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
-    return [
-      { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
-      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片、葱段与少许料酒去腥，小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" }
-    ];
-  }
-  if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
-    return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，空气炸锅 185°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185°C until cooked through" },
-      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，烤箱 200°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200°C until cooked through" },
-      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "切片/切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，平底锅少油（从当餐油预算取约 3–5g/份）中小火双面煎至微焦熟透", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3–5g oil/portion over medium-low until lightly browned and cooked through" },
-      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加姜片、葱段、料酒与少许底盐抓匀，上锅蒸 15 分钟至熟透", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅加姜片、葱段、料酒与少许花椒/底盐，微沸焖煮 12–15 分钟去腥熟透", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12–15 min until cooked through" }
-    ];
-  }
-  if (foodId === "egg") {
-    return [
-      {
-        method: "boil",
-        device: "stove",
-        activeMin: 1,
-        waitMin: 10,
-        zh: "冷水下锅水开后煮满 10 分钟至蛋黄完全凝固（勿做溏心），过凉水后带壳冷藏（吃前现剥）",
-        en: "boil 10 min until yolks are fully set (no runny yolks), cool in cold water, chill unpeeled (peel just before eating)"
-      },
-      {
-        method: "steam",
-        device: "steamer",
-        activeMin: 1,
-        waitMin: 10,
-        zh: "带壳上汽蒸满 10 分钟至蛋黄完全凝固，过凉水后带壳冷藏（吃前现剥）",
-        en: "steam unpeeled 10 min until yolks are fully set, cool, chill unpeeled"
-      }
-    ];
-  }
-  if (foodId === "firm_tofu") {
-    return [
-      { method: "steam", device: "steamer", activeMin: 3, waitMin: 10, zh: "北豆腐切大块蒸 10 分钟定型去豆腥", en: "cube firm tofu and steam 10 min" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "北豆腐切块盖盖微波 4 分钟定型", en: "cube firm tofu and microwave 4 min" },
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 6, zh: "北豆腐切块沸水焯煮 5 分钟捞出沥干", en: "blanch cubed firm tofu 5 min and drain" }
-    ];
-  }
-  if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
-    return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水加姜片、葱段与少许料酒烫/涮 2–3 分钟去腥至断生捞出", en: "blanch in simmering water with ginger, scallion & cooking wine 2–3 min until just cooked" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "铺姜片、葱段淋少许料酒上汽清蒸 6 分钟去腥至熟", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "加姜片与少许料酒盖盖微波高火 3 分钟去腥蒸熟", en: "microwave covered with ginger & cooking wine 3 min until cooked through" }
-    ];
-  }
-  if (kind === "staple") {
-    if (grams !== undefined && grams > 500) {
-      const batches = Math.ceil(grams / 450);
-      return [
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
-        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上灶台蒸笼蒸约 25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket ~25 min until fork-tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
-      ];
-    }
-    return [
-      { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
-      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上灶台蒸笼蒸 20–25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket 20–25 min until fork-tender" },
-      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
-      { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" }
-    ];
-  }
-  if (food?.category === "frozen") {
-    return [
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "冷冻直接加一勺水盖盖微波 3–4 分钟", en: "microwave from frozen with a splash of water 3–4 min" },
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "开水直接焯熟 3 分钟捞出沥干", en: "blanch from frozen 3 min and drain" }
-    ];
-  }
-  if (kind === "veg") {
-    const isBatchVeg = BATCH_SET.veg.has(foodId);
-    if (isBatchVeg && grams !== undefined && grams > 600) {
-      const batches = Math.ceil(grams / 500);
-      return [
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
-        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "切块上灶台蒸笼蒸约 14 分钟至软", en: "cut and steam on stove with steamer basket ~14 min until tender" },
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
-        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
-      ];
-    }
-    if (grams !== undefined && grams > 600) {
-      const batches = Math.ceil(grams / 500);
-      return [
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
-        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
-      ];
-    }
-    if (isBatchVeg) {
-      return [
-        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
-        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "切块上灶台蒸笼蒸约 12 分钟至软", en: "cut and steam on stove with steamer basket ~12 min until tender" },
-        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
-        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
-      ];
-    }
-    return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-      { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-      { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
-      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
-      { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
-    ];
-  }
-  return [
-    { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "锅中煮熟后沥干冷藏", en: "cook on stove until tender and chill" }
-  ];
-}
-function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested, grams) {
-  const routes = routesForFood(foodId, kind, grams);
-  const fits = (r) => r.device === "counter" || kitchen.has(r.device);
-  if (requested) {
-    const exact = routes.find((r) => r.method === requested && fits(r));
-    if (exact)
-      return exact;
-  }
-  return routes.find(fits) ?? routes[routes.length - 1];
-}
-function resolveSessionComponentRoutes(batches, kitchen, burners = 2) {
-  const result = new Map;
-  for (const b of batches) {
-    result.set(b.id, pickMethodForFood(b.food, b.kind, kitchen, b.method, b.prepGrams));
-  }
-  if (!kitchen.has("stove") || burners < 2)
-    return result;
-  const hasLongProteinBraise = batches.some((b) => {
-    if (b.kind !== "protein")
-      return false;
-    const r = result.get(b.id);
-    return r.device === "pressure_cooker" && r.waitMin >= 20;
-  });
-  if (!hasLongProteinBraise)
-    return result;
-  const fits = (r) => r.device === "counter" || kitchen.has(r.device);
-  for (const b of batches) {
-    if (b.kind !== "staple" || b.method === "pressure_cook")
-      continue;
-    const current = result.get(b.id);
-    if (current.device !== "pressure_cooker")
-      continue;
-    if (isRiceFood(b.food)) {
-      result.set(b.id, {
-        method: "simmer",
-        device: "stove",
-        activeMin: 5,
-        waitMin: 25,
-        zh: "加水煮开后加盖小火焖熟（压力锅正炖肉，改用灶台并行煮饭省约 20 分钟）",
-        en: "bring to a boil and simmer covered on stove (runs in parallel while pressure cooker braises meat)"
-      });
-    } else {
-      const candidates = routesForFood(b.food, b.kind, b.prepGrams).filter((r) => r.device !== "pressure_cooker" && fits(r));
-      const offloaded = candidates.find((r) => r.method === "steam" && r.device === "steamer") ?? candidates.find((r) => r.method === "steam" && r.device === "stove") ?? candidates.find((r) => r.method === "boil" && r.device === "stove") ?? candidates[0];
-      if (offloaded)
-        result.set(b.id, offloaded);
-    }
-  }
-  return result;
-}
-function freshFinishText(foodId, kind, kitchen, zh2, requested) {
-  const f = foodById(foodId);
-  const name = f ? zh2 ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id : foodId;
-  const r = pickMethodForFood(foodId, kind, kitchen, requested);
-  return zh2 ? `${name}（${r.zh}）` : `${name} (${r.en})`;
-}
-function listCatalogFoods(lib, kind) {
-  const kinds = kind ? [kind] : ["protein", "staple", "veg"];
-  const out = [];
-  for (const k of kinds) {
-    for (const id of ALL_SET[k]) {
-      const f = foodById(id);
-      if (!f || lib.foodBlocked(id))
-        continue;
-      out.push({ kind: k, batchable: BATCH_SET[k].has(id), food: f });
-    }
-  }
-  return out;
-}
-
-// src/cooking/component/sauces.ts
-var DIPPING_SAUCES = [
-  {
-    id: "chopped_chili_soy",
-    name: "剁椒蒜蓉汁",
-    nameEn: "Chopped Chili & Garlic Soy",
-    note: "经典小红书成分餐万能蘸水：剁椒蒜辣鲜香配香油。",
-    noteEn: "Classic chili-garlic soy dip with toasted sesame oil.",
-    lines: [
-      { food: "garlic_chili_sauce", grams: 5, role: "seasoning", flavor: "salinity" },
-      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" },
-      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
-      { food: "rice_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
-      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" }
-    ]
-  },
-  {
-    id: "sesame_soy",
-    name: "芝麻酱拌汁",
-    nameEn: "Sesame Soy Dressing",
-    note: "浓郁芝麻酱配薄盐酱油与米醋，富含健康脂肪且补钙。",
-    noteEn: "Rich sesame paste with reduced-salt soy, rice vinegar, and garlic.",
-    lines: [
-      { food: "sesame_paste", grams: 15, role: "oil", flavor: "fat" },
-      { food: "reduced_salt_soy_sauce", grams: 6, role: "seasoning", flavor: "salinity" },
-      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
-      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" }
-    ]
-  },
-  {
-    id: "thai_lime_chili",
-    name: "泰式青柠酸辣汁",
-    nameEn: "Thai Lime Chili Dip",
-    note: "青柠提酸解腻，极配白灼虾仁、鸡胸与清蒸蔬菜。",
-    noteEn: "Bright lime and chili soy dip, ideal for shrimp and steamed greens.",
-    lines: [
-      { food: "lime", grams: 12, role: "seasoning", flavor: "acid" },
-      { food: "reduced_salt_soy_sauce", grams: 5, role: "seasoning", flavor: "salinity" },
-      { food: "chili_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
-      { food: "garlic_paste", grams: 3, role: "seasoning", flavor: "aroma" }
-    ]
-  },
-  {
-    id: "teriyaki_ginger",
-    name: "姜香照烧汁",
-    nameEn: "Ginger Teriyaki Glaze",
-    note: "微甜咸鲜带姜香，适合鸡肉、三文鱼与烤根茎蔬菜。",
-    noteEn: "Sweet-savory teriyaki glaze balanced with ginger, vinegar, and sesame.",
-    lines: [
-      { food: "teriyaki_sauce", grams: 10, role: "seasoning", flavor: "salinity" },
-      { food: "ginger_paste", grams: 3, role: "seasoning", flavor: "aroma" },
-      { food: "rice_vinegar", grams: 4, role: "seasoning", flavor: "acid" },
-      { food: "sesame_seeds", grams: 4, role: "topping", flavor: "texture" }
-    ]
-  },
-  {
-    id: "black_pepper_garlic",
-    name: "蒜香黑椒油醋汁",
-    nameEn: "Garlic Black Pepper Vinaigrette",
-    note: "无大豆无麸质不辣，橄榄油与香醋托出肉香。",
-    noteEn: "Soy-free, gluten-free, non-spicy olive oil & black pepper vinaigrette.",
-    lines: [
-      { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
-      { food: "black_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
-      { food: "garlic_paste", grams: 4, role: "seasoning", flavor: "aroma" },
-      { food: "ground_black_pepper", grams: 1, role: "seasoning", flavor: "aroma" },
-      { food: "salt", grams: 0.5, role: "seasoning", flavor: "salinity" }
-    ]
-  },
-  {
-    id: "sichuan_chili_oil",
-    name: "川味香辣汁",
-    nameEn: "Sichuan Chili Oil Dip",
-    note: "油辣椒配陈醋与花椒粉，麻辣鲜香、一口解乏。",
-    noteEn: "Chili crisp, black vinegar, soy, and Sichuan peppercorn dip.",
-    lines: [
-      { food: "chili_crisp", grams: 7, role: "oil", flavor: "salinity" },
-      { food: "black_vinegar", grams: 8, role: "seasoning", flavor: "acid" },
-      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" },
-      { food: "sichuan_pepper_powder", grams: 1, role: "seasoning", flavor: "aroma" }
-    ]
-  },
-  {
-    id: "lemon_herb_olive",
-    name: "地中海柠檬香草油",
-    nameEn: "Lemon Herb Olive Drizzle",
-    note: "无大豆无麸质不辣，柠檬清香配橄榄油与蒜香香草。",
-    noteEn: "Soy-free, gluten-free Mediterranean olive oil, lemon, and herb drizzle.",
-    lines: [
-      { food: "olive_oil", grams: 7, role: "oil", flavor: "fat" },
-      { food: "lemon", grams: 10, role: "seasoning", flavor: "acid" },
-      { food: "garlic_herb_seasoning", grams: 2, role: "seasoning", flavor: "salinity" },
-      { food: "ground_black_pepper", grams: 1, role: "seasoning", flavor: "aroma" }
-    ]
-  },
-  {
-    id: "japanese_miso_sesame",
-    name: "日式味噌芝麻汁",
-    nameEn: "Miso Sesame Dressing",
-    note: "味噌咸鲜回甘，配姜蓉与香油，拌豆腐和杂粮极佳。",
-    noteEn: "Umami miso, rice vinegar, sesame oil, and ginger dressing.",
-    lines: [
-      { food: "miso", grams: 7, role: "seasoning", flavor: "salinity" },
-      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
-      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" },
-      { food: "ginger_paste", grams: 2, role: "seasoning", flavor: "aroma" }
-    ]
-  },
-  {
-    id: "korean_gochujang",
-    name: "韩式微辣拌汁",
-    nameEn: "Gochujang Sesame Sauce",
-    note: "韩式辣酱加米醋和香油，适合鸡腿、牛肉与蒸土豆拌碗。",
-    noteEn: "Sweet-spicy gochujang thinned with rice vinegar, sesame oil, and seeds.",
-    lines: [
-      { food: "gochujang", grams: 10, role: "seasoning", flavor: "salinity" },
-      { food: "rice_vinegar", grams: 6, role: "seasoning", flavor: "acid" },
-      { food: "sesame_oil", grams: 5, role: "oil", flavor: "fat" },
-      { food: "sesame_seeds", grams: 3, role: "topping", flavor: "texture" }
-    ]
-  },
-  {
-    id: "cumin_dry_rub",
-    name: "孜然香辣拌油",
-    nameEn: "Cumin Spice & Oil Toss",
-    note: "孜然与美式辣椒粉配橄榄油，还原烧烤风味。",
-    noteEn: "Smoky cumin, chili blend, olive oil, and sesame seeds.",
-    lines: [
-      { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
-      { food: "ground_cumin", grams: 2, role: "seasoning", flavor: "aroma" },
-      { food: "chili_powder_blend", grams: 2, role: "seasoning", flavor: "salinity" },
-      { food: "sesame_seeds", grams: 4, role: "topping", flavor: "texture" },
-      { food: "reduced_salt_soy_sauce", grams: 4, role: "seasoning", flavor: "salinity" }
-    ]
-  }
-];
-var BY_ID4 = new Map(DIPPING_SAUCES.map((s) => [s.id, s]));
-var customDippingSauces = [];
-function holdCustomDippingSauces(sauces) {
-  customDippingSauces = [...sauces];
-}
-function allDippingSauces() {
-  return customDippingSauces.length ? [...DIPPING_SAUCES, ...customDippingSauces] : DIPPING_SAUCES;
-}
-function sauceById(id) {
-  const key = id.trim();
-  return BY_ID4.get(key) ?? customDippingSauces.find((s) => s.id === key);
-}
-function sauceBlocked(sauce, lib) {
-  for (const line2 of sauce.lines) {
-    if (lib.foodBlocked(line2.food))
-      return line2.food;
-  }
-  return null;
-}
-function sauceTotals(sauce) {
-  const lines2 = sauce.lines.map((l) => ({
-    food: l.food,
-    grams: l.grams,
-    role: l.role
-  }));
-  return totals(lines2);
-}
-function sauceOilGrams(sauce) {
-  let g2 = 0;
-  for (const l of sauce.lines) {
-    if (l.role !== "oil")
-      continue;
-    const f = foodById(l.food);
-    g2 += f ? l.grams * f.fat / 100 : l.grams;
-  }
-  return g2;
-}
-function isSalinityLine(line2) {
-  if (line2.flavor)
-    return line2.flavor === "salinity";
-  return (foodById(line2.food)?.sodium ?? 0) >= 1000;
-}
-
 // src/cooking/component/solve.ts
 var FAT_BUMP_STEP2 = 5;
 var MAX_FAT_ROUNDS2 = 4;
@@ -9199,15 +9470,22 @@ function unusedInventoryRawWarnings(inventoryGrams, shopping) {
     if (!Number.isFinite(invG) || invG <= 0)
       continue;
     const food = foodById(foodId);
-    if (!food || !isRawFlesh(food))
+    if (!food)
       continue;
     const usedGrams = Math.round(plannedByFood.get(foodId) ?? 0);
     const leftoverGrams = Math.round(invG - usedGrams);
-    if (leftoverGrams < 30)
-      continue;
     const name = shownName(food);
-    const message = zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。` : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
-    out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    if (isRawFlesh(food)) {
+      if (leftoverGrams < 30)
+        continue;
+      const message = zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。` : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    } else if (food.roles.includes("protein") && !food.unit && (food.keeps === "d1-2" || food.keeps === "d3-5")) {
+      if (leftoverGrams < 50)
+        continue;
+      const message = zh2 ? `库存${name}约 ${leftoverGrams}g 未排入本次正餐主蛋白（冷藏保质期短，建议作加餐/配菜或浸水冷藏尽快食用）。` : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    }
   }
   return out;
 }
@@ -9393,6 +9671,9 @@ function planComponentStorage(input) {
     fridge.push({ kind: "jars", foods: jars });
   freezer.push(...leftovers, ...frozenMeals);
   for (const warn of unusedInventoryRawWarnings(input.inventoryGrams, shopping)) {
+    const f = foodById(warn.foodId);
+    if (!f || !isRawFlesh(f))
+      continue;
     const existingIdx = freezer.findIndex((r) => r.kind === "rawLeftover" && r.food === warn.foodId);
     if (existingIdx >= 0) {
       const existing = freezer[existingIdx];
@@ -10270,7 +10551,21 @@ function solvedProblems2(plan, draft, lib, shopping) {
         message: `Day ${d.day} sodium is ${g2(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG2}mg).`
       });
     }
-    if (!isPartialMeals && d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
+    if (isPartialMeals) {
+      const includedMeals = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
+      const includedProtTarget = includedMeals.reduce((sum, slot) => sum + (d.target.meals[slot]?.protein ?? 0), 0);
+      const floor = 0.85 * includedProtTarget;
+      if (d.totals.protein < floor) {
+        const mealLabels = includedMeals.join(", ");
+        out.push({
+          rule: "protein",
+          severity: "warning",
+          day: d.day,
+          over: floor - d.totals.protein,
+          message: `Day ${d.day} planned meals provide only ${g2(d.totals.protein)}g protein, below the ${g2(Math.round(floor))}g floor for ${mealLabels}.`
+        });
+      }
+    } else if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
         day: d.day,
@@ -11031,6 +11326,19 @@ function consecutiveRunCount(picks, foodId) {
   }
   return run;
 }
+function includedProteinTarget(d, draft) {
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  if (includeBreakfast && includeSnack)
+    return d.target.protein;
+  return ALL_COMPONENT_MEALS.filter((slot) => draftIncludesMeal(draft, slot)).reduce((sum, slot) => sum + (d.target.meals[slot]?.protein ?? 0), 0);
+}
+function includedProteinFloor(d, draft) {
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  const target = includedProteinTarget(d, draft);
+  return includeBreakfast && includeSnack ? 0.9 * target : 0.85 * target;
+}
 function scoreComponentPlan(res, preferSet, recent) {
   const plan = res.plan;
   if (!plan) {
@@ -11048,26 +11356,40 @@ function scoreComponentPlan(res, preferSet, recent) {
   let kcalPen = 0;
   let proteinPen = 0;
   let fatPen = 0;
+  let shortDayPen = 0;
   let maxSodiumMg = 0;
   let sumProtDiff = 0;
   for (const d of plan.days) {
     const kErr = Math.abs(d.totals.kcal - d.target.kcal) / Math.max(1, d.target.kcal);
     kcalPen += kErr * 40;
-    const pDiff = d.totals.protein - d.target.protein;
-    const pErr = Math.abs(pDiff) / Math.max(1, d.target.protein);
+    const pTarget = Math.max(1, includedProteinTarget(d, res.draft));
+    const pFloor = 0.85 * pTarget;
+    const pDiff = d.totals.protein - pTarget;
+    const pErr = Math.abs(pDiff) / pTarget;
     sumProtDiff += pDiff;
-    proteinPen += pErr * 50 + (pDiff > 0.12 * d.target.protein ? (pDiff - 0.12 * d.target.protein) / 10 * 18 : 0);
+    proteinPen += pErr * 50 + (pDiff > 0.12 * pTarget ? (pDiff - 0.12 * pTarget) / 10 * 18 : 0);
+    if (d.totals.protein < pFloor)
+      shortDayPen += 60;
     const fErr = Math.abs(d.totals.fat - d.target.fat) / Math.max(20, d.target.fat);
     fatPen += fErr * 20;
     if (d.totals.sodium > maxSodiumMg)
       maxSodiumMg = d.totals.sodium;
   }
-  const macroFit = Math.round((100 - (kcalPen + proteinPen + fatPen) / Math.max(1, plan.days.length)) * 10) / 10;
+  const macroFit = Math.round((100 - (kcalPen + proteinPen + fatPen) / Math.max(1, plan.days.length) - shortDayPen) * 10) / 10;
   const sodiumHeadroom = maxSodiumMg <= 1800 ? Math.round((15 + (1800 - maxSodiumMg) / 100) * 10) / 10 : Math.round(-(maxSodiumMg - 1750) / 40 * 10) / 10;
   const mealSeq = [];
   const counts = new Map;
   const sauces = new Set;
   const distinctProteins = new Set;
+  let sameDayDupes = 0;
+  for (const d of plan.days) {
+    const lunchP = new Set(d.meals.lunch.lines.filter((l) => l.role === "protein" && l.source === "main").map((l) => l.food));
+    const dinnerP = new Set(d.meals.dinner.lines.filter((l) => l.role === "protein" && l.source === "main").map((l) => l.food));
+    for (const f of lunchP) {
+      if (dinnerP.has(f))
+        sameDayDupes++;
+    }
+  }
   for (const p of plan.plates) {
     sauces.add(p.sauceId);
     const pFoods = [...p.batchParts, ...p.freshParts].filter((x) => x.kind === "protein").map((x) => x.food);
@@ -11087,7 +11409,7 @@ function scoreComponentPlan(res, preferSet, recent) {
   for (const f of distinctProteins)
     if (recent.has(f))
       recentOverlap++;
-  const variety = distinctProteins.size * 10 + Math.min(3, sauces.size) * 4 - consecutivePairs * 40 - (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) - recentOverlap * 6;
+  const variety = distinctProteins.size * 10 + Math.min(3, sauces.size) * 4 - consecutivePairs * 40 - sameDayDupes * 35 - (maxSingle >= 3 ? (maxSingle - 2) * 20 : 0) - recentOverlap * 6;
   const proteinBatches = res.draft.batches.filter((b) => b.kind === "protein").length;
   const sessionsCount = Math.max(1, res.draft.sessions.length);
   const wastePenalty = res.problems.some((p) => p.rule === "leftover") ? 10 : 0;
@@ -11212,16 +11534,13 @@ function autoGenerateComponentDraft(opts, ctx) {
   const reqRes = resolveStrictProteins(opts.requireProteins ?? [], "--require-proteins");
   const stapleRes = resolveStapleList(opts.staples ?? []);
   const rawPreferQueries = [...opts.preferProteins ?? [], ...opts.proteins ?? []];
-  const preferProteins = rawPreferQueries.map((q) => resolveFoodHint(q, "protein", lib)).filter((x) => !!x);
-  if (rawPreferQueries.length && preferProteins.length < rawPreferQueries.length) {
+  const rawPreferProteins = rawPreferQueries.map((q) => resolveFoodHint(q, "protein", lib)).filter((x) => !!x);
+  if (rawPreferQueries.length && rawPreferProteins.length < rawPreferQueries.length) {
     notes.push("Some preferred/requested proteins were unavailable, blocked, or outside the component catalog and were skipped.");
   }
   const conflicts = [...onlyRes.conflicts, ...reqRes.conflicts, ...stapleRes.conflicts];
   const onlySet = onlyRes.ids.length ? new Set(onlyRes.ids) : undefined;
   const hardRequireSet = new Set(reqRes.ids);
-  const softReqIds = [
-    ...new Set((opts.softRequireProteins ?? []).map((q) => resolveFoodHint(q, "protein", lib)).filter((fid) => !!fid && (!onlySet || onlySet.has(fid))))
-  ];
   if (onlySet) {
     for (const r of hardRequireSet) {
       if (!onlySet.has(r)) {
@@ -11243,6 +11562,14 @@ function autoGenerateComponentDraft(opts, ctx) {
       hardRequireSet.add(fid);
     }
   }
+  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids, ...hardRawOverrides.keys()].some((id) => {
+    const cat = foodById(id)?.proteinCategory;
+    return !!cat && !isAnimalMeatOrSeafood(id);
+  });
+  const preferProteins = userRequestedNonMeat ? rawPreferProteins : rawPreferProteins.filter((fid) => isAnimalMeatOrSeafood(fid));
+  const softReqIds = [
+    ...new Set((opts.softRequireProteins ?? []).map((q) => resolveFoodHint(q, "protein", lib)).filter((fid) => !!fid && (!onlySet || onlySet.has(fid)) && (userRequestedNonMeat || isAnimalMeatOrSeafood(fid))))
+  ];
   const softRawOverrides = new Map;
   for (const [k, g3] of Object.entries(opts.softRaw ?? {})) {
     const fid = resolveFoodHint(k, "protein", lib);
@@ -11250,6 +11577,13 @@ function autoGenerateComponentDraft(opts, ctx) {
       continue;
     if (onlySet && !onlySet.has(fid))
       continue;
+    if (!userRequestedNonMeat) {
+      const f = foodById(fid);
+      if (!f || !isAnimalMeatOrSeafood(fid) || !isRawFlesh(f)) {
+        notes.push(`Skipped non-meat/non-raw "${fid}" from softRaw (kept out of sole main-meal proteins).`);
+        continue;
+      }
+    }
     if (Number.isFinite(g3) && g3 > 0)
       softRawOverrides.set(fid, g3);
   }
@@ -11265,7 +11599,7 @@ function autoGenerateComponentDraft(opts, ctx) {
   const inventoryProteins = new Map;
   for (const [k, g3] of Object.entries(opts.inventoryProteins ?? {})) {
     const fid = resolveFoodHint(k, "protein", lib);
-    if (fid && Number.isFinite(g3) && g3 > 0) {
+    if (fid && Number.isFinite(g3) && g3 > 0 && (userRequestedNonMeat || isAnimalMeatOrSeafood(fid))) {
       inventoryProteins.set(fid, (inventoryProteins.get(fid) ?? 0) + g3);
     }
   }
@@ -11310,13 +11644,8 @@ function autoGenerateComponentDraft(opts, ctx) {
       softRawReqs.push(req);
   }
   const allRawReqs = [...hardRawReqs, ...softRawReqs];
-  const animalCategories = new Set(["meat", "poultry", "seafood"]);
-  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids, ...softReqIds, ...softRawOverrides.keys()].some((id) => {
-    const cat = foodById(id)?.proteinCategory;
-    return !!cat && !animalCategories.has(cat);
-  });
   const baseCatalogPool = userRequestedNonMeat ? [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent), ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)] : [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)];
-  const seedProteins = [
+  const rawSeedProteins = [
     ...new Set([
       ...reqRes.ids,
       ...hardRawOverrides.keys(),
@@ -11326,6 +11655,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       ...softRawOverrides.keys()
     ])
   ];
+  const seedProteins = userRequestedNonMeat ? rawSeedProteins : rawSeedProteins.filter((fid) => isAnimalMeatOrSeafood(fid));
   const seenFamilies = new Set(seedProteins.map(proteinFamily));
   const dedupBase = [];
   for (const id of baseCatalogPool) {
@@ -11367,7 +11697,7 @@ function autoGenerateComponentDraft(opts, ctx) {
           break;
       }
     }
-    if (poolCap(proteinPool) < totalSlots) {
+    if (poolCap(proteinPool) < totalSlots && userRequestedNonMeat) {
       for (const id of rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)) {
         if (!proteinPool.includes(id))
           proteinPool.push(id);
@@ -11506,7 +11836,8 @@ function autoGenerateComponentDraft(opts, ctx) {
       sessionSlotCounts.set(s.id, (sessionSlotCounts.get(s.id) ?? 0) + 1);
   }
   const preferSet = new Set([...preferProteins, ...softReqIds, ...softRawOverrides.keys()]);
-  const candidatePool = proteinPool.slice(0, Math.max(16, seedProteins.length));
+  const rawCandidatePool = proteinPool.slice(0, Math.max(16, seedProteins.length));
+  const candidatePool = userRequestedNonMeat ? rawCandidatePool : rawCandidatePool.filter((fid) => isAnimalMeatOrSeafood(fid));
   const runBeam = (cfg) => {
     const activeRawReqByFood2 = new Map(cfg.activeRawReqs.map((r) => [r.food, r]));
     const effectiveMaxBatchProteins = Math.max(maxBatchProteins, cfg.activeRawReqs.length);
@@ -11542,6 +11873,9 @@ function autoGenerateComponentDraft(opts, ctx) {
             continue;
           if (consecutiveRunCount(node.picks, p) >= cfg.maxConsecutive)
             continue;
+          if (!cfg.allowSameDayRepeat && node.picks.some((picked, k) => mealSlots[k].day === day && picked.includes(p))) {
+            continue;
+          }
           let rawDayPenalty = 0;
           const rawReq = activeRawReqByFood2.get(p);
           if (rawReq) {
@@ -11592,11 +11926,12 @@ function autoGenerateComponentDraft(opts, ctx) {
               const cntInSession = owner ? node.sessionCounts[`${owner.id}:${fid}`] ?? 0 : 0;
               const fidRawReq = activeRawReqByFood2.get(fid);
               const invG = inventoryProteins.get(fid);
-              const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
+              const fidFood = foodById(fid);
+              const invTargetMeals = invG && invG >= Math.min(fidFood?.minG ?? 80, 80) ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
               if (fidRawReq && cntInSession < fidRawReq.safeMinMeals)
                 stepCost -= 16;
               else if (invTargetMeals > 0 && cnt < invTargetMeals)
-                stepCost -= 10;
+                stepCost -= cnt === 0 ? 18 : 14;
               else if (cnt === 0 && cfg.activeRequireSet.has(fid))
                 stepCost -= 14;
               else if (cnt === 0 && preferSet.has(fid))
@@ -11640,14 +11975,36 @@ function autoGenerateComponentDraft(opts, ctx) {
       nextBeam.sort((a, b) => a.cost - b.cost);
       const kept = [];
       const seenSig = new Set;
-      for (const n of nextBeam) {
+      const tryKeep = (n) => {
         const sig = n.picks.map((x) => x.join("+")).join("|");
         if (seenSig.has(sig))
-          continue;
+          return false;
         seenSig.add(sig);
         kept.push(n);
+        return true;
+      };
+      if (cfg.fishWanted > 0) {
+        const fishReserve = Math.floor(BEAM_WIDTH / 2);
+        let fishKept = 0;
+        for (const n of nextBeam) {
+          if (n.fishUsed >= cfg.fishWanted && tryKeep(n)) {
+            if (++fishKept >= fishReserve)
+              break;
+          }
+        }
+        if (fishKept === 0) {
+          for (const n of nextBeam) {
+            if (n.fishUsed > 0 && tryKeep(n)) {
+              if (++fishKept >= Math.floor(fishReserve / 2))
+                break;
+            }
+          }
+        }
+      }
+      for (const n of nextBeam) {
         if (kept.length >= BEAM_WIDTH)
           break;
+        tryKeep(n);
       }
       curBeam = kept;
       if (!curBeam.length)
@@ -11682,6 +12039,7 @@ function autoGenerateComponentDraft(opts, ctx) {
   let validSchedules = [];
   validSchedules = runBeam({
     maxConsecutive,
+    allowSameDayRepeat: false,
     fishWanted,
     maxRed,
     activeRawReqs: allRawReqs,
@@ -11690,64 +12048,26 @@ function autoGenerateComponentDraft(opts, ctx) {
   if (!validSchedules.length && softRequireSet.size > 0) {
     validSchedules = runBeam({
       maxConsecutive,
+      allowSameDayRepeat: false,
       fishWanted,
       maxRed,
       activeRawReqs: allRawReqs,
       activeRequireSet: hardRequireSet
     });
-  }
-  if (!validSchedules.length && softRawReqs.length > 0) {
-    validSchedules = runBeam({
-      maxConsecutive: Math.max(maxConsecutive, 2),
-      fishWanted,
-      maxRed,
-      maxPerProteinOverride: planMaxProtein,
-      activeRawReqs: allRawReqs,
-      activeRequireSet: hardRequireSet
-    });
-    if (!validSchedules.length && fishWanted > 0 && !onlySet) {
-      validSchedules = runBeam({
-        maxConsecutive: Math.max(maxConsecutive, 2),
-        fishWanted: 0,
-        maxRed,
-        maxPerProteinOverride: planMaxProtein,
-        activeRawReqs: allRawReqs,
-        activeRequireSet: hardRequireSet
-      });
-    }
   }
   if (!validSchedules.length && softRawReqs.length > 0) {
     for (let dropCount = 1;dropCount <= softRawReqs.length; dropCount++) {
       const keptSoft = softRawReqs.slice(0, softRawReqs.length - dropCount);
       const droppedSoft = softRawReqs.slice(softRawReqs.length - dropCount);
       const stageRawReqs = [...hardRawReqs, ...keptSoft];
-      let found = runBeam({
+      const found = runBeam({
         maxConsecutive,
+        allowSameDayRepeat: false,
         fishWanted,
         maxRed,
         activeRawReqs: stageRawReqs,
         activeRequireSet: hardRequireSet
       });
-      if (!found.length) {
-        found = runBeam({
-          maxConsecutive: Math.max(maxConsecutive, 2),
-          fishWanted,
-          maxRed,
-          maxPerProteinOverride: planMaxProtein,
-          activeRawReqs: stageRawReqs,
-          activeRequireSet: hardRequireSet
-        });
-      }
-      if (!found.length && fishWanted > 0 && !onlySet) {
-        found = runBeam({
-          maxConsecutive: Math.max(maxConsecutive, 2),
-          fishWanted: 0,
-          maxRed,
-          maxPerProteinOverride: planMaxProtein,
-          activeRawReqs: stageRawReqs,
-          activeRequireSet: hardRequireSet
-        });
-      }
       if (found.length) {
         validSchedules = found;
         winningRawReqs = stageRawReqs;
@@ -11762,22 +12082,56 @@ function autoGenerateComponentDraft(opts, ctx) {
     }
   }
   if (!validSchedules.length) {
+    const stage4Configs = [{ fish: fishWanted }];
+    if (fishWanted > 0 && !onlySet)
+      stage4Configs.push({ fish: 0 });
+    outer:
+      for (let dropCount = 0;dropCount <= softRawReqs.length; dropCount++) {
+        const keptSoft = softRawReqs.slice(0, softRawReqs.length - dropCount);
+        const droppedSoft = softRawReqs.slice(softRawReqs.length - dropCount);
+        const stageRawReqs = [...hardRawReqs, ...keptSoft];
+        for (const sc of stage4Configs) {
+          const found = runBeam({
+            maxConsecutive: Math.max(maxConsecutive, 2),
+            allowSameDayRepeat: true,
+            fishWanted: sc.fish,
+            maxRed,
+            maxPerProteinOverride: planMaxProtein,
+            activeRawReqs: stageRawReqs,
+            activeRequireSet: hardRequireSet
+          });
+          if (found.length) {
+            validSchedules = found;
+            winningRawReqs = stageRawReqs;
+            const zh2 = getLocale() === "zh-CN";
+            for (const d of droppedSoft) {
+              const f = foodById(d.food);
+              const label = f ? shownName(f) : d.food;
+              notes.push(zh2 ? `库存${label}（${d.rawG}g）无法作为整包完全排入这 ${days} 天窗口，剩余克数请冷冻保存或留至下一周期使用。` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
+            }
+            break outer;
+          }
+        }
+      }
+  }
+  if (!validSchedules.length) {
     const diagReasons = [];
     const diagSuggestions = [];
-    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, fishWanted, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
+    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, allowSameDayRepeat: false, fishWanted, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`maxConsecutive=${maxConsecutive} blocks valid schedules (relaxing to 2 succeeds).`);
       diagSuggestions.push("Pass --max-consecutive 2 if repeating a protein back-to-back is acceptable.");
     }
-    if (fishWanted > 0 && runBeam({ maxConsecutive, fishWanted: 0, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
+    if (fishWanted > 0 && runBeam({ maxConsecutive, allowSameDayRepeat: false, fishWanted: 0, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`fish>=${fishWanted} requirement blocks valid schedules (relaxing to 0 succeeds).`);
       diagSuggestions.push("Add seafood (frozen_shrimp/salmon) or pass --exclude seafood for a seafood-free plan.");
     }
-    if (maxRed < totalSlots && runBeam({ maxConsecutive, fishWanted, maxRed: totalSlots, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
+    if (maxRed < totalSlots && runBeam({ maxConsecutive, allowSameDayRepeat: false, fishWanted, maxRed: totalSlots, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`redMeatCap=${maxRed} blocks valid schedules (relaxing to ${totalSlots} succeeds).`);
       diagSuggestions.push("Add poultry/seafood options or reduce red meat entries in --only-proteins / --require-proteins.");
     }
     if (!diagReasons.length && runBeam({
       maxConsecutive: 2,
+      allowSameDayRepeat: true,
       fishWanted: 0,
       maxRed: totalSlots,
       maxPerProteinOverride: totalSlots,
@@ -11938,7 +12292,8 @@ function autoGenerateComponentDraft(opts, ctx) {
       })
     };
   };
-  const evaluated = [];
+  const evaluatedPassingFloor = [];
+  const evaluatedBelowFloor = [];
   let bestFailed = null;
   const maxEval = Math.min(10, validSchedules.length);
   for (let i = 0;i < maxEval; i++) {
@@ -11949,32 +12304,42 @@ function autoGenerateComponentDraft(opts, ctx) {
       respectStaples
     });
     let whitelistOk = true;
-    if (onlySet || hardRequireSet.size) {
-      const mainProteins = new Set;
-      for (const d of filled.draft.days) {
-        for (const slot of ["lunch", "dinner"]) {
-          for (const ref of d[slot].proteins) {
-            const fid = isBatchRef(ref) ? filled.draft.batches.find((b) => b.id === ref.batch)?.food ?? "" : ref.food;
-            if (fid)
-              mainProteins.add(fid);
-            if (onlySet && fid && !onlySet.has(fid))
-              whitelistOk = false;
+    let meatPrimaryOk = true;
+    const mainProteins = new Set;
+    for (const d of filled.draft.days) {
+      for (const slot of ["lunch", "dinner"]) {
+        let slotHasAnimal = false;
+        for (const ref of d[slot].proteins) {
+          const fid = isBatchRef(ref) ? filled.draft.batches.find((b) => b.id === ref.batch)?.food ?? "" : ref.food;
+          if (fid) {
+            mainProteins.add(fid);
+            if (isAnimalMeatOrSeafood(fid))
+              slotHasAnimal = true;
           }
+          if (onlySet && fid && !onlySet.has(fid))
+            whitelistOk = false;
         }
-      }
-      for (const req of hardRequireSet) {
-        if (!mainProteins.has(req))
-          whitelistOk = false;
+        if (!userRequestedNonMeat && !slotHasAnimal)
+          meatPrimaryOk = false;
       }
     }
+    for (const req of hardRequireSet) {
+      if (!mainProteins.has(req))
+        whitelistOk = false;
+    }
     const hard = hardComponentProblems(filled.problems);
-    if (whitelistOk && hard.length === 0 && filled.plan) {
+    if (whitelistOk && meatPrimaryOk && hard.length === 0 && filled.plan) {
       const score = scoreComponentPlan(filled, preferSet, recent);
-      evaluated.push({ draft: filled.draft, result: filled, score });
+      const meetsFloor = filled.plan.days.every((d) => d.totals.protein >= includedProteinFloor(d, filled.draft));
+      if (meetsFloor)
+        evaluatedPassingFloor.push({ draft: filled.draft, result: filled, score });
+      else
+        evaluatedBelowFloor.push({ draft: filled.draft, result: filled, score });
     } else if (!bestFailed || hard.length < hardComponentProblems(bestFailed.result.problems).length) {
       bestFailed = { draft: filled.draft, result: filled };
     }
   }
+  const evaluated = evaluatedPassingFloor.length > 0 ? evaluatedPassingFloor : evaluatedBelowFloor;
   evaluated.sort((a, b) => b.score.total - a.score.total);
   const topK = Math.min(5, Math.max(1, Math.round(opts.top ?? 1)));
   const candidates = evaluated.slice(0, topK);
@@ -13081,265 +13446,6 @@ function tonightNotes(state, today, language, region = "other") {
     out.push(translate(lang, "meals.finish.tonightThaw", { food: name(item.food), meal: zh4 ? meal : meal.toLowerCase() }));
   }
   return out;
-}
-
-// src/cooking/plan/shopping.ts
-function shoppingItemKey(item) {
-  return `${item.category}\x00${item.name.trim().toLowerCase()}`;
-}
-function currentList(state) {
-  const out = [];
-  for (const item of state.items) {
-    const key = shoppingItemKey(item);
-    if (state.dropped[key])
-      continue;
-    const swap = state.replaced[key];
-    out.push(swap ? { ...item, ...swap } : { ...item });
-  }
-  for (const item of state.reader)
-    out.push({ ...item });
-  return out;
-}
-function isOnHand(item) {
-  return item.pack?.onHand === true;
-}
-function reconcileShoppingList(state, derived) {
-  return { ...state, items: [...derived] };
-}
-function freshShoppingList(previous, derived, have = {}) {
-  const reader = previous.doneOn ? [] : previous.reader.map(({ afterDone: _after, ...line2 }) => line2);
-  return { items: [...derived], reader, dropped: {}, replaced: {}, checked: {}, doneOn: null, have: { ...have } };
-}
-function addReaderItem(state, item) {
-  const key = shoppingItemKey(item);
-  if (state.reader.some((i) => shoppingItemKey(i) === key))
-    return state;
-  const line2 = { ...item, source: "reader" };
-  if (state.doneOn)
-    line2.afterDone = true;
-  else
-    delete line2.afterDone;
-  return { ...state, reader: [...state.reader, line2] };
-}
-function removeShoppingItem(state, name) {
-  const wanted = name.trim().toLowerCase();
-  const list4 = currentList(state);
-  const hit = list4.find((i) => i.name.trim().toLowerCase() === wanted);
-  if (!hit)
-    return null;
-  if (hit.source === "reader") {
-    return {
-      state: { ...state, reader: state.reader.filter((i) => i.name.trim().toLowerCase() !== wanted) },
-      removed: hit
-    };
-  }
-  const source = state.items.find((i) => {
-    const key = shoppingItemKey(i);
-    const swap = state.replaced[key];
-    return (swap?.name ?? i.name).trim().toLowerCase() === wanted;
-  });
-  if (!source)
-    return null;
-  return {
-    state: { ...state, dropped: { ...state.dropped, [shoppingItemKey(source)]: true } },
-    removed: hit
-  };
-}
-function replaceShoppingItem(state, from, to) {
-  const wanted = from.trim().toLowerCase();
-  const source = state.items.find((i) => {
-    const key2 = shoppingItemKey(i);
-    if (state.dropped[key2])
-      return false;
-    const swap2 = state.replaced[key2];
-    return (swap2?.name ?? i.name).trim().toLowerCase() === wanted;
-  });
-  if (!source)
-    return null;
-  const key = shoppingItemKey(source);
-  const swap = {
-    name: to.name.trim(),
-    en: to.en.trim().toLowerCase(),
-    category: source.category,
-    keeps: source.keeps,
-    qty: (to.qty ?? "").trim() || source.qty
-  };
-  return {
-    state: { ...state, replaced: { ...state.replaced, [key]: swap } },
-    line: { ...source, ...swap }
-  };
-}
-function markShoppingDone(state, date) {
-  return { ...state, doneOn: date };
-}
-
-// src/cooking/inventory.ts
-var INVENTORY_PLACES = new Set(["fridge", "freezer", "pantry"]);
-var INVENTORY_SOURCES = new Set(["measured", "estimated", "sufficient"]);
-function isCondimentOrOil(food) {
-  return food.roles.includes("sauce") || food.roles.includes("fat") || !!food.assumedHome || food.category === "pantry" && !food.boughtDry && !food.roles.includes("protein") && !food.roles.includes("staple");
-}
-function emptyInventory(now = Date.now()) {
-  return {
-    items: {},
-    updatedAt: new Date(now).toISOString()
-  };
-}
-function defaultPlaceForFood(food) {
-  if (food.category === "frozen")
-    return "freezer";
-  if (food.keeps === "pantry" || food.boughtDry || food.assumedHome)
-    return "pantry";
-  return "fridge";
-}
-function defaultGramsForFood(food) {
-  return food.pack?.labelG ?? food.pack?.grams ?? (food.unit ? food.unit.grams * 10 : 500);
-}
-function parseInventory(raw) {
-  if (!isObject(raw))
-    return emptyInventory();
-  const updatedAt = typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString();
-  const items3 = {};
-  if (isObject(raw.items)) {
-    for (const [key, value] of Object.entries(raw.items)) {
-      if (!isObject(value))
-        continue;
-      const foodId = typeof value.foodId === "string" && value.foodId.trim() ? value.foodId.trim() : key;
-      const grams = typeof value.grams === "number" && Number.isFinite(value.grams) && value.grams >= 0 ? Math.round(value.grams) : null;
-      if (!foodId || grams === null)
-        continue;
-      const food = foodById(foodId);
-      const where = typeof value.where === "string" && INVENTORY_PLACES.has(value.where) ? value.where : food ? defaultPlaceForFood(food) : "pantry";
-      const source = typeof value.source === "string" && INVENTORY_SOURCES.has(value.source) ? value.source : undefined;
-      const item = {
-        foodId,
-        grams,
-        where,
-        ...source ? { source } : {},
-        updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
-        ...typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}
-      };
-      items3[foodId] = item;
-    }
-  }
-  return { items: items3, updatedAt };
-}
-function inventoryToHaveMap(inv) {
-  const have = {};
-  for (const item of Object.values(inv.items)) {
-    if (item.grams <= 0)
-      continue;
-    const food = foodById(item.foodId);
-    if (item.source === "sufficient" || food && isCondimentOrOil(food)) {
-      have[item.foodId] = Math.max(item.grams, 5000);
-      continue;
-    }
-    have[item.foodId] = dryToPlannedGrams(item.foodId, item.grams);
-  }
-  return have;
-}
-function inventoryToAutoHints(inv, lib) {
-  const preferProteins = [];
-  const requireProteins = [];
-  const raw = {};
-  const inventoryProteins = {};
-  const staples = [];
-  const vegs = [];
-  const haveIds = new Set;
-  for (const item of Object.values(inv.items)) {
-    if (item.grams <= 0)
-      continue;
-    const id = item.foodId;
-    haveIds.add(id);
-    if (lib.foodBlocked(id))
-      continue;
-    const food = foodById(id);
-    if (!food)
-      continue;
-    if (isCatalogFood(id, "protein")) {
-      if (!preferProteins.includes(id))
-        preferProteins.push(id);
-      inventoryProteins[id] = item.grams;
-      if ((item.where === "fridge" || item.where === "freezer") && item.grams >= 120 || food.keeps === "pantry" && item.grams >= 120) {
-        if (!requireProteins.includes(id))
-          requireProteins.push(id);
-      }
-      if (canBatchFood(id, "protein").ok && food.category === "protein" && item.grams >= 250 && item.grams <= 1200) {
-        raw[id] = item.grams;
-      }
-    }
-    if (isCatalogFood(id, "staple") && item.grams >= 200) {
-      if (!staples.includes(id))
-        staples.push(id);
-    }
-    if (isCatalogFood(id, "veg") && item.grams >= 150) {
-      if (!vegs.includes(id))
-        vegs.push(id);
-    }
-  }
-  const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
-  const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
-  const scoredBuiltIn = allSauces.filter((s) => !s.custom).map((s) => {
-    let matchedInv = 0;
-    let missing = 0;
-    for (const line2 of s.lines) {
-      if (haveIds.has(line2.food))
-        matchedInv++;
-      else if (!foodById(line2.food)?.assumedHome)
-        missing++;
-    }
-    return { id: s.id, matchedInv, missing, sodium: sauceTotals(s).sodium };
-  }).filter((x) => x.matchedInv > 0 && x.missing <= 1).sort((a, b) => a.missing - b.missing || b.matchedInv - a.matchedInv || a.sodium - b.sodium).map((x) => x.id);
-  const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
-  return { preferProteins, requireProteins, raw, inventoryProteins, staples, vegs, preferSauces };
-}
-function carryoverFromStorage(inv, storage, shoppingItems, now) {
-  const items3 = { ...inv.items };
-  const added = [];
-  const updatedAt = new Date(now).toISOString();
-  for (const row of storage?.freezer ?? []) {
-    if (row.kind !== "rawLeftover")
-      continue;
-    const leftoverGrams = Math.round(row.grams);
-    if (leftoverGrams <= 0)
-      continue;
-    const existing = items3[row.food];
-    const nextGrams = existing ? Math.max(existing.grams, leftoverGrams) : leftoverGrams;
-    if (!existing || nextGrams > existing.grams || existing.where !== "freezer") {
-      items3[row.food] = {
-        foodId: row.food,
-        grams: nextGrams,
-        where: "freezer",
-        note: "leftover from previous week",
-        updatedAt
-      };
-      added.push({ foodId: row.food, grams: nextGrams, where: "freezer" });
-    }
-  }
-  for (const shopItem of shoppingItems) {
-    if (isOnHand(shopItem) || !shopItem.foodId)
-      continue;
-    const food = foodById(shopItem.foodId);
-    if (!food)
-      continue;
-    if ((food.keeps === "pantry" || food.boughtDry) && !items3[food.id]) {
-      const grams = defaultGramsForFood(food);
-      items3[food.id] = {
-        foodId: food.id,
-        grams,
-        where: "pantry",
-        updatedAt
-      };
-      added.push({ foodId: food.id, grams, where: "pantry" });
-    }
-  }
-  return {
-    inventory: {
-      items: items3,
-      updatedAt: added.length ? updatedAt : inv.updatedAt
-    },
-    added
-  };
 }
 
 // src/cooking/nutrition/food-overrides.ts
@@ -16931,7 +17037,8 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     for (const [id, g3] of Object.entries(hints.raw)) {
       if (!hintAllowedProtein(id) || explicitRawIds.has(id))
         continue;
-      if (foodById(id)?.unit)
+      const f = foodById(id);
+      if (!f || !isRawFlesh(f) || f.unit || g3 < 180)
         continue;
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && g3 > range.max)
@@ -16939,6 +17046,8 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
       inventoryRaw[id] = g3;
     }
     for (const item of Object.values(ctx.inventory.items)) {
+      if (item.excludeFromMain)
+        continue;
       if (item.grams < 180)
         continue;
       if (item.where !== "fridge" && item.where !== "freezer")
@@ -16947,7 +17056,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
       if (id in inventoryRaw || explicitRawIds.has(id) || !hintAllowedProtein(id))
         continue;
       const f = foodById(id);
-      if (!f || f.unit || lib.foodBlocked(id))
+      if (!f || !isRawFlesh(f) || f.unit || lib.foodBlocked(id))
         continue;
       if (!canBatchFood(id, "protein").ok)
         continue;
@@ -17558,15 +17667,16 @@ async function showInventory(root = dataDir()) {
     for (const r of rows) {
       const f = foodById(r.foodId);
       const label = f ? shownName(f) : r.foodId;
+      const noMain = r.excludeFromMain ? zh4 ? "（不作正餐蛋白）" : " (excluded from main protein)" : "";
       const note = r.note ? zh4 ? `（${r.note}）` : ` (${r.note})` : "";
       if (r.source === "sufficient") {
-        lines2.push(zh4 ? `    - ${label}：够用（按每餐用量与钠核算）${note}` : `    - ${label}: sufficient (tracked per meal for sodium & oil)${note}`);
+        lines2.push(zh4 ? `    - ${label}：够用（按每餐用量与钠核算）${noMain}${note}` : `    - ${label}: sufficient (tracked per meal for sodium & oil)${noMain}${note}`);
       } else if (r.source === "estimated") {
-        lines2.push(zh4 ? `    - ${label}：约 ${r.grams}g（估算）${note}` : `    - ${label}: ~${r.grams}g (estimated)${note}`);
+        lines2.push(zh4 ? `    - ${label}：约 ${r.grams}g（估算）${noMain}${note}` : `    - ${label}: ~${r.grams}g (estimated)${noMain}${note}`);
       } else if (r.source === "measured") {
-        lines2.push(zh4 ? `    - ${label}：${r.grams}g（实测）${note}` : `    - ${label}: ${r.grams}g (measured)${note}`);
+        lines2.push(zh4 ? `    - ${label}：${r.grams}g（实测）${noMain}${note}` : `    - ${label}: ${r.grams}g (measured)${noMain}${note}`);
       } else {
-        lines2.push(zh4 ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+        lines2.push(zh4 ? `    - ${label}：${r.grams}g${noMain}${note}` : `    - ${label}: ${r.grams}g${noMain}${note}`);
       }
     }
   }
@@ -17607,6 +17717,7 @@ async function setInventoryItem(query, grams, opts = {}, root = dataDir(), now =
       grams: amount,
       where,
       source,
+      ...opts.excludeFromMain ? { excludeFromMain: true } : {},
       updatedAt,
       ...note ? { note } : {}
     };
@@ -18619,6 +18730,9 @@ var BOOLEAN_FLAGS = new Set([
   "batch",
   "fresh",
   "inventory",
+  "main",
+  "no-main",
+  "noMain",
   "per-serving",
   "perServing",
   "help"
@@ -18891,8 +19005,8 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \
   component sauce-remove <id-or-name>
   component foods [--kind protein|staple|veg] [--batch|--fresh]
   inventory show
-  inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
-  inventory add <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
+  inventory set <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]
+  inventory add <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]
   inventory remove <food>
   inventory clear
   plan show [--day YYYY-MM-DD]
@@ -19219,19 +19333,24 @@ ${PROFILE_HELP}`);
         return emit(await showInventory(args.dir), args.json);
       }
       if (sub === "set" || sub === "add") {
-        if (rejectUnknownFlags(args.flags, ["where", "note", "help"], args.json, `cooking inventory ${sub}`))
+        if (rejectUnknownFlags(args.flags, ["where", "note", "main", "no-main", "noMain", "help"], args.json, `cooking inventory ${sub}`))
           return;
         const [food, gramsStr] = rest;
         if (!food) {
-          return failOutput(args.json, `Usage: cooking inventory ${sub} <food> [grams] [--where fridge|freezer|pantry] [--note "..."]`);
+          return failOutput(args.json, `Usage: cooking inventory ${sub} <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]`);
         }
         const grams = gramsStr !== undefined ? Number(gramsStr) : undefined;
         const whereRaw = strFlag(args.flags, "where");
         if (whereRaw !== undefined && whereRaw !== "fridge" && whereRaw !== "freezer" && whereRaw !== "pantry") {
           return failOutput(args.json, `Invalid --where "${whereRaw}". Use: fridge, freezer, or pantry.`);
         }
+        const noMainExplicit = args.flags["no-main"] !== undefined ? boolFlag(args.flags, "no-main") : args.flags.noMain !== undefined ? boolFlag(args.flags, "noMain") : null;
+        if (noMainExplicit?.invalid)
+          return failOutput(args.json, noMainExplicit.invalid);
+        const excludeFromMain = noMainExplicit?.present ? noMainExplicit.value : args.flags.main === false ? true : args.flags.main === true ? false : undefined;
         return emit(await setInventoryItem(food, grams, {
           ...whereRaw ? { where: whereRaw } : {},
+          ...excludeFromMain !== undefined ? { excludeFromMain } : {},
           ...strFlag(args.flags, "note") !== undefined ? { note: strFlag(args.flags, "note") } : {}
         }, args.dir), args.json);
       }

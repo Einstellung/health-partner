@@ -583,7 +583,21 @@ function solvedProblems(
         message: `Day ${d.day} sodium is ${g(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG}mg).`,
       });
     }
-    if (!isPartialMeals && d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
+    if (isPartialMeals) {
+      const includedMeals = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
+      const includedProtTarget = includedMeals.reduce((sum, slot) => sum + (d.target.meals[slot]?.protein ?? 0), 0);
+      const floor = 0.85 * includedProtTarget;
+      if (d.totals.protein < floor) {
+        const mealLabels = includedMeals.join(", ");
+        out.push({
+          rule: "protein",
+          severity: "warning",
+          day: d.day,
+          over: floor - d.totals.protein,
+          message: `Day ${d.day} planned meals provide only ${g(d.totals.protein)}g protein, below the ${g(Math.round(floor))}g floor for ${mealLabels}.`,
+        });
+      }
+    } else if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
         day: d.day,

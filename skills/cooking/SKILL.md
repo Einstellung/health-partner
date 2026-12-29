@@ -113,7 +113,7 @@ When the user is shopping or asks what to buy:
 - Run `health-partner cooking shopping show` and speak/list items grouped by store section, noting `freeze on arrival` flags (on 7-day twice-a-week plans, Session 2 raw meats are automatically routed to the freezer with `plan tonight` thaw reminders) and open-pack shelf life.
 - Manage persistent home inventory across weeks with:
   - `health-partner cooking inventory show`
-  - `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]` (alias: `add`)
+  - `health-partner cooking inventory set <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]` (alias: `add`; `--no-main` excludes an item from main-meal protein hints, and dry beans / non-meat inventory never replace meat/seafood as sole main-meal proteins)
   - `health-partner cooking inventory remove <food>`
   - `health-partner cooking inventory clear`
 - When the user says what they already have at home:

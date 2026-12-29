@@ -1611,3 +1611,150 @@ test("Round 2 Muse fixes E2E: 22-item real inventory auto, strict --staples vali
   expect(mealsText.stdout).not.toContain("below 90% of");
   expect(mealsText.stdout).not.toContain("below fat floor");
 });
+
+test("Round 3 Muse constraint-priority E2E: animal-first main proteins, no same-day repeat, --no-main, leftover warnings for 鸡腿肉 50g & 北豆腐 400g", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hp-r3-e2e-"));
+  const run = (args: string[]) => {
+    try {
+      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, HEALTH_PARTNER_DIR: dir },
+      });
+      return { status: 0, stdout, stderr: "" };
+    } catch (err) {
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+    }
+  };
+  try {
+    expect(
+      run([
+        "profile",
+        "set",
+        "--sex",
+        "m",
+        "--age",
+        "30",
+        "--height",
+        "175",
+        "--weight",
+        "70",
+        "--goal",
+        "maintain",
+        "--work",
+        "sedentary",
+        "--training-days",
+        "1,3,5",
+        "--training-time",
+        "evening",
+        "--people",
+        "1",
+        "--burners",
+        "2",
+        "--boxes",
+        "true",
+        "--kitchen",
+        "stove,microwave,pressure_cooker",
+        "--region",
+        "CN",
+      ]).status,
+    ).toBe(0);
+
+    const invItems: string[][] = [
+      ["鸡胸肉", "360"],
+      ["北豆腐", "400"],
+      ["金枪鱼罐头", "420"],
+      ["冻虾仁", "150"],
+      ["鸡蛋", "150"],
+      ["鸡腿肉丁", "50"],
+      ["干黑豆", "400", "--no-main"],
+      ["黑豆罐头", "400"],
+      ["大米", "2000"],
+      ["西兰花", "500"],
+      ["菠菜", "500"],
+      ["胡萝卜", "400"],
+      ["番茄", "400"],
+      ["黄瓜", "400"],
+      ["红菜椒", "300"],
+      ["橄榄油"],
+      ["香油"],
+      ["酱油"],
+      ["醋"],
+      ["盐"],
+      ["黑胡椒"],
+      ["芝麻酱"],
+    ];
+    for (const args of invItems) {
+      const res = run(["cooking", "inventory", "set", ...args]);
+      expect(res.status).toBe(0);
+    }
+
+    const invShowZh = run(["cooking", "inventory", "show"]);
+    expect(invShowZh.status).toBe(0);
+    expect(invShowZh.stdout).toContain("不作正餐蛋白");
+
+    const invShowEn = run(["--lang", "en", "cooking", "inventory", "show"]);
+    expect(invShowEn.status).toBe(0);
+    expect(invShowEn.stdout).toContain("excluded from main protein");
+
+    const autoRes = run([
+      "--json",
+      "cooking",
+      "component",
+      "auto",
+      "--days",
+      "3",
+      "--meals",
+      "lunch,dinner",
+      "--staples",
+      "rice_cooked",
+      "--top",
+      "1",
+      "--dry-run",
+    ]);
+    expect(autoRes.status).toBe(0);
+    const json = JSON.parse(autoRes.stdout) as {
+      candidates: {
+        draft: {
+          batches: { id: string; food: string }[];
+          days: {
+            lunch: { proteins: ({ batch: string } | { food: string })[] };
+            dinner: { proteins: ({ batch: string } | { food: string })[] };
+          }[];
+        };
+        totals: { protein: number }[];
+      }[];
+      rawWarnings: { foodId: string; leftoverGrams: number; message: string }[];
+    };
+    const cand = json.candidates[0]!;
+    const batchFood = new Map(cand.draft.batches.map((b) => [b.id, b.food]));
+    const refFood = (r: { batch: string } | { food: string }) => ("batch" in r ? batchFood.get(r.batch) ?? "" : r.food);
+    const meatSeafood = new Set(["chicken_breast", "chicken_thigh", "chicken_tender", "canned_tuna_water", "frozen_shrimp", "white_shrimp", "salmon", "cod", "basa_fillet", "frozen_tilapia_fillet", "beef_shank_raw", "lean_beef", "lean_pork_leg", "pork_tenderloin"]);
+    const used = new Set<string>();
+    for (const d of cand.draft.days) {
+      const lFoods = d.lunch.proteins.map(refFood);
+      const dFoods = d.dinner.proteins.map(refFood);
+      expect(lFoods.some((f) => meatSeafood.has(f))).toBe(true);
+      expect(dFoods.some((f) => meatSeafood.has(f))).toBe(true);
+      expect(lFoods).not.toContain("black_soybean_dry");
+      expect(dFoods).not.toContain("black_soybean_dry");
+      expect(dFoods.some((f) => lFoods.includes(f))).toBe(false);
+      for (const f of [...lFoods, ...dFoods]) used.add(f);
+    }
+    expect(used.has("chicken_breast")).toBe(true);
+    expect(used.has("canned_tuna_water")).toBe(true);
+    expect(used.has("frozen_shrimp")).toBe(true);
+    // Profile (m, 30, 175cm, 70kg, maintain, sedentary) has 100g/day -> 60g L+D target (51g floor); solver delivers >= 60g (never 51g/low-tofu)
+    for (const t of cand.totals) {
+      expect(t.protein).toBeGreaterThanOrEqual(60);
+    }
+    // Leftover warnings include both 鸡腿肉 50g and 北豆腐 400g
+    const warnIds = new Set(json.rawWarnings.map((w) => w.foodId));
+    expect(warnIds.has("chicken_thigh")).toBe(true);
+    expect(warnIds.has("firm_tofu")).toBe(true);
+    expect(json.rawWarnings.find((w) => w.foodId === "chicken_thigh")?.leftoverGrams).toBe(50);
+    expect(json.rawWarnings.find((w) => w.foodId === "firm_tofu")?.leftoverGrams).toBe(400);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

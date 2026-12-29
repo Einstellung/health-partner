@@ -213,31 +213,57 @@ describe("inventory helpers", () => {
     });
   });
 
-  test("inventoryToAutoHints extracts prefer/require proteins, raw batch weights, staples, and vegs", () => {
+  test("inventoryToAutoHints splits animal meat/seafood from non-meat supplements, skips dry beans & excludeFromMain, and ignores tiny scraps", () => {
     const inv: CookingInventory = {
       updatedAt: ts,
       items: {
-        chicken_breast: { foodId: "chicken_breast", grams: 500, where: "fridge", updatedAt: ts },
+        chicken_breast: { foodId: "chicken_breast", grams: 360, where: "fridge", updatedAt: ts },
         chicken_tender: { foodId: "chicken_tender", grams: 500, where: "freezer", updatedAt: ts },
-        canned_tuna_water: { foodId: "canned_tuna_water", grams: 300, where: "pantry", updatedAt: ts },
+        chicken_thigh: { foodId: "chicken_thigh", grams: 50, where: "fridge", updatedAt: ts },
+        canned_tuna_water: { foodId: "canned_tuna_water", grams: 420, where: "pantry", updatedAt: ts },
+        frozen_shrimp: { foodId: "frozen_shrimp", grams: 150, where: "freezer", updatedAt: ts },
+        pork_tenderloin: { foodId: "pork_tenderloin", grams: 300, where: "fridge", excludeFromMain: true, updatedAt: ts },
+        firm_tofu: { foodId: "firm_tofu", grams: 400, where: "fridge", updatedAt: ts },
+        egg: { foodId: "egg", grams: 150, where: "fridge", updatedAt: ts },
+        canned_black_beans: { foodId: "canned_black_beans", grams: 400, where: "pantry", updatedAt: ts },
+        black_soybean_dry: { foodId: "black_soybean_dry", grams: 400, where: "pantry", updatedAt: ts },
+        soybean_dry: { foodId: "soybean_dry", grams: 400, where: "pantry", updatedAt: ts },
         rice_cooked: { foodId: "rice_cooked", grams: 2000, where: "pantry", updatedAt: ts },
         broccoli: { foodId: "broccoli", grams: 300, where: "fridge", updatedAt: ts },
       },
     };
     const hints = inventoryToAutoHints(inv, { foodBlocked: (id) => id === "broccoli" });
-    expect(hints.preferProteins.sort()).toEqual(["canned_tuna_water", "chicken_breast", "chicken_tender"]);
-    expect(hints.requireProteins.sort()).toEqual(["canned_tuna_water", "chicken_breast", "chicken_tender"]);
+    // Tiny scrap chicken_thigh 50g (< minG=80) is in inventoryProteins only, NOT prefer/require/raw.
+    // pork_tenderloin has excludeFromMain=true so skipped completely from protein hints.
+    // Non-meat proteins go to supplementProteins only. Dry beans are not in catalog protein.
+    expect(hints.preferProteins.sort()).toEqual(["canned_tuna_water", "chicken_breast", "chicken_tender", "frozen_shrimp"]);
+    expect(hints.requireProteins.sort()).toEqual(["canned_tuna_water", "chicken_breast", "chicken_tender", "frozen_shrimp"]);
+    expect(hints.supplementProteins.sort()).toEqual(["canned_black_beans", "egg", "firm_tofu"]);
     expect(hints.inventoryProteins).toEqual({
-      chicken_breast: 500,
+      chicken_breast: 360,
       chicken_tender: 500,
-      canned_tuna_water: 300,
+      chicken_thigh: 50,
+      canned_tuna_water: 420,
+      frozen_shrimp: 150,
     });
     expect(hints.raw).toEqual({
-      chicken_breast: 500,
+      chicken_breast: 360,
       chicken_tender: 500,
     });
     expect(hints.staples).toEqual(["rice_cooked"]);
     expect(hints.vegs).toEqual([]);
+  });
+
+  test("parseInventory preserves excludeFromMain boolean", () => {
+    const parsed = parseInventory({
+      updatedAt: ts,
+      items: {
+        firm_tofu: { foodId: "firm_tofu", grams: 400, where: "fridge", excludeFromMain: true },
+        chicken_breast: { foodId: "chicken_breast", grams: 360, where: "fridge", excludeFromMain: false },
+      },
+    });
+    expect(parsed.items.firm_tofu?.excludeFromMain).toBe(true);
+    expect(parsed.items.chicken_breast?.excludeFromMain).toBeUndefined();
   });
 
   test("carryoverFromStorage handles freezer leftovers, pantry items, and repeated-call idempotency", () => {

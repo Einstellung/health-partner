@@ -77,6 +77,9 @@ const BOOLEAN_FLAGS = new Set<string>([
   "batch",
   "fresh",
   "inventory",
+  "main",
+  "no-main",
+  "noMain",
   "per-serving",
   "perServing",
   "help",
@@ -328,8 +331,8 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`,
   component sauce-remove <id-or-name>
   component foods [--kind protein|staple|veg] [--batch|--fresh]
   inventory show
-  inventory set <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
-  inventory add <food> [grams] [--where fridge|freezer|pantry] [--note "..."]
+  inventory set <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]
+  inventory add <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]
   inventory remove <food>
   inventory clear
   plan show [--day YYYY-MM-DD]
@@ -605,12 +608,12 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
         return emit(await showInventory(args.dir), args.json);
       }
       if (sub === "set" || sub === "add") {
-        if (rejectUnknownFlags(args.flags, ["where", "note", "help"], args.json, `cooking inventory ${sub}`)) return;
+        if (rejectUnknownFlags(args.flags, ["where", "note", "main", "no-main", "noMain", "help"], args.json, `cooking inventory ${sub}`)) return;
         const [food, gramsStr] = rest;
         if (!food) {
           return failOutput(
             args.json,
-            `Usage: cooking inventory ${sub} <food> [grams] [--where fridge|freezer|pantry] [--note "..."]`,
+            `Usage: cooking inventory ${sub} <food> [grams] [--where fridge|freezer|pantry] [--no-main] [--note "..."]`,
           );
         }
         const grams = gramsStr !== undefined ? Number(gramsStr) : undefined;
@@ -618,12 +621,28 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
         if (whereRaw !== undefined && whereRaw !== "fridge" && whereRaw !== "freezer" && whereRaw !== "pantry") {
           return failOutput(args.json, `Invalid --where "${whereRaw}". Use: fridge, freezer, or pantry.`);
         }
+        const noMainExplicit =
+          args.flags["no-main"] !== undefined
+            ? boolFlag(args.flags, "no-main")
+            : args.flags.noMain !== undefined
+              ? boolFlag(args.flags, "noMain")
+              : null;
+        if (noMainExplicit?.invalid) return failOutput(args.json, noMainExplicit.invalid);
+        const excludeFromMain =
+          noMainExplicit?.present
+            ? noMainExplicit.value
+            : args.flags.main === false
+              ? true
+              : args.flags.main === true
+                ? false
+                : undefined;
         return emit(
           await setInventoryItem(
             food,
             grams,
             {
               ...(whereRaw ? { where: whereRaw } : {}),
+              ...(excludeFromMain !== undefined ? { excludeFromMain } : {}),
               ...(strFlag(args.flags, "note") !== undefined ? { note: strFlag(args.flags, "note") } : {}),
             },
             args.dir,
