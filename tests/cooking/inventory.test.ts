@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BATCH_VEG_IDS, pickMethodForFood } from "../../src/cooking/component/catalog";
 import { holdUserSauces, toVirtualFood, type CustomDippingSauce } from "../../src/cooking/component/user-sauces";
 import {
   carryoverFromStorage,
@@ -10,12 +11,23 @@ import {
   emptyInventory,
   inventoryToAutoHints,
   inventoryToHaveMap,
+  isCondimentOrOil,
   parseInventory,
   type CookingInventory,
 } from "../../src/cooking/inventory";
 import {
+  deleteFoodOverride,
+  foodOverridesPath,
+  holdFoodLabelOverrides,
+  kjToKcal,
+  loadFoodOverrides,
+  saveFoodOverride,
+} from "../../src/cooking/nutrition/food-overrides";
+import {
+  builtInFoodById,
   dryToPlannedGrams,
   findFoodCandidates,
+  FOODS,
   foodById,
   GENERIC_CATEGORY_ALIASES,
   isGenericCategoryQuery,
@@ -69,6 +81,94 @@ describe("food naming and generic aliases", () => {
 
     // Exact id match takes precedence over generic aliases
     expect(findFoodCandidates("light_soy_sauce").map((f) => f.id)).toEqual(["light_soy_sauce"]);
+  });
+
+  test("Wave 1 P3-1 missing foods, aliases, and wood_ear catalog entry", () => {
+    expect(FOODS.length).toBeLessThanOrEqual(260);
+    expect(BATCH_VEG_IDS).toContain("wood_ear");
+
+    const woodEarRoute = pickMethodForFood("wood_ear", "veg");
+    expect(woodEarRoute.method).toBe("boil");
+    expect(woodEarRoute.device).toBe("stove");
+    expect(woodEarRoute.zh).toContain("泡发");
+
+    const woodEarMicro = pickMethodForFood("wood_ear", "veg", new Set(["microwave"]));
+    expect(woodEarMicro.method).toBe("microwave");
+    expect(woodEarMicro.device).toBe("microwave");
+
+    expect(findFoodCandidates("红菜椒").map((f) => f.id)).toEqual(["red_bell_pepper"]);
+    expect(findFoodCandidates("红甜椒").map((f) => f.id)).toEqual(["red_bell_pepper"]);
+    expect(findFoodCandidates("鸡肉丁").map((f) => f.id)).toEqual(["chicken_breast", "chicken_thigh"]);
+    expect(findFoodCandidates("鸡丁").map((f) => f.id)).toEqual(["chicken_breast", "chicken_thigh"]);
+    expect(findFoodCandidates("鸡胸肉丁").map((f) => f.id)).toEqual(["chicken_breast"]);
+    expect(findFoodCandidates("鸡腿肉丁").map((f) => f.id)).toEqual(["chicken_thigh"]);
+    expect(findFoodCandidates("干黑豆").map((f) => f.id)).toEqual(["black_soybean_dry"]);
+    expect(findFoodCandidates("干黑豆")[0]!.id).not.toBe("canned_black_beans");
+    expect(findFoodCandidates("黑豆（干）").map((f) => f.id)).toEqual(["black_soybean_dry"]);
+    expect(findFoodCandidates("黑豆干").map((f) => f.id)).toEqual(["black_soybean_dry"]);
+    expect(findFoodCandidates("生黑豆").map((f) => f.id)).toEqual(["black_soybean_dry"]);
+    expect(findFoodCandidates("干黄豆").map((f) => f.id)).toEqual(["soybean_dry"]);
+    expect(findFoodCandidates("干木耳").map((f) => f.id)).toEqual(["wood_ear"]);
+    expect(findFoodCandidates("水发木耳").map((f) => f.id)).toEqual(["wood_ear"]);
+  });
+});
+
+describe("food label overrides (P3-3)", () => {
+  const now = Date.UTC(2026, 0, 10, 8, 0, 0);
+
+  test("kjToKcal converts kJ to kcal rounded to 1 decimal", () => {
+    expect(kjToKcal(377)).toBe(90.1);
+    expect(kjToKcal(0)).toBe(0);
+  });
+
+  test("saveFoodOverride, loadFoodOverrides, loadContext, and deleteFoodOverride update and restore foodById", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "hp-food-ov-"));
+    try {
+      const builtIn = builtInFoodById("canned_tuna_water")!;
+      expect(builtIn).toBeDefined();
+      const origKcal = builtIn.kcal;
+      const origSodium = builtIn.sodium;
+
+      expect(foodOverridesPath(dir)).toBe(join(dir, "cooking", "food-overrides.json"));
+
+      const bad = await saveFoodOverride("not_a_real_food", { kcal: 100 }, dir, now);
+      expect(bad.ok).toBe(false);
+
+      const saved = await saveFoodOverride(
+        "canned_tuna_water",
+        { kcal: kjToKcal(377), sodium: 188, note: "Local can label" },
+        dir,
+        now,
+      );
+      expect(saved.ok).toBe(true);
+      expect(foodById("canned_tuna_water")?.kcal).toBe(90.1);
+      expect(foodById("canned_tuna_water")?.sodium).toBe(188);
+      expect(foodById("canned_tuna_water")?.source).toEqual({ kind: "label", note: "Local can label" });
+      // Built-in record stays untouched
+      expect(builtInFoodById("canned_tuna_water")?.kcal).toBe(origKcal);
+      expect(builtInFoodById("canned_tuna_water")?.sodium).toBe(origSodium);
+
+      // Clear runtime cache and reload via loadFoodOverrides / loadContext
+      holdFoodLabelOverrides({});
+      expect(foodById("canned_tuna_water")?.kcal).toBe(origKcal);
+
+      await loadFoodOverrides(dir);
+      expect(foodById("canned_tuna_water")?.kcal).toBe(90.1);
+      expect(foodById("canned_tuna_water")?.sodium).toBe(188);
+
+      holdFoodLabelOverrides({});
+      await loadContext(dir, now);
+      expect(foodById("canned_tuna_water")?.kcal).toBe(90.1);
+      expect(foodById("canned_tuna_water")?.sodium).toBe(188);
+
+      const removed = await deleteFoodOverride("canned_tuna_water", dir);
+      expect(removed.ok).toBe(true);
+      expect(foodById("canned_tuna_water")?.kcal).toBe(origKcal);
+      expect(foodById("canned_tuna_water")?.sodium).toBe(origSodium);
+    } finally {
+      holdFoodLabelOverrides({});
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -242,8 +342,47 @@ describe("inventory helpers", () => {
       },
     });
     expect(parsed.items.chicken_breast).toMatchObject({ foodId: "chicken_breast", grams: 401, where: "fridge" });
+    expect(parsed.items.chicken_breast!.source).toBeUndefined();
     expect(parsed.items.bad_grams).toBeUndefined();
     expect(parsed.items.frozen_shrimp).toMatchObject({ foodId: "frozen_shrimp", grams: 200, where: "freezer" });
+  });
+
+  test("InventoryItem.source parsing, isCondimentOrOil, and sufficient semantics in inventoryToHaveMap (P3-2)", () => {
+    const parsed = parseInventory({
+      updatedAt: ts,
+      items: {
+        chicken_breast: { foodId: "chicken_breast", grams: 450, where: "fridge", source: "measured" },
+        broccoli: { foodId: "broccoli", grams: 300, where: "fridge", source: "estimated" },
+        light_soy_sauce: { foodId: "light_soy_sauce", grams: 100, where: "pantry", source: "sufficient" },
+        olive_oil: { foodId: "olive_oil", grams: 200, where: "pantry" },
+        salt: { foodId: "salt", grams: 50, where: "pantry", source: "measured" },
+        rice_cooked: { foodId: "rice_cooked", grams: 1000, where: "pantry", source: "bad_source" },
+        canned_tuna_water: { foodId: "canned_tuna_water", grams: 240, where: "pantry", source: "measured" },
+        empty_oil: { foodId: "canola_oil", grams: 0, where: "pantry", source: "sufficient" },
+      },
+    });
+    expect(parsed.items.chicken_breast?.source).toBe("measured");
+    expect(parsed.items.broccoli?.source).toBe("estimated");
+    expect(parsed.items.light_soy_sauce?.source).toBe("sufficient");
+    expect(parsed.items.olive_oil?.source).toBeUndefined();
+    expect(parsed.items.rice_cooked?.source).toBeUndefined();
+
+    expect(isCondimentOrOil(foodById("light_soy_sauce")!)).toBe(true);
+    expect(isCondimentOrOil(foodById("olive_oil")!)).toBe(true);
+    expect(isCondimentOrOil(foodById("salt")!)).toBe(true);
+    expect(isCondimentOrOil(foodById("chicken_breast")!)).toBe(false);
+    expect(isCondimentOrOil(foodById("rice_cooked")!)).toBe(false);
+    expect(isCondimentOrOil(foodById("canned_tuna_water")!)).toBe(false);
+
+    expect(inventoryToHaveMap(parsed)).toEqual({
+      chicken_breast: 450,
+      broccoli: 300,
+      light_soy_sauce: 5000,
+      olive_oil: 5000,
+      salt: 5000,
+      rice_cooked: 2800,
+      canned_tuna_water: 240,
+    });
   });
 
   test("state saveInventory/loadInventory/loadContext persist inventory.json", async () => {

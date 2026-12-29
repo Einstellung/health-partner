@@ -78,6 +78,7 @@ export const BATCH_VEG_IDS: readonly string[] = [
   "zucchini",
   "cauliflower",
   "kelp_knot",
+  "wood_ear",
 ];
 
 export const FRESH_VEG_IDS: readonly string[] = [
@@ -308,6 +309,12 @@ function routesForFood(foodId: string, kind: ComponentKind, grams?: number): Met
   if (foodId === "kelp_knot") {
     return [
       { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" },
+    ];
+  }
+  if (foodId === "wood_ear") {
+    return [
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "干木耳提前泡发洗净去蒂，沸水焯烫 2–3 分钟捞出沥干", en: "soak dried wood ear, wash, blanch 2–3 min in boiling water and drain" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "泡发木耳洗净加一勺水盖盖微波 2 分钟", en: "microwave soaked wood ear covered with a splash of water 2 min" },
     ];
   }
   if (READY_TO_EAT.has(foodId)) {

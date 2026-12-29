@@ -9,14 +9,30 @@ import type { StoragePlan } from "./planner/storage";
 
 export type InventoryPlace = "fridge" | "freezer" | "pantry";
 
+export type InventoryAmountSource = "measured" | "estimated" | "sufficient";
+
 const INVENTORY_PLACES: ReadonlySet<string> = new Set(["fridge", "freezer", "pantry"]);
+const INVENTORY_SOURCES: ReadonlySet<string> = new Set(["measured", "estimated", "sufficient"]);
 
 export interface InventoryItem {
   foodId: string;
   grams: number;
   where: InventoryPlace;
+  source?: InventoryAmountSource;
   note?: string;
   updatedAt: string;
+}
+
+export function isCondimentOrOil(food: Food): boolean {
+  return (
+    food.roles.includes("sauce") ||
+    food.roles.includes("fat") ||
+    !!food.assumedHome ||
+    (food.category === "pantry" &&
+      !food.boughtDry &&
+      !food.roles.includes("protein") &&
+      !food.roles.includes("staple"))
+  );
 }
 
 export interface CookingInventory {
@@ -58,10 +74,15 @@ export function parseInventory(raw: unknown): CookingInventory {
           : food
             ? defaultPlaceForFood(food)
             : "pantry";
+      const source: InventoryAmountSource | undefined =
+        typeof value.source === "string" && INVENTORY_SOURCES.has(value.source)
+          ? (value.source as InventoryAmountSource)
+          : undefined;
       const item: InventoryItem = {
         foodId,
         grams,
         where,
+        ...(source ? { source } : {}),
         updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
         ...(typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}),
       };
@@ -75,6 +96,11 @@ export function inventoryToHaveMap(inv: CookingInventory): Record<string, number
   const have: Record<string, number> = {};
   for (const item of Object.values(inv.items)) {
     if (item.grams <= 0) continue;
+    const food = foodById(item.foodId);
+    if (item.source === "sufficient" || (food && isCondimentOrOil(food))) {
+      have[item.foodId] = Math.max(item.grams, 5000);
+      continue;
+    }
     have[item.foodId] = dryToPlannedGrams(item.foodId, item.grams);
   }
   return have;

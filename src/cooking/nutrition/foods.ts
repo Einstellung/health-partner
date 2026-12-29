@@ -217,6 +217,7 @@ const BY_ID: ReadonlyMap<string, Food> = new Map(FOODS.map((f) => [f.id, f]));
 
 let userFoodsList: readonly Food[] = [];
 let userFoodById: ReadonlyMap<string, Food> = new Map();
+let foodOverrideById: ReadonlyMap<string, Food> = new Map();
 
 export function holdUserFoods(foods: readonly Food[]): void {
   userFoodsList = [...foods];
@@ -225,6 +226,18 @@ export function holdUserFoods(foods: readonly Food[]): void {
 
 export function userFoods(): readonly Food[] {
   return userFoodsList;
+}
+
+export function holdFoodOverrides(overrides: ReadonlyMap<string, Food>): void {
+  foodOverrideById = new Map(overrides);
+}
+
+export function foodOverrides(): ReadonlyMap<string, Food> {
+  return foodOverrideById;
+}
+
+export function builtInFoodById(id: string): Food | undefined {
+  return BY_ID.get(id);
 }
 
 const norm = (s: string) => s.trim().replace(/\s+/g, "").replace(/\(/g, "（").replace(/\)/g, "）").toLowerCase();
@@ -245,7 +258,7 @@ const BY_NAME: ReadonlyMap<string, Food> = (() => {
 })();
 
 export function foodById(id: string): Food | undefined {
-  return BY_ID.get(id) ?? userFoodById.get(id);
+  return foodOverrideById.get(id) ?? BY_ID.get(id) ?? userFoodById.get(id);
 }
 
 /** Generic pantry/everyday query aliases mapped to one or more food ids (keyed by norm(query)). */
@@ -271,6 +284,13 @@ export const GENERIC_CATEGORY_ALIASES: Readonly<Record<string, readonly string[]
   鸡里脊: ["chicken_tender"],
   鸡里脊肉: ["chicken_tender"],
   鸡小胸: ["chicken_tender"],
+  鸡肉丁: ["chicken_breast", "chicken_thigh"],
+  鸡丁: ["chicken_breast", "chicken_thigh"],
+  干黑豆: ["black_soybean_dry"],
+  "黑豆（干）": ["black_soybean_dry"],
+  干黄豆: ["soybean_dry"],
+  红菜椒: ["red_bell_pepper"],
+  红甜椒: ["red_bell_pepper"],
 };
 
 /** True when a normalized query names a generic multi-option category (e.g. 醋, 酱油, 食用油). */
