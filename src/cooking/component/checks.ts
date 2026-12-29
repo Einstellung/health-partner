@@ -29,7 +29,15 @@ import { canBatchFood, canUseComponentFood, isRiceFood } from "./catalog";
 import { sauceBlocked, sauceById } from "./sauces";
 import { componentBatchRawRange, componentPackList, solveComponentDraft, type SolvedComponentPlan } from "./solve";
 import { planComponentStorage } from "./storage";
-import { isBatchRef, type ComponentDraft, type ComponentKind, type ComponentPlate, type ComponentRef } from "./types";
+import {
+  ALL_COMPONENT_MEALS,
+  draftIncludesMeal,
+  isBatchRef,
+  type ComponentDraft,
+  type ComponentKind,
+  type ComponentPlate,
+  type ComponentRef,
+} from "./types";
 
 export type ComponentRule =
   | DraftRule
@@ -383,27 +391,34 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
     }
   };
 
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+
   draft.days.forEach((d, idx) => {
     const day = idx + 1;
-    const bf = lib.dish(d.breakfast);
-    if (!bf || bf.role !== "breakfast") {
-      const block = lib.blocked(d.breakfast);
-      out.push({
-        rule: block ? "dish_blocked" : "dish",
-        day,
-        slot: "breakfast",
-        ...(block ? { food: block.food } : {}),
-        message: block
-          ? `Day ${day} breakfast (${d.breakfast}) is blocked by ${block.food}.`
-          : `Day ${day}: invalid or missing breakfast "${d.breakfast}".`,
-      });
+    if (includeBreakfast) {
+      const bf = lib.dish(d.breakfast);
+      if (!bf || bf.role !== "breakfast") {
+        const block = lib.blocked(d.breakfast);
+        out.push({
+          rule: block ? "dish_blocked" : "dish",
+          day,
+          slot: "breakfast",
+          ...(block ? { food: block.food } : {}),
+          message: block
+            ? `Day ${day} breakfast (${d.breakfast}) is blocked by ${block.food}.`
+            : `Day ${day}: invalid or missing breakfast "${d.breakfast}".`,
+        });
+      }
     }
-    for (const fId of d.fruit) {
-      const f = foodById(fId);
-      if (!f?.roles.includes("fruit")) {
-        out.push({ rule: "fruit_food", day, food: fId, message: `Day ${day}: "${fId}" is not a valid fruit.` });
-      } else if (lib.foodBlocked(fId)) {
-        out.push({ rule: "dish_blocked", day, food: fId, message: `Day ${day}: fruit ${fId} is blocked.` });
+    if (includeSnack) {
+      for (const fId of d.fruit) {
+        const f = foodById(fId);
+        if (!f?.roles.includes("fruit")) {
+          out.push({ rule: "fruit_food", day, food: fId, message: `Day ${day}: "${fId}" is not a valid fruit.` });
+        } else if (lib.foodBlocked(fId)) {
+          out.push({ rule: "dish_blocked", day, food: fId, message: `Day ${day}: fruit ${fId} is blocked.` });
+        }
       }
     }
     checkPlate(day, "lunch", d.lunch);
@@ -435,9 +450,19 @@ function structureProblems(draft: ComponentDraft, lib: PlanLibrary, ctx: DraftCo
 const mainLines = (d: SolvedDay) => [...d.meals.lunch.lines, ...d.meals.dinner.lines];
 const dayLines = (d: SolvedDay) => [...d.meals.breakfast.lines, ...mainLines(d), ...d.fruit, ...d.snack];
 
-function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: readonly PackLine[]): ComponentProblem[] {
+const SOFT_SODIUM_TARGET_MG = 1800;
+
+function solvedProblems(
+  plan: SolvedComponentPlan,
+  draft: ComponentDraft,
+  lib: PlanLibrary,
+  shopping: readonly PackLine[],
+): ComponentProblem[] {
   const out: ComponentProblem[] = [];
   const n = plan.days.length;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  const isPartialMeals = !includeBreakfast || !includeSnack;
   const meals = plan.days.flatMap((d) =>
     (["breakfast", "lunch", "dinner"] as const).map((slot) => ({ day: d.day, slot, lines: d.meals[slot].lines })),
   );
@@ -449,6 +474,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
   if (red.length > redMeatCap(n)) {
     out.push({
       rule: "red_meat",
+      severity: "warning",
       message: `Red meat appears in ${red.length} main meals; a ${n}-day plan allows at most ${redMeatCap(n)}.`,
       over: red.length - redMeatCap(n),
     });
@@ -462,6 +488,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
     if (!legumeDay.slice(start, start + span).some(Boolean)) {
       out.push({
         rule: "legumes",
+        severity: "warning",
         day: start + 1,
         over: 1,
         message: `No beans, tofu, or soy milk in ${span === n ? "the plan" : `Days ${start + 1}..${start + span}`}.`,
@@ -521,17 +548,20 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
     const kinds = vegOf(dayLines(d)).kinds;
     for (const k of kinds) allVegKinds.add(k);
     if (kinds.size < 2) {
-      out.push({ rule: "veg_variety", day: d.day, over: 2 - kinds.size, message: `Day ${d.day} has only ${kinds.size} vegetable kind; needs >= 2.` });
+      out.push({ rule: "veg_variety", severity: "warning", day: d.day, over: 2 - kinds.size, message: `Day ${d.day} has only ${kinds.size} vegetable kind; needs >= 2.` });
     }
 
-    const fruit = d.fruit.length + d.meals.breakfast.lines.filter((l) => l.role === "fruit").length;
-    if (fruit < FRUIT_PORTIONS.min || fruit > FRUIT_PORTIONS.max) {
-      out.push({ rule: "fruit", day: d.day, over: Math.abs(fruit - 2), message: `Day ${d.day} has ${fruit} fruit portions (needs ${FRUIT_PORTIONS.min}..${FRUIT_PORTIONS.max}).` });
+    if (includeSnack) {
+      const fruit = d.fruit.length + d.meals.breakfast.lines.filter((l) => l.role === "fruit").length;
+      if (fruit < FRUIT_PORTIONS.min || fruit > FRUIT_PORTIONS.max) {
+        out.push({ rule: "fruit", severity: "warning", day: d.day, over: Math.abs(fruit - 2), message: `Day ${d.day} has ${fruit} fruit portions (needs ${FRUIT_PORTIONS.min}..${FRUIT_PORTIONS.max}).` });
+      }
     }
 
     if (!hasCalciumSource(dayLines(d))) {
       out.push({
         rule: "calcium",
+        severity: "warning",
         day: d.day,
         over: 1 - calciumSources(dayLines(d)),
         message: `Day ${d.day} lacks a full calcium source (milk, yogurt, firm/dried tofu, sesame paste, sardines, or bok choy/gai lan).`,
@@ -544,30 +574,39 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
         over: d.totals.sodium - DAY_SODIUM_MG,
         message: `Day ${d.day} sodium is ${g(d.totals.sodium)}mg (max ${DAY_SODIUM_MG}mg).`,
       });
+    } else if (d.totals.sodium > SOFT_SODIUM_TARGET_MG) {
+      out.push({
+        rule: "sodium",
+        severity: "warning",
+        day: d.day,
+        over: d.totals.sodium - SOFT_SODIUM_TARGET_MG,
+        message: `Day ${d.day} sodium is ${g(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG}mg).`,
+      });
     }
     if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
+        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: DAY_PROTEIN_FLOOR * d.target.protein - d.totals.protein,
         message: `Day ${d.day} protein ${g(d.totals.protein)}g is below 90% of ${g(d.target.protein)}g.`,
       });
     }
-    const maxProtein = Math.max(
-      d.target.protein * 1.32,
-      (d.target.proteinCap ?? d.target.protein * 1.32) + 5,
-    );
-    if (d.totals.protein > maxProtein) {
+    const highProteinThreshold = Math.round(d.target.protein * 1.15);
+    if (d.totals.protein > highProteinThreshold) {
+      const excess = Math.round(d.totals.protein - d.target.protein);
       out.push({
         rule: "protein_high",
+        severity: "warning",
         day: d.day,
-        over: d.totals.protein - maxProtein,
-        message: `Day ${d.day} protein ${g(d.totals.protein)}g exceeds upper limit ${g(maxProtein)}g (target ${g(d.target.protein)}g).`,
+        over: excess,
+        message: `Day ${d.day} protein ${g(d.totals.protein)}g is +${excess}g over target ${g(d.target.protein)}g (>115% threshold ${highProteinThreshold}g).`,
       });
     }
     if (d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
       out.push({
         rule: "kcal",
+        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: DAY_KCAL_FLOOR * d.target.kcal - d.totals.kcal,
         message: `Day ${d.day} calories ${g(d.totals.kcal)} kcal are below 90% of ${g(d.target.kcal)} kcal.`,
@@ -576,6 +615,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
     if (d.totals.fat < d.target.fatFloor - 1) {
       out.push({
         rule: "fat",
+        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: d.target.fatFloor - d.totals.fat,
         message: `Day ${d.day} fat ${g(d.totals.fat)}g is below fat floor ${g(d.target.fatFloor)}g.`,
@@ -586,6 +626,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
   if (allVegKinds.size < vegKindsMinimum(n)) {
     out.push({
       rule: "veg_variety",
+      severity: "warning",
       over: vegKindsMinimum(n) - allVegKinds.size,
       message: `Plan has ${allVegKinds.size} vegetable kinds; needs >= ${vegKindsMinimum(n)}.`,
     });
@@ -596,6 +637,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
   if (pKinds.size < proteinKindsMinimum(n)) {
     out.push({
       rule: "protein_variety",
+      severity: "warning",
       over: proteinKindsMinimum(n) - pKinds.size,
       message: `Plan uses ${pKinds.size} protein categories; needs >= ${proteinKindsMinimum(n)}.`,
     });
@@ -613,6 +655,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
     if (at.size > maxPerProtein) {
       out.push({
         rule: "same_protein",
+        severity: "warning",
         food,
         over: at.size - maxPerProtein,
         message: `${food} appears in ${at.size} main meals (max ${maxPerProtein}).`,
@@ -631,7 +674,7 @@ function solvedProblems(plan: SolvedComponentPlan, lib: PlanLibrary, shopping: r
     }),
   ).length;
   if (canFish && fishCount < fishWanted) {
-    out.push({ rule: "fish", over: fishWanted - fishCount, message: `Plan needs at least ${fishWanted} fish/seafood meal(s).` });
+    out.push({ rule: "fish", severity: "warning", over: fishWanted - fishCount, message: `Plan needs at least ${fishWanted} fish/seafood meal(s).` });
   }
 
   for (const line of shopping) {
@@ -667,6 +710,25 @@ export function checkComponentDraft(
       ? null
       : planComponentStorage({ draft, plan, shopping, profile: ctx.profile, library: lib, people });
   const notes: string[] = [];
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  if (!includeBreakfast || !includeSnack) {
+    const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
+    const zh = getLocale() === "zh-CN";
+    for (const d of plan.days) {
+      const kcalDiff = Math.round(d.target.kcal - d.totals.kcal);
+      const protDiff = Math.round(d.target.protein - d.totals.protein);
+      const kcalTextZh = kcalDiff >= 0 ? `差 ${kcalDiff} kcal` : `超出 ${-kcalDiff} kcal`;
+      const protTextZh = protDiff >= 0 ? `差 ${protDiff}g 蛋白` : `超出 ${-protDiff}g 蛋白`;
+      const kcalTextEn = kcalDiff >= 0 ? `${kcalDiff} kcal short` : `${-kcalDiff} kcal over`;
+      const protTextEn = protDiff >= 0 ? `${protDiff}g protein short` : `${-protDiff}g protein over`;
+      notes.push(
+        zh
+          ? `第 ${d.day} 天仅规划 ${includedLabels.join("、")}：已排 ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g 蛋白（较全天目标${kcalTextZh}，${protTextZh}）。`
+          : `Day ${d.day} covers ${includedLabels.join(", ")} only: planned ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g protein (vs full-day target: ${kcalTextEn}, ${protTextEn}).`,
+      );
+    }
+  }
   for (const d of plan.days) {
     if (d.snack.length) {
       const what = d.snack.map((l) => `${foodById(l.food)?.zh ?? l.food} ${g(l.grams)}g`).join(" + ");
@@ -678,7 +740,7 @@ export function checkComponentDraft(
     }
   }
   return {
-    problems: solvedProblems(plan, lib, shopping),
+    problems: solvedProblems(plan, draft, lib, shopping),
     notes,
     draft,
     plan,

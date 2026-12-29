@@ -3,6 +3,10 @@ import type { DraftAsked, DraftSession, MainSlot, MealAt } from "../planner/draf
 
 export type ComponentKind = "protein" | "staple" | "veg";
 
+export type ComponentMealSlot = "breakfast" | "lunch" | "dinner" | "snack";
+
+export const ALL_COMPONENT_MEALS: readonly ComponentMealSlot[] = ["breakfast", "lunch", "dinner", "snack"];
+
 export type ComponentCookMethod =
   | "steam"
   | "simmer"
@@ -65,6 +69,11 @@ export interface ComponentDraft {
   batches: ComponentBatch[];
   sessions: DraftSession[];
   asked?: DraftAsked;
+  meals?: ComponentMealSlot[];
+}
+
+export function draftIncludesMeal(draft: Pick<ComponentDraft, "meals">, slot: ComponentMealSlot): boolean {
+  return !draft.meals?.length || draft.meals.includes(slot);
 }
 
 export function isBatchRef(ref: ComponentRef): ref is { batch: string } {
@@ -206,10 +215,20 @@ export function parseComponentDraft(raw: unknown): ComponentDraft {
     };
   });
 
+  const validMeals = new Set<string>(ALL_COMPONENT_MEALS);
+  const parsedMeals = [
+    ...new Set(
+      list(r.meals)
+        .map(str)
+        .filter((s): s is ComponentMealSlot => validMeals.has(s)),
+    ),
+  ];
+
   return {
     days,
     batches,
     sessions,
     ...(Object.keys(asked).length ? { asked } : {}),
+    ...(parsedMeals.length ? { meals: parsedMeals } : {}),
   };
 }

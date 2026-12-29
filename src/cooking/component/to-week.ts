@@ -14,7 +14,7 @@ import { freshFinishText, pickMethodForFood } from "./catalog";
 import { checkComponentDraft, type ComponentDraftResult } from "./checks";
 import { sauceById } from "./sauces";
 import { componentPackList, roundStoredGrams, type ComponentPlanLine, type SolvedComponentPlan } from "./solve";
-import { isBatchRef, parseComponentDraft, type ComponentDraft, type ComponentPlate } from "./types";
+import { draftIncludesMeal, isBatchRef, parseComponentDraft, type ComponentDraft, type ComponentPlate } from "./types";
 
 const PART_AT = { morning: 0, afternoon: 1, evening: 2 } as const;
 const SLOT_AT = { lunch: 0.5, dinner: 1.5 } as const;
@@ -157,19 +157,24 @@ export function dayPlansFromComponentSolved(
   start: string,
 ): DayPlan[] {
   const isZh = zh();
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
   return plan.days.map((solved, idx) => {
     const d = draft.days[idx]!;
-    const bfDish = lib.dish(d.breakfast);
-    const bfItems = items(solved.meals.breakfast.lines as ComponentPlanLine[]);
-    const breakfast: Meal = {
-      mode: "make",
-      name: bfDish ? (isZh ? bfDish.name : bfDish.nameEn) : d.breakfast,
-      searchName: (bfDish?.nameEn ?? d.breakfast).toLowerCase(),
-      method: bfDish ? (isZh ? bfDish.summary : bfDish.summaryEn) : "",
-      minutes: bfDish?.activeMin ?? 5,
-      items: bfItems,
-      solved: bfItems,
-    };
+    const bfDish = includeBreakfast ? lib.dish(d.breakfast) : undefined;
+    const bfItems = includeBreakfast ? items(solved.meals.breakfast.lines as ComponentPlanLine[]) : [];
+    const breakfast: Meal =
+      !includeBreakfast || (!d.breakfast && bfItems.length === 0)
+        ? { mode: "skip" }
+        : {
+            mode: "make",
+            name: bfDish ? (isZh ? bfDish.name : bfDish.nameEn) : d.breakfast,
+            searchName: (bfDish?.nameEn ?? d.breakfast).toLowerCase(),
+            method: bfDish ? (isZh ? bfDish.summary : bfDish.summaryEn) : "",
+            minutes: bfDish?.activeMin ?? 5,
+            items: bfItems,
+            solved: bfItems,
+          };
 
     const makePlate = (slot: "lunch" | "dinner"): Meal => {
       const plate = d[slot];
@@ -186,7 +191,7 @@ export function dayPlansFromComponentSolved(
       };
     };
 
-    const extra = [...solved.fruit, ...solved.snack];
+    const extra = includeSnack ? [...solved.fruit, ...solved.snack] : [];
     const extraNames = [...new Set(extra.map((l) => foodById(l.food)).flatMap((f) => (f ? [shownName(f)] : [])))];
     const snackItems = items(extra as ComponentPlanLine[]);
     const snack: Meal = extra.length

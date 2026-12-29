@@ -20,10 +20,13 @@ import {
 import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./checks";
 import { allDippingSauces, sauceBlocked, sauceTotals } from "./sauces";
 import {
+  ALL_COMPONENT_MEALS,
+  draftIncludesMeal,
   isBatchRef,
   type ComponentBatch,
   type ComponentDraft,
   type ComponentKind,
+  type ComponentMealSlot,
   type ComponentRef,
 } from "./types";
 
@@ -83,8 +86,6 @@ const PRIMARY_PROTEIN_POOL = [
   "frozen_tilapia_fillet",
   "canned_tuna_water",
   "canned_salmon",
-  "spiced_dried_tofu",
-  "dried_tofu",
 ] as const;
 const PRIMARY_PROTEIN_SET: ReadonlySet<string> = new Set(PRIMARY_PROTEIN_POOL);
 const SECONDARY_PROTEIN_POOL = [...new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS])].filter(
@@ -303,11 +304,18 @@ function autoBatchRepeats(draft: ComponentDraft): void {
 export function fillComponentDraft(
   picks: ComponentDraft,
   ctx: DraftContext,
-  opts: { startOffset?: number; allowedMainProteins?: ReadonlySet<string>; respectStaples?: boolean } = {},
+  opts: {
+    startOffset?: number;
+    allowedMainProteins?: ReadonlySet<string>;
+    respectStaples?: boolean;
+    keepUserPlates?: boolean;
+  } = {},
 ): ComponentDraftResult {
   const lib = ctx.library ?? planLibrary(ctx.profile);
   const draft = cloneDraft(picks);
   const n = draft.days.length;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
   const proteinAllowedOnPlate = (fid: string) =>
     !lib.foodBlocked(fid) && (!opts.allowedMainProteins || opts.allowedMainProteins.has(fid));
 
@@ -347,9 +355,9 @@ export function fillComponentDraft(
   };
 
   const syncFruit = (dayIdx: number) => {
-    if (!fruits.length) return;
+    if (!includeSnack || !fruits.length) return;
     const d = draft.days[dayIdx]!;
-    const bfDish = lib.dish(d.breakfast);
+    const bfDish = includeBreakfast ? lib.dish(d.breakfast) : undefined;
     const own = bfDish?.ingredients.filter((l) => l.role === "fruit").length ?? 0;
     const want = Math.max(0, FRUIT_PORTIONS.min - own);
     while (d.fruit.length < want) {
@@ -359,7 +367,7 @@ export function fillComponentDraft(
 
   // Pick a lean reusable set of at most 2 breakfasts across unpinned days.
   const bfPool: Dish[] = [];
-  if (breakfasts.length) {
+  if (includeBreakfast && breakfasts.length) {
     const ranked1 = [...breakfasts].sort((a, b) => {
       const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
       if (loDiff !== 0) return loDiff;
@@ -389,14 +397,18 @@ export function fillComponentDraft(
 
   let unpinnedIdx = 0;
   draft.days.forEach((d, idx) => {
-    if (!d.breakfast && bfPool.length) {
+    if (includeBreakfast && !d.breakfast && bfPool.length) {
       d.breakfast = bfPool[unpinnedIdx % bfPool.length]!.id;
       unpinnedIdx++;
     }
-    if (!d.fruit.length && fruits.length) {
+    if (includeSnack && !d.fruit.length && fruits.length) {
       syncFruit(idx);
     }
   });
+
+  if (opts.keepUserPlates) {
+    return checkComponentDraft(draft, ctx, { storage: true });
+  }
 
   // Deterministic repair loop on solved problems.
   let res = checkComponentDraft(draft, ctx, { storage: false });
@@ -448,7 +460,7 @@ export function fillComponentDraft(
           changed = true;
           break;
         }
-        if (!pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || canDropDayLegume(p.day))) {
+        if (includeBreakfast && !pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || canDropDayLegume(p.day))) {
           const caBf =
             preferredBreakfasts.find((b) => breakfastCalcium(b) >= 1 && b.id !== d.breakfast) ??
             CALCIUM_BREAKFAST_PRIORITY.map((id) => preferredBreakfasts.find((b) => b.id === id)).find(Boolean);
@@ -479,12 +491,14 @@ export function fillComponentDraft(
       if (p.rule === "legumes" && p.day) {
         const targetDay = Math.min(n, p.day + Math.min(3, n) - 1);
         const d = draft.days[targetDay - 1]!;
-        const soyBf = preferredBreakfasts.find(
-          (b) =>
-            !pinnedBf.has(targetDay) &&
-            b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) &&
-            b.id !== d.breakfast,
-        );
+        const soyBf = includeBreakfast
+          ? preferredBreakfasts.find(
+              (b) =>
+                !pinnedBf.has(targetDay) &&
+                b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) &&
+                b.id !== d.breakfast,
+            )
+          : undefined;
         if (soyBf) {
           d.breakfast = soyBf.id;
           syncFruit(targetDay - 1);
@@ -576,7 +590,7 @@ export function fillComponentDraft(
           changed = true;
           break;
         }
-        if (!pinnedBf.has(p.day)) {
+        if (includeBreakfast && !pinnedBf.has(p.day)) {
           const lowerBf = [...preferredBreakfasts].sort((a, b) => bfSodium(a, p.day!) - bfSodium(b, p.day!))[0];
           if (lowerBf && lowerBf.id !== d.breakfast) {
             d.breakfast = lowerBf.id;
@@ -586,7 +600,7 @@ export function fillComponentDraft(
           }
         }
       }
-      if (p.rule === "leftover" && p.food) {
+      if (p.rule === "leftover" && p.food && includeBreakfast) {
         for (let idx = 0; idx < draft.days.length; idx++) {
           const dayNum = idx + 1;
           if (pinnedBf.has(dayNum)) continue;
@@ -603,45 +617,6 @@ export function fillComponentDraft(
           }
         }
         if (changed) break;
-      }
-      if (p.rule === "whole_grain" && !opts.respectStaples) {
-        const wgFood = ["quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla", "brown_rice_cooked"].find(
-          (id) => !lib.foodBlocked(id),
-        );
-        if (wgFood) {
-          for (const d of draft.days) {
-            for (const slot of ["lunch", "dinner"] as const) {
-              const st = d[slot].staple;
-              if (st && !isBatchRef(st) && !foodById(st.food)?.wholeGrain) {
-                d[slot].staple = { food: wgFood };
-                changed = true;
-                break;
-              }
-            }
-            if (changed) break;
-          }
-          if (!changed) {
-            // Fall back to replacing one meal slot of a batched non-whole-grain staple.
-            for (let idx = 0; idx < draft.days.length; idx++) {
-              const dayNum = idx + 1;
-              for (const slot of ["lunch", "dinner"] as const) {
-                const st = draft.days[idx]![slot].staple;
-                if (!st || !isBatchRef(st)) continue;
-                const batch = draft.batches.find((b) => b.id === st.batch);
-                if (!batch || foodById(batch.food)?.wholeGrain) continue;
-                draft.days[idx]![slot].staple = { food: wgFood };
-                batch.meals = batch.meals.filter((m) => !(m.day === dayNum && m.slot === slot));
-                if (batch.meals.length === 0) {
-                  draft.batches = draft.batches.filter((b) => b.id !== batch.id);
-                }
-                changed = true;
-                break;
-              }
-              if (changed) break;
-            }
-          }
-          if (changed) break;
-        }
       }
       if (p.rule === "kcal" && p.day) {
         const d = draft.days[p.day - 1]!;
@@ -669,6 +644,7 @@ export function fillComponentDraft(
 
 export interface AutoComponentOptions {
   days?: number;
+  meals?: ComponentMealSlot[];
   startOffset?: number;
   sessions?: number;      // optional 1 | 2 override
   prepDay?: number;
@@ -1042,11 +1018,15 @@ export function autoGenerateComponentDraft(
     rawReqByFood.set(fid, req);
   });
 
-  // Build candidate protein pool (deduplicated by PROTEIN_FAMILY when onlySet is absent)
-  const baseCatalogPool = [
-    ...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent),
-    ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent),
-  ];
+  // Build candidate protein pool (animal meat/poultry/seafood by default; deduplicated by PROTEIN_FAMILY when onlySet is absent)
+  const animalCategories = new Set(["meat", "poultry", "seafood"]);
+  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids].some((id) => {
+    const cat = foodById(id)?.proteinCategory;
+    return !!cat && !animalCategories.has(cat);
+  });
+  const baseCatalogPool = userRequestedNonMeat
+    ? [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent), ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)]
+    : [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)];
 
   const seedProteins = [...new Set([...reqRes.ids, ...preferProteins, ...rawOverrides.keys()])];
   const seenFamilies = new Set(seedProteins.map(proteinFamily));
@@ -1076,14 +1056,40 @@ export function autoGenerateComponentDraft(
   const fishWanted = seafoodIdsInLib.length > 0 ? fishMinimum(days) : 0;
   const maxRed = redMeatCap(days);
   const totalSlots = days * 2;
-  const maxConsecutive = Math.min(3, Math.max(1, Math.round(opts.maxConsecutive ?? 1)));
   const planMaxProtein = sameProteinMaxMeals(days);
+
+  // When a non-whitelist pool is constrained (e.g., dislikes: ["seafood"] on 7 days),
+  // top up with additional animal cuts from PRIMARY_PROTEIN_POOL before ever considering non-meat foods.
+  if (!onlySet) {
+    const estPerCap = Math.min(planMaxProtein, days <= 3 ? 2 : 3);
+    const poolCap = (ids: readonly string[]) => {
+      const nonRed = ids.filter((id) => foodById(id)?.proteinCategory !== "meat").length * estPerCap;
+      const hasRed = ids.some((id) => foodById(id)?.proteinCategory === "meat");
+      return nonRed + (hasRed ? maxRed : 0);
+    };
+    if (poolCap(proteinPool) < totalSlots) {
+      for (const id of rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)) {
+        if (!proteinPool.includes(id)) proteinPool.push(id);
+        if (poolCap(proteinPool) >= totalSlots) break;
+      }
+    }
+    if (poolCap(proteinPool) < totalSlots) {
+      for (const id of rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)) {
+        if (!proteinPool.includes(id)) proteinPool.push(id);
+        if (poolCap(proteinPool) >= totalSlots) break;
+      }
+    }
+  }
+
+  const maxConsecutive = Math.min(
+    3,
+    Math.max(1, Math.round(opts.maxConsecutive ?? (proteinPool.length >= 2 ? 1 : 2))),
+  );
   const rawMaxNeeded = rawReqs.reduce((m, r) => Math.max(m, r.safeMinMeals), 0);
-  const maxPerProtein = Math.min(
+  const baseMaxPerProtein = Math.min(
     planMaxProtein,
     Math.max(
       1,
-      rawMaxNeeded,
       Math.round(
         opts.maxPerProtein ??
           (days <= 3
@@ -1096,8 +1102,17 @@ export function autoGenerateComponentDraft(
       ),
     ),
   );
+  const capForProtein = (fid: string) => {
+    const req = rawReqByFood.get(fid);
+    return req ? Math.min(planMaxProtein, Math.max(baseMaxPerProtein, req.safeMinMeals)) : baseMaxPerProtein;
+  };
+  const maxPerProtein = Math.min(planMaxProtein, Math.max(baseMaxPerProtein, rawMaxNeeded));
   const maxBatchProteins = Math.min(3, Math.max(1, Math.round(opts.maxBatchProteins ?? 2)));
   const minKinds = proteinKindsMinimum(days);
+  const normalizedMeals = opts.meals?.length
+    ? [...new Set(opts.meals)].filter((m): m is ComponentMealSlot => ALL_COMPONENT_MEALS.includes(m))
+    : undefined;
+  const includeBreakfast = draftIncludesMeal({ meals: normalizedMeals }, "breakfast");
 
   // Mathematical infeasibility pre-checks (especially under --only-proteins)
   if (!conflicts.length && onlySet) {
@@ -1128,12 +1143,14 @@ export function autoGenerateComponentDraft(
       });
     }
     const kindsInOnly = new Set(onlyRes.ids.map((id) => foodById(id)?.proteinCategory).filter(Boolean));
-    const bfHasExtraKind = usableBreakfasts(lib).some((b) =>
-      b.ingredients.some((l) => {
-        const cat = foodById(l.food)?.proteinCategory;
-        return !!cat && !kindsInOnly.has(cat);
-      }),
-    );
+    const bfHasExtraKind =
+      includeBreakfast &&
+      usableBreakfasts(lib).some((b) =>
+        b.ingredients.some((l) => {
+          const cat = foodById(l.food)?.proteinCategory;
+          return !!cat && !kindsInOnly.has(cat);
+        }),
+      );
     if (kindsInOnly.size < minKinds && !bfHasExtraKind) {
       conflicts.push({
         code: "insufficient_protein_categories",
@@ -1258,163 +1275,207 @@ export function autoGenerateComponentDraft(
     cost: number;
   }
 
-  let beam: BeamNode[] = [{ picks: [], counts: {}, sessionCounts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
-  const BEAM_WIDTH = rawReqs.length ? 28 : 18;
+  const runBeam = (cfg: {
+    maxConsecutive: number;
+    fishWanted: number;
+    maxRed: number;
+    maxPerProteinOverride?: number;
+  }): BeamNode[] => {
+    let curBeam: BeamNode[] = [{ picks: [], counts: {}, sessionCounts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
+    const BEAM_WIDTH = rawReqs.length ? 28 : 18;
 
-  for (let slotIdx = 0; slotIdx < mealSlots.length; slotIdx++) {
-    const owner = slotSession[slotIdx] ?? null;
-    const day = mealSlots[slotIdx]!.day;
-    let remainingInSession = 0;
-    if (owner) {
-      for (let k = slotIdx + 1; k < mealSlots.length; k++) {
-        if (slotSession[k]?.id === owner.id) remainingInSession++;
-      }
-    }
-    const nextBeam: BeamNode[] = [];
-
-    for (const node of beam) {
-      const openBatches = owner ? (node.batchesUsedBySession[owner.id] ?? []) : [];
-      for (const p of candidatePool) {
-        const pf = foodById(p);
-        if (!pf) continue;
-        const pCount = node.counts[p] ?? 0;
-        if (pCount >= maxPerProtein) continue;
-        const isRed = pf.proteinCategory === "meat";
-        if (isRed && node.redUsed >= maxRed) continue;
-        if (consecutiveRunCount(node.picks, p) >= maxConsecutive) continue;
-
-        const rawReq = rawReqByFood.get(p);
-        if (rawReq) {
-          if (owner?.id !== rawReq.sessionId) continue;
-          if ((node.sessionCounts[`${owner.id}:${p}`] ?? 0) >= rawReq.absMax) continue;
-          const hasOtherRawOnDay = node.picks.some(
-            (picked, k) => mealSlots[k]!.day === day && picked.some((f) => f !== p && rawOverrides.has(f)),
-          );
-          if (hasOtherRawOnDay) continue;
+    for (let slotIdx = 0; slotIdx < mealSlots.length; slotIdx++) {
+      const owner = slotSession[slotIdx] ?? null;
+      const day = mealSlots[slotIdx]!.day;
+      let remainingInSession = 0;
+      if (owner) {
+        for (let k = slotIdx + 1; k < mealSlots.length; k++) {
+          if (slotSession[k]?.id === owner.id) remainingInSession++;
         }
-
-        const batchable = !!owner && canBatchFood(p, "protein").ok;
-        const nextBatchesBySession: Record<string, string[]> = { ...node.batchesUsedBySession };
-        if (owner && batchable && !openBatches.includes(p)) {
-          if (openBatches.length < maxBatchProteins) {
-            nextBatchesBySession[owner.id] = [...openBatches, p];
-          } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
-            continue;
-          }
-        }
-
-        const pushChoice = (foods: string[], comboBonus = 0) => {
-          const nextCounts = { ...node.counts };
-          const nextSessionCounts = owner ? { ...node.sessionCounts } : node.sessionCounts;
-          let addRed = 0;
-          let addFish = 0;
-          for (const fid of foods) {
-            nextCounts[fid] = (nextCounts[fid] ?? 0) + 1;
-            if (owner) {
-              const sk = `${owner.id}:${fid}`;
-              nextSessionCounts[sk] = (nextSessionCounts[sk] ?? 0) + 1;
-            }
-            const ff = foodById(fid);
-            if (ff?.proteinCategory === "meat") addRed++;
-            if (ff?.proteinCategory === "seafood") addFish++;
-          }
-          // Step cost (lower = better): favor raw/inventory/preferred/required proteins, keep distinct proteins lean, fill session batches to 2-3 meals.
-          let stepCost = 0;
-          const distinctSoFar = Object.keys(node.counts).length;
-          for (const fid of foods) {
-            const cnt = node.counts[fid] ?? 0;
-            const isBatchOpen = openBatches.includes(fid);
-            const cntInSession = owner ? (node.sessionCounts[`${owner.id}:${fid}`] ?? 0) : 0;
-            const fidRawReq = rawReqByFood.get(fid);
-            const invG = inventoryProteins.get(fid);
-            const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
-            if (fidRawReq && cntInSession < fidRawReq.safeMinMeals) stepCost -= 16;
-            else if (invTargetMeals > 0 && cnt < invTargetMeals) stepCost -= 10;
-            else if (cnt === 0 && requireSet.has(fid)) stepCost -= 14;
-            else if (cnt === 0 && preferSet.has(fid)) stepCost -= 10;
-            else if (cnt === 1 && preferSet.has(fid)) stepCost -= 5;
-            else if (isBatchOpen && cntInSession === 1) stepCost -= 8;
-            else if (isBatchOpen && cntInSession === 2) stepCost -= 3;
-            else if (cnt === 0) stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
-            else stepCost += cnt * 8;
-            if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
-              stepCost += 6;
-            }
-            if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
-              const f = foodById(fid);
-              if (foods.length === 1 && (f?.protein ?? 0) < 14) stepCost += 14;
-              if (cnt === 0 && f && leftoverChecked(f)) stepCost += 12;
-            }
-            if (recent.has(fid)) stepCost += 4;
-          }
-          nextBeam.push({
-            picks: [...node.picks, foods],
-            counts: nextCounts,
-            sessionCounts: nextSessionCounts,
-            redUsed: node.redUsed + addRed,
-            fishUsed: node.fishUsed + (addFish > 0 ? 1 : 0),
-            batchesUsedBySession: nextBatchesBySession,
-            cost: node.cost + stepCost + comboBonus,
-          });
-        };
-
-        pushChoice([p], 0);
       }
+      const nextBeam: BeamNode[] = [];
+
+      for (const node of curBeam) {
+        const openBatches = owner ? (node.batchesUsedBySession[owner.id] ?? []) : [];
+        for (const p of candidatePool) {
+          const pf = foodById(p);
+          if (!pf) continue;
+          const pCount = node.counts[p] ?? 0;
+          const pCap = cfg.maxPerProteinOverride ?? capForProtein(p);
+          if (pCount >= pCap) continue;
+          const isRed = pf.proteinCategory === "meat";
+          if (isRed && node.redUsed >= cfg.maxRed) continue;
+          if (consecutiveRunCount(node.picks, p) >= cfg.maxConsecutive) continue;
+
+          let rawDayPenalty = 0;
+          const rawReq = rawReqByFood.get(p);
+          if (rawReq) {
+            if (owner?.id !== rawReq.sessionId) continue;
+            if ((node.sessionCounts[`${owner.id}:${p}`] ?? 0) >= rawReq.absMax) continue;
+            const hasOtherRawOnDay = node.picks.some(
+              (picked, k) => mealSlots[k]!.day === day && picked.some((f) => f !== p && rawOverrides.has(f)),
+            );
+            if (hasOtherRawOnDay) {
+              if (sessions.length === 1 || rawReqs.length >= sessions.length) {
+                rawDayPenalty = 10;
+              } else {
+                continue;
+              }
+            }
+          }
+
+          const batchable = !!owner && canBatchFood(p, "protein").ok;
+          const nextBatchesBySession: Record<string, string[]> = { ...node.batchesUsedBySession };
+          if (owner && batchable && !openBatches.includes(p)) {
+            if (openBatches.length < maxBatchProteins) {
+              nextBatchesBySession[owner.id] = [...openBatches, p];
+            } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
+              continue;
+            }
+          }
+
+          const pushChoice = (foods: string[], comboBonus = 0) => {
+            const nextCounts = { ...node.counts };
+            const nextSessionCounts = owner ? { ...node.sessionCounts } : node.sessionCounts;
+            let addRed = 0;
+            let addFish = 0;
+            for (const fid of foods) {
+              nextCounts[fid] = (nextCounts[fid] ?? 0) + 1;
+              if (owner) {
+                const sk = `${owner.id}:${fid}`;
+                nextSessionCounts[sk] = (nextSessionCounts[sk] ?? 0) + 1;
+              }
+              const ff = foodById(fid);
+              if (ff?.proteinCategory === "meat") addRed++;
+              if (ff?.proteinCategory === "seafood") addFish++;
+            }
+            // Step cost (lower = better): favor raw/inventory/preferred/required proteins, keep distinct proteins lean, fill session batches to 2-3 meals.
+            let stepCost = 0;
+            const distinctSoFar = Object.keys(node.counts).length;
+            for (const fid of foods) {
+              const cnt = node.counts[fid] ?? 0;
+              const isBatchOpen = openBatches.includes(fid);
+              const cntInSession = owner ? (node.sessionCounts[`${owner.id}:${fid}`] ?? 0) : 0;
+              const fidRawReq = rawReqByFood.get(fid);
+              const invG = inventoryProteins.get(fid);
+              const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
+              if (fidRawReq && cntInSession < fidRawReq.safeMinMeals) stepCost -= 16;
+              else if (invTargetMeals > 0 && cnt < invTargetMeals) stepCost -= 10;
+              else if (cnt === 0 && requireSet.has(fid)) stepCost -= 14;
+              else if (cnt === 0 && preferSet.has(fid)) stepCost -= 10;
+              else if (cnt === 1 && preferSet.has(fid)) stepCost -= 5;
+              else if (isBatchOpen && cntInSession === 1) stepCost -= 8;
+              else if (isBatchOpen && cntInSession === 2) stepCost -= 3;
+              else if (cnt === 0)
+                stepCost += distinctSoFar >= (days >= 5 ? 5 : 3) ? 18 : distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
+              else stepCost += cnt * 8;
+              if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
+                stepCost += 6;
+              }
+              if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
+                const f = foodById(fid);
+                if (foods.length === 1 && (f?.protein ?? 0) < 14) stepCost += 14;
+                if (cnt === 0 && f && leftoverChecked(f)) stepCost += 12;
+              }
+              if (recent.has(fid)) stepCost += 4;
+            }
+            nextBeam.push({
+              picks: [...node.picks, foods],
+              counts: nextCounts,
+              sessionCounts: nextSessionCounts,
+              redUsed: node.redUsed + addRed,
+              fishUsed: node.fishUsed + (addFish > 0 ? 1 : 0),
+              batchesUsedBySession: nextBatchesBySession,
+              cost: node.cost + stepCost + comboBonus,
+            });
+          };
+
+          pushChoice([p], rawDayPenalty);
+        }
+      }
+
+      // Prune while keeping schedule diversity
+      nextBeam.sort((a, b) => a.cost - b.cost);
+      const kept: BeamNode[] = [];
+      const seenSig = new Set<string>();
+      for (const n of nextBeam) {
+        const sig = n.picks.map((x) => x.join("+")).join("|");
+        if (seenSig.has(sig)) continue;
+        seenSig.add(sig);
+        kept.push(n);
+        if (kept.length >= BEAM_WIDTH) break;
+      }
+      curBeam = kept;
+      if (!curBeam.length) break;
     }
 
-    // Prune while keeping schedule diversity
-    nextBeam.sort((a, b) => a.cost - b.cost);
-    const kept: BeamNode[] = [];
-    const seenSig = new Set<string>();
-    for (const n of nextBeam) {
-      const sig = n.picks.map((x) => x.join("+")).join("|");
-      if (seenSig.has(sig)) continue;
-      seenSig.add(sig);
-      kept.push(n);
-      if (kept.length >= BEAM_WIDTH) break;
-    }
-    beam = kept;
-    if (!beam.length) break;
-  }
+    const filtered = curBeam.filter((n) => {
+      for (const req of requireSet) {
+        if ((n.counts[req] ?? 0) < 1) return false;
+      }
+      if (cfg.fishWanted > 0 && n.fishUsed < cfg.fishWanted) return false;
+      for (const fid of rawOverrides.keys()) {
+        if ((n.counts[fid] ?? 0) < 1) return false;
+      }
+      for (const r of rawReqs) {
+        const cnt = n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0;
+        if (cnt < r.absMin || cnt > r.absMax) return false;
+      }
+      return true;
+    });
+    filtered.sort((a, b) => {
+      const safeGap = (n: BeamNode) =>
+        rawReqs.reduce(
+          (gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)),
+          0,
+        );
+      return safeGap(a) - safeGap(b) || a.cost - b.cost;
+    });
+    return filtered;
+  };
 
-  // Filter complete schedules that satisfy requireProteins, fishWanted, and raw overrides
-  const validSchedules = beam.filter((n) => {
-    for (const req of requireSet) {
-      if ((n.counts[req] ?? 0) < 1) return false;
-    }
-    if (fishWanted > 0 && n.fishUsed < fishWanted) return false;
-    for (const fid of rawOverrides.keys()) {
-      if ((n.counts[fid] ?? 0) < 1) return false;
-    }
-    for (const r of rawReqs) {
-      const cnt = n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0;
-      if (cnt < r.absMin || cnt > r.absMax) return false;
-    }
-    return true;
-  });
-  validSchedules.sort((a, b) => {
-    const safeGap = (n: BeamNode) =>
-      rawReqs.reduce(
-        (gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)),
-        0,
-      );
-    return safeGap(a) - safeGap(b) || a.cost - b.cost;
-  });
+  const validSchedules = runBeam({ maxConsecutive, fishWanted, maxRed });
 
   if (!validSchedules.length) {
+    const diagReasons: string[] = [];
+    const diagSuggestions: string[] = [];
+    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, fishWanted, maxRed }).length > 0) {
+      diagReasons.push(`maxConsecutive=${maxConsecutive} blocks valid schedules (relaxing to 2 succeeds).`);
+      diagSuggestions.push("Pass --max-consecutive 2 if repeating a protein back-to-back is acceptable.");
+    }
+    if (fishWanted > 0 && runBeam({ maxConsecutive, fishWanted: 0, maxRed }).length > 0) {
+      diagReasons.push(`fish>=${fishWanted} requirement blocks valid schedules (relaxing to 0 succeeds).`);
+      diagSuggestions.push("Add seafood (frozen_shrimp/salmon) or pass --exclude seafood for a seafood-free plan.");
+    }
+    if (maxRed < totalSlots && runBeam({ maxConsecutive, fishWanted, maxRed: totalSlots }).length > 0) {
+      diagReasons.push(`redMeatCap=${maxRed} blocks valid schedules (relaxing to ${totalSlots} succeeds).`);
+      diagSuggestions.push("Add poultry/seafood options or reduce red meat entries in --only-proteins / --require-proteins.");
+    }
+    if (!diagReasons.length && runBeam({ maxConsecutive: 2, fishWanted: 0, maxRed: totalSlots, maxPerProteinOverride: totalSlots }).length > 0) {
+      diagReasons.push("Combined constraints (maxConsecutive, fish minimum, redMeatCap, and maxPerProtein) leave no valid schedule.");
+      diagSuggestions.push("Relax --only-proteins to --prefer-proteins, pass --max-consecutive 2, or increase --days.");
+    }
+    if (!diagReasons.length && rawReqs.length > 0) {
+      diagReasons.push(`Raw pack constraints (${rawReqs.map((r) => `${r.food}=${r.rawG}g needs ${r.absMin}-${r.absMax} meals`).join(", ")}) cannot fit in the available session(s).`);
+      diagSuggestions.push("Increase --days, add a 2nd prep session (--sessions 2), or reduce --raw grams.");
+    }
     const failReasons = [
       `Could not find a ${days}-day schedule satisfying all constraints (redMeatCap=${maxRed}, maxConsecutive=${maxConsecutive}, maxPerProtein=${maxPerProtein}${fishWanted > 0 ? `, fish>=${fishWanted}` : ""}).`,
+      ...diagReasons,
     ];
+    const suggestions = diagSuggestions.length
+      ? diagSuggestions
+      : [
+          "Relax --only-proteins to --prefer-proteins or include more protein options.",
+          ...(maxConsecutive === 1 ? ["Try --max-consecutive 2 if adjacent same-protein meals are acceptable."] : []),
+        ];
     return {
       ok: false,
       result: emptyFailureResult(emptyDraft, failReasons),
       draft: emptyDraft,
       candidates: [],
       conflicts: failReasons.map((m) => ({ code: "schedule_infeasible", message: m })),
-      suggestions: [
-        "Relax --only-proteins to --prefer-proteins or include more protein options.",
-        ...(maxConsecutive === 1 ? ["Try --max-consecutive 2 if adjacent same-protein meals are acceptable."] : []),
-      ],
+      suggestions,
       notes,
     };
   }
@@ -1529,6 +1590,7 @@ export function autoGenerateComponentDraft(
     return {
       sessions: batches.length > 0 ? sessions : [],
       batches,
+      ...(normalizedMeals && normalizedMeals.length < ALL_COMPONENT_MEALS.length ? { meals: normalizedMeals } : {}),
       days: Array.from({ length: days }, (_, idx) => {
         const day = idx + 1;
         const lunchKey = `${day}:lunch`;
