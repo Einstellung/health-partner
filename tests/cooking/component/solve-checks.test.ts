@@ -1456,7 +1456,8 @@ describe("component solver & checks", () => {
       });
       expect(resZh.plan).not.toBeNull();
       expect(hardComponentProblems(resZh.problems)).toEqual([]);
-      expect(resZh.notes.some((n) => n.includes("仅规划") && n.includes("全天目标"))).toBe(true);
+      expect(resZh.notes.some((n) => n.includes("仅lunch、dinner") && n.includes("全天目标") && n.includes("脂肪"))).toBe(true);
+      expect(resZh.problems.some((p) => p.rule === "kcal" || p.rule === "protein" || p.rule === "fat")).toBe(false);
 
       for (const d of resZh.plan!.days) {
         expect(d.meals.breakfast.lines).toEqual([]);
@@ -1487,7 +1488,8 @@ describe("component solver & checks", () => {
         people: 1,
         library: lib,
       });
-      expect(resEn.notes.some((n) => n.includes("lunch, dinner only") && n.includes("full-day target"))).toBe(true);
+      expect(resEn.notes.some((n) => n.includes("lunch, dinner only") && n.includes("full-day target") && n.includes("F"))).toBe(true);
+      expect(resEn.problems.some((p) => p.rule === "kcal" || p.rule === "protein" || p.rule === "fat")).toBe(false);
     } finally {
       setLocale(prevLocale);
     }
@@ -1676,5 +1678,71 @@ describe("component solver & checks", () => {
       expect(naWarn!.severity).toBe("warning");
     }
     expect(hardComponentProblems(naRes.problems).some((p) => p.rule === "sodium")).toBe(false);
+  });
+
+  test("partial meals deduplicate kcal/protein/fat below-90% warnings while keeping actionable warnings and fat gap notes", () => {
+    const lib = planLibrary(PROFILE);
+    const targets = targetsFor(PROFILE, 1);
+    const draft = parseComponentDraft({
+      meals: ["lunch", "dinner"],
+      sessions: [{ id: "s1", day: 1, part: "morning" }],
+      batches: [],
+      days: [
+        {
+          breakfast: "",
+          lunch: {
+            proteins: [{ food: "chicken_breast" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_broccoli" }],
+            sauce: "lemon_herb_olive",
+          },
+          dinner: {
+            proteins: [{ food: "frozen_shrimp" }],
+            staple: { food: "rice_cooked" },
+            vegs: [{ food: "frozen_spinach" }],
+            sauce: "lemon_herb_olive",
+          },
+          fruit: [],
+        },
+      ],
+    });
+    const prevLocale = getLocale();
+    try {
+      setLocale("en");
+      const resEn = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resEn.plan).not.toBeNull();
+      expect(resEn.problems.some((p) => p.rule === "kcal")).toBe(false);
+      expect(resEn.problems.some((p) => p.rule === "protein")).toBe(false);
+      expect(resEn.problems.some((p) => p.rule === "fat")).toBe(false);
+      // Actionable warnings remain intact
+      expect(resEn.problems.some((p) => p.rule === "whole_grain")).toBe(true);
+      expect(resEn.problems.some((p) => p.rule === "calcium")).toBe(true);
+      // Single per-day gap note contains kcal, protein, and fat numbers
+      expect(resEn.notes.length).toBe(1);
+      expect(resEn.notes[0]).toMatch(/kcal \/ \d+g P \/ \d+g F; gap vs full-day target ~\d+ kcal \/ \d+g P/);
+      const day = resEn.plan!.days[0]!;
+      if (day.totals.fat < day.target.fatFloor && Math.round(day.target.fatFloor - day.totals.fat) > 0) {
+        expect(resEn.notes[0]).toMatch(/ \/ \d+g F for self-managed meals\.$/);
+      }
+
+      setLocale("zh-CN");
+      const resZh = checkComponentDraft(draft, {
+        profile: PROFILE,
+        targets,
+        startWeekday: START_WEEKDAY,
+        people: 1,
+        library: lib,
+      });
+      expect(resZh.notes.length).toBe(1);
+      expect(resZh.notes[0]).toMatch(/第 1 天（仅lunch、dinner）提供 \d+ kcal \/ \d+g 蛋白 \/ \d+g 脂肪，距全天目标还差约 \d+ kcal \/ \d+g 蛋白/);
+    } finally {
+      setLocale(prevLocale);
+    }
   });
 });

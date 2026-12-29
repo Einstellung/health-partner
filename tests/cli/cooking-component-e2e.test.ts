@@ -1465,3 +1465,149 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     }
   }
 });
+
+test("Round 2 Muse fixes E2E: 22-item real inventory auto, strict --staples validation, partial-meal deduplicated warnings", () => {
+  const prof = runCli([
+    "profile",
+    "set",
+    "--sex",
+    "m",
+    "--age",
+    "30",
+    "--height",
+    "175",
+    "--weight",
+    "70",
+    "--goal",
+    "maintain",
+    "--work",
+    "sedentary",
+    "--training-days",
+    "1,3,5",
+    "--training-time",
+    "evening",
+    "--people",
+    "1",
+    "--burners",
+    "2",
+    "--boxes",
+    "true",
+    "--kitchen",
+    "stove,microwave,pressure_cooker",
+    "--region",
+    "CN",
+  ]);
+  expect(prof.status).toBe(0);
+
+  // Populate 22-item real inventory
+  const invItems: string[][] = [
+    ["chicken_breast", "360"],
+    ["firm_tofu", "400"],
+    ["egg", "600"],
+    ["canned_tuna_water", "300"],
+    ["canned_chickpeas", "240"],
+    ["rice_cooked", "2000"],
+    ["frozen_broccoli", "500"],
+    ["frozen_spinach", "500"],
+    ["carrot", "400"],
+    ["tomato", "400"],
+    ["cucumber", "400"],
+    ["red_bell_pepper", "300"],
+    ["olive_oil"],
+    ["sesame_oil"],
+    ["reduced_salt_soy_sauce"],
+    ["rice_vinegar"],
+    ["black_vinegar"],
+    ["salt"],
+    ["ground_black_pepper"],
+    ["garlic_paste"],
+    ["ginger"],
+    ["sesame_paste"],
+  ];
+  for (const args of invItems) {
+    const res = runCli(["cooking", "inventory", "set", ...args]);
+    expect(res.status).toBe(0);
+  }
+
+  // 1. 22-item inventory + component auto --days 3 --meals lunch,dinner --staples rice_cooked --top 1 --dry-run
+  const invAuto = runCli([
+    "--lang",
+    "en",
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "3",
+    "--meals",
+    "lunch,dinner",
+    "--staples",
+    "rice_cooked",
+    "--top",
+    "1",
+    "--dry-run",
+  ]);
+  expect(invAuto.status).toBe(0);
+  const invAutoJson = JSON.parse(invAuto.stdout) as {
+    dryRun: boolean;
+    saved: boolean;
+    candidates: { draft: { days: { lunch: { staple: { batch?: string; food?: string } | null }; dinner: { staple: { batch?: string; food?: string } | null } }[]; batches: { id: string; food: string }[] }; notes: string[] }[];
+    notes: string[];
+  };
+  expect(invAutoJson.dryRun).toBe(true);
+  expect(invAutoJson.saved).toBe(false);
+  expect(invAutoJson.candidates.length).toBe(1);
+  const cand = invAutoJson.candidates[0]!;
+  for (const d of cand.draft.days) {
+    for (const sl of [d.lunch, d.dinner]) {
+      const st = sl.staple;
+      const food = st && "batch" in st && st.batch ? cand.draft.batches.find((b) => b.id === st.batch)?.food : st?.food;
+      expect(food).toBe("rice_cooked");
+    }
+  }
+
+  // 2. Invalid --staples white_rice_cooked fails loudly with unknown_staple and suggests rice_cooked
+  const badStaple = runCli([
+    "--lang",
+    "en",
+    "--json",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "3",
+    "--meals",
+    "lunch,dinner",
+    "--staples",
+    "white_rice_cooked",
+    "--no-inventory",
+    "--dry-run",
+  ]);
+  expect(badStaple.status).not.toBe(0);
+  const badText = badStaple.stdout + badStaple.stderr;
+  expect(badText).toContain("unknown_staple");
+  expect(badText).toContain("rice_cooked");
+  expect(badText).not.toContain("potato");
+
+  // 3. --meals lunch,dinner text output contains gap notes and omits below-90% / below fat floor warnings
+  const mealsText = runCli([
+    "--lang",
+    "en",
+    "cooking",
+    "component",
+    "auto",
+    "--days",
+    "3",
+    "--meals",
+    "lunch,dinner",
+    "--staples",
+    "rice_cooked",
+    "--top",
+    "1",
+    "--dry-run",
+  ]);
+  expect(mealsText.status).toBe(0);
+  expect(mealsText.stdout).toContain("gap vs full-day target");
+  expect(mealsText.stdout).not.toContain("below 90% of");
+  expect(mealsText.stdout).not.toContain("below fat floor");
+});

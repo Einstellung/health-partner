@@ -1350,6 +1350,7 @@ function formatComponentDraftText(
   extra?: {
     rawWarnings?: readonly { foodId: string; leftoverGrams: number; message: string }[];
     estimatedNote?: string | null;
+    extraNotes?: readonly string[];
   },
 ): string {
   const zh = isZh();
@@ -1428,11 +1429,12 @@ function formatComponentDraftText(
       lines.push(zh ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
     }
   });
-  if (result.notes.length) {
+  const allNotes = [...(extra?.extraNotes ?? []), ...result.notes];
+  if (allNotes.length) {
     lines.push(
       zh
-        ? `${isPartial ? "营养缺口/提示" : "备注"}：${result.notes.join("；")}`
-        : `${isPartial ? "Gap / Notes" : "Notes"}: ${result.notes.join("; ")}`,
+        ? `${isPartial ? "营养缺口/提示" : "备注"}：${allNotes.join("；")}`
+        : `${isPartial ? "Gap / Notes" : "Notes"}: ${allNotes.join("; ")}`,
     );
   }
   const advisoryWarnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
@@ -1658,6 +1660,11 @@ function formatCandidateListText(
   candidates: readonly AutoComponentCandidate[],
   lib: PlanLibrary,
   startDate: string,
+  extra?: {
+    inventoryGrams?: Readonly<Record<string, number>>;
+    extraNotes?: readonly string[];
+    estimatedNoteFor?: (planFoodIds: ReadonlySet<string>) => string | null;
+  },
 ): string {
   const zh = isZh();
   const lines: string[] = [
@@ -1702,7 +1709,19 @@ function formatCandidateListText(
       updatedAt: 0,
       phase: "proposed",
     };
-    const detailLines = formatComponentDraftText(dummyFile, cand.result, lib).split("\n").slice(1);
+    const rawWarnings = extra?.inventoryGrams
+      ? unusedInventoryRawWarnings(extra.inventoryGrams, cand.result.shopping)
+      : [];
+    const estimatedNote = extra?.estimatedNoteFor
+      ? extra.estimatedNoteFor(new Set(cand.result.shopping.map((l) => l.food)))
+      : null;
+    const detailLines = formatComponentDraftText(dummyFile, cand.result, lib, {
+      rawWarnings,
+      estimatedNote,
+      extraNotes: extra?.extraNotes,
+    })
+      .split("\n")
+      .slice(1);
     for (const dl of detailLines) lines.push(`  ${dl}`);
   });
   return lines.join("\n");
@@ -1856,12 +1875,24 @@ export async function autoComponentDraft(
     return true;
   };
 
+  const explicitRequireIds = new Set<string>();
+  for (const q of opts.requireProteins ?? []) {
+    const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+    if (exact) explicitRequireIds.add(exact.id);
+    for (const c of findFoodCandidates(q)) explicitRequireIds.add(c.id);
+  }
   const mergedPreferProteins = hints
-    ? [...new Set([...(opts.preferProteins ?? []), ...hints.preferProteins.filter(hintAllowedProtein)])]
+    ? [
+        ...new Set([
+          ...(opts.preferProteins ?? []),
+          ...hints.preferProteins.filter(hintAllowedProtein),
+          ...hints.requireProteins.filter(hintAllowedProtein),
+        ]),
+      ]
     : opts.preferProteins;
-  const mergedRequireProteins = hints
-    ? [...new Set([...(opts.requireProteins ?? []), ...hints.requireProteins.filter(hintAllowedProtein)])]
-    : opts.requireProteins;
+  const softRequireProteins = hints
+    ? hints.requireProteins.filter((id) => hintAllowedProtein(id) && !explicitRequireIds.has(id))
+    : [];
 
   const explicitRawIds = new Set<string>();
   for (const k of Object.keys(opts.raw ?? {})) {
@@ -1869,35 +1900,32 @@ export async function autoComponentDraft(
     if (exact) explicitRawIds.add(exact.id);
     for (const c of findFoodCandidates(k)) explicitRawIds.add(c.id);
   }
-  const mergedRaw: Record<string, number> = {};
+  const inventoryRaw: Record<string, number> = {};
   if (hints) {
     const people = profile.people ?? 1;
     for (const [id, g] of Object.entries(hints.raw)) {
       if (!hintAllowedProtein(id) || explicitRawIds.has(id)) continue;
       // Unit-counted foods (e.g. eggs: 600g = 12 eggs) and oversized packs should not be
-      // forced into a single batch pot; they remain in prefer/require/inventoryProteins.
+      // forced into a single batch pot; they remain in prefer/softRequire/inventoryProteins.
       if (foodById(id)?.unit) continue;
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && g > range.max) continue;
-      mergedRaw[id] = g;
+      inventoryRaw[id] = g;
     }
-    // P0-1: Also include fridge/freezer perishable batchable meats >= 180g (e.g. 360g chicken breast)
-    // so autoComponentDraft consumes them rather than leaving raw meat unused.
+    // Also include fridge/freezer perishable batchable proteins >= 180g (e.g. 360g chicken breast)
+    // as softRaw so autoComponentDraft consumes them rather than leaving raw meat unused.
     for (const item of Object.values(ctx.inventory.items)) {
       if (item.grams < 180) continue;
       if (item.where !== "fridge" && item.where !== "freezer") continue;
       const id = item.foodId;
-      if (id in mergedRaw || explicitRawIds.has(id) || !hintAllowedProtein(id)) continue;
+      if (id in inventoryRaw || explicitRawIds.has(id) || !hintAllowedProtein(id)) continue;
       const f = foodById(id);
       if (!f || f.unit || lib.foodBlocked(id)) continue;
       if (!canBatchFood(id, "protein").ok) continue;
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && item.grams > range.max) continue;
-      mergedRaw[id] = item.grams;
+      inventoryRaw[id] = item.grams;
     }
-  }
-  if (opts.raw) {
-    for (const [k, g] of Object.entries(opts.raw)) mergedRaw[k] = g;
   }
 
   const mergedInventoryProteins: Record<string, number> = {};
@@ -1925,8 +1953,10 @@ export async function autoComponentDraft(
     {
       ...opts,
       ...(mergedPreferProteins?.length ? { preferProteins: mergedPreferProteins } : {}),
-      ...(mergedRequireProteins?.length ? { requireProteins: mergedRequireProteins } : {}),
-      ...(Object.keys(mergedRaw).length ? { raw: mergedRaw } : {}),
+      ...(opts.requireProteins?.length ? { requireProteins: opts.requireProteins } : {}),
+      ...(softRequireProteins.length ? { softRequireProteins } : {}),
+      ...(opts.raw && Object.keys(opts.raw).length ? { raw: opts.raw } : {}),
+      ...(Object.keys(inventoryRaw).length ? { softRaw: inventoryRaw } : {}),
       ...(Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {}),
       ...(effectiveStaples ? { staples: effectiveStaples } : {}),
       ...(mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {}),
@@ -1966,6 +1996,10 @@ export async function autoComponentDraft(
 
   const isPreviewOnly = Boolean(opts.dryRun) || (opts.top ?? 1) > 1;
   if (isPreviewOnly) {
+    const invGrams = opts.useInventory !== false ? inventoryGramsMap(ctx.inventory) : undefined;
+    const rawWarnings = invGrams
+      ? unusedInventoryRawWarnings(invGrams, generated.result.shopping)
+      : [];
     return ok(
       {
         mode: "component",
@@ -1977,11 +2011,19 @@ export async function autoComponentDraft(
           score: c.score,
           draft: c.draft,
           totals: c.result.plan?.days.map((d) => d.totals) ?? [],
+          rawWarnings: invGrams ? unusedInventoryRawWarnings(invGrams, c.result.shopping) : [],
           notes: [...generated.notes, ...c.result.notes],
         })),
+        rawWarnings,
         notes: [...generated.notes, ...generated.result.notes],
       },
-      formatCandidateListText(generated.candidates, lib, startDate),
+      formatCandidateListText(generated.candidates, lib, startDate, {
+        ...(invGrams ? { inventoryGrams: invGrams } : {}),
+        ...(generated.notes.length ? { extraNotes: generated.notes } : {}),
+        ...(opts.useInventory !== false
+          ? { estimatedNoteFor: (planFoodIds) => estimatedInventoryNote(ctx.inventory, planFoodIds) }
+          : {}),
+      }),
     );
   }
 
@@ -2005,7 +2047,11 @@ export async function autoComponentDraft(
       : [];
   const planFoodIds = new Set(generated.result.shopping.map((l) => l.food));
   const estimatedNote = opts.useInventory !== false ? estimatedInventoryNote(ctx.inventory, planFoodIds) : null;
-  const summary = formatComponentDraftText(file, generated.result, lib, { rawWarnings, estimatedNote });
+  const summary = formatComponentDraftText(file, generated.result, lib, {
+    rawWarnings,
+    estimatedNote,
+    ...(generated.notes.length ? { extraNotes: generated.notes } : {}),
+  });
   if (opts.apply) {
     const applied = await applyDraft(root, now, { expectedMode: "component", draftId: file.draftId });
     if (!applied.ok) return applied;

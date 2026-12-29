@@ -583,10 +583,9 @@ function solvedProblems(
         message: `Day ${d.day} sodium is ${g(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG}mg).`,
       });
     }
-    if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
+    if (!isPartialMeals && d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
-        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: DAY_PROTEIN_FLOOR * d.target.protein - d.totals.protein,
         message: `Day ${d.day} protein ${g(d.totals.protein)}g is below 90% of ${g(d.target.protein)}g.`,
@@ -603,19 +602,17 @@ function solvedProblems(
         message: `Day ${d.day} protein ${g(d.totals.protein)}g is +${excess}g over target ${g(d.target.protein)}g (>115% threshold ${highProteinThreshold}g).`,
       });
     }
-    if (d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
+    if (!isPartialMeals && d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
       out.push({
         rule: "kcal",
-        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: DAY_KCAL_FLOOR * d.target.kcal - d.totals.kcal,
         message: `Day ${d.day} calories ${g(d.totals.kcal)} kcal are below 90% of ${g(d.target.kcal)} kcal.`,
       });
     }
-    if (d.totals.fat < d.target.fatFloor - 1) {
+    if (!isPartialMeals && d.totals.fat < d.target.fatFloor - 1) {
       out.push({
         rule: "fat",
-        ...(isPartialMeals ? { severity: "warning" as const } : {}),
         day: d.day,
         over: d.target.fatFloor - d.totals.fat,
         message: `Day ${d.day} fat ${g(d.totals.fat)}g is below fat floor ${g(d.target.fatFloor)}g.`,
@@ -715,17 +712,15 @@ export function checkComponentDraft(
   if (!includeBreakfast || !includeSnack) {
     const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
     const zh = getLocale() === "zh-CN";
+    const mealLabels = zh ? includedLabels.join("、") : includedLabels.join(", ");
     for (const d of plan.days) {
-      const kcalDiff = Math.round(d.target.kcal - d.totals.kcal);
-      const protDiff = Math.round(d.target.protein - d.totals.protein);
-      const kcalTextZh = kcalDiff >= 0 ? `差 ${kcalDiff} kcal` : `超出 ${-kcalDiff} kcal`;
-      const protTextZh = protDiff >= 0 ? `差 ${protDiff}g 蛋白` : `超出 ${-protDiff}g 蛋白`;
-      const kcalTextEn = kcalDiff >= 0 ? `${kcalDiff} kcal short` : `${-kcalDiff} kcal over`;
-      const protTextEn = protDiff >= 0 ? `${protDiff}g protein short` : `${-protDiff}g protein over`;
+      const kcalGap = Math.max(0, Math.round(d.target.kcal - d.totals.kcal));
+      const proteinGap = Math.max(0, Math.round(d.target.protein - d.totals.protein));
+      const fatGap = d.totals.fat < d.target.fatFloor ? Math.round(d.target.fatFloor - d.totals.fat) : 0;
       notes.push(
         zh
-          ? `第 ${d.day} 天仅规划 ${includedLabels.join("、")}：已排 ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g 蛋白（较全天目标${kcalTextZh}，${protTextZh}）。`
-          : `Day ${d.day} covers ${includedLabels.join(", ")} only: planned ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g protein (vs full-day target: ${kcalTextEn}, ${protTextEn}).`,
+          ? `第 ${d.day} 天（仅${mealLabels}）提供 ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g 蛋白 / ${g(d.totals.fat)}g 脂肪，距全天目标还差约 ${kcalGap} kcal / ${proteinGap}g 蛋白${fatGap > 0 ? ` / ${fatGap}g 脂肪` : ""}，可由未排餐次自行补充。`
+          : `Day ${d.day} (${mealLabels} only): ${g(d.totals.kcal)} kcal / ${g(d.totals.protein)}g P / ${g(d.totals.fat)}g F; gap vs full-day target ~${kcalGap} kcal / ${proteinGap}g P${fatGap > 0 ? ` / ${fatGap}g F` : ""} for self-managed meals.`,
       );
     }
   }

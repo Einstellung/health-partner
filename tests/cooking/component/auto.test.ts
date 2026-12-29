@@ -591,4 +591,77 @@ describe("autoGenerateComponentDraft", () => {
     expect(bad.conflicts!.map((c) => c.message).join(" ")).toMatch(/maxConsecutive|redMeatCap|fish|Raw pack/);
     expect(bad.suggestions!.length).toBeGreaterThan(0);
   });
+
+  test("22-item real inventory softRequireProteins/softRaw succeeds on 3d lunch+dinner and overflows gracefully with freeze note", () => {
+    // Realistic inventory: chicken_breast 360g + firm_tofu 400g + egg 600g + canned_tuna_water 300g + canned_chickpeas 240g
+    const okOut = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      preferProteins: ["chicken_breast", "firm_tofu", "egg", "canned_tuna_water", "canned_chickpeas"],
+      softRequireProteins: ["chicken_breast", "firm_tofu", "egg", "canned_tuna_water", "canned_chickpeas"],
+      softRaw: { chicken_breast: 360, firm_tofu: 400 },
+      inventoryProteins: {
+        chicken_breast: 360,
+        firm_tofu: 400,
+        egg: 600,
+        canned_tuna_water: 300,
+        canned_chickpeas: 240,
+      },
+    });
+    expect(okOut.ok).toBe(true);
+    expect(hardComponentProblems(okOut.result.problems)).toEqual([]);
+    const usedStaples = okOut.draft.days.flatMap((d) => [d.lunch.staple, d.dinner.staple]).map((st) => {
+      if (!st) return null;
+      return isBatchRef(st) ? okOut.draft.batches.find((b) => b.id === st.batch)?.food ?? null : st.food;
+    });
+    expect(usedStaples).toEqual(Array(6).fill("rice_cooked"));
+    // Partial meal mode emits 0 kcal/protein/fat below-90% warnings
+    expect(okOut.result.problems.some((p) => p.rule === "kcal" || p.rule === "protein" || p.rule === "fat")).toBe(false);
+
+    // Overflowing softRaw packs on a 3-day window (needs >= 8 meals across 6 slots):
+    // drops lowest-priority pack (firm_tofu) cleanly while preserving perishable meats and emitting a freeze note
+    const overflowOut = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      preferProteins: ["chicken_breast", "chicken_tender", "pork_tenderloin", "firm_tofu"],
+      softRaw: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500, firm_tofu: 600 },
+      inventoryProteins: { chicken_breast: 500, chicken_tender: 500, pork_tenderloin: 500, firm_tofu: 600 },
+    });
+    expect(overflowOut.ok).toBe(true);
+    expect(hardComponentProblems(overflowOut.result.problems)).toEqual([]);
+    expect(overflowOut.notes.some((n) => /freeze|冷冻/i.test(n) && /firm[_ ]tofu|老豆腐|北豆腐|豆腐/i.test(n))).toBe(true);
+    // Any dropped batch must not leave an out-of-range rawG override on the draft
+    for (const b of overflowOut.draft.batches) {
+      if (b.rawG !== undefined) {
+        const f = foodById(b.food)!;
+        expect(b.rawG / b.meals.length).toBeGreaterThanOrEqual(f.minG - 0.1);
+        expect(b.rawG / b.meals.length).toBeLessThanOrEqual(f.maxG + 0.1);
+      }
+    }
+  });
+
+  test("strict --staples validation rejects unknown staple white_rice_cooked and suggests rice_cooked", () => {
+    const bad = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["white_rice_cooked"],
+    });
+    expect(bad.ok).toBe(false);
+    expect(bad.conflicts?.some((c) => c.code === "unknown_staple")).toBe(true);
+    const msg = bad.conflicts!.map((c) => c.message).join(" ");
+    expect(msg).toContain("white_rice_cooked");
+    expect(msg).toContain("rice_cooked");
+    expect(bad.draft.days).toEqual([]);
+    expect(bad.candidates).toEqual([]);
+
+    const good = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+    });
+    expect(good.ok).toBe(true);
+    const usedStaples = good.draft.days.flatMap((d) => [d.lunch.staple, d.dinner.staple]).map((st) => {
+      if (!st) return null;
+      return isBatchRef(st) ? good.draft.batches.find((b) => b.id === st.batch)?.food ?? null : st.food;
+    });
+    expect(usedStaples).toEqual(Array(6).fill("rice_cooked"));
+  });
 });

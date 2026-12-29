@@ -1714,6 +1714,894 @@ function dishStorage(dish) {
   return { fridgeDays: s.fridgeDays, freezable, freezeWeeks: freezable ? s.freezeWeeks : 0 };
 }
 
+// src/cooking/messages-en.ts
+var messages_en_default = {
+  title: "Meals",
+  back: "Back",
+  done: "Done",
+  photoCreditPrefix: "Ingredient photos from",
+  trainingDay: "Training day",
+  restDay: "Rest day",
+  training: "Training",
+  rest: "Rest",
+  dailyTargets: "Daily targets",
+  howCalculated: "How it's calculated ›",
+  calories: "Calories",
+  protein: "Protein",
+  fat: "Fat",
+  carbs: "Carbs",
+  methodTitle: "Method & sources",
+  methodIntro: "Every number in Meals comes from the steps below. Worked lines use your answers.",
+  "table.food": "Food",
+  "table.source": "Source",
+  "section.bmr": "Basal metabolic rate",
+  "section.activity": "Activity factor",
+  "section.calorieTarget": "Calorie target",
+  "section.protein": "Protein",
+  "section.fatCarbs": "Fat and carbs",
+  "section.splitting": "Splitting across meals",
+  "section.foodNumbers": "Food numbers",
+  "section.weightChange": "When your weight changes",
+  vitaminDTitle: "A note on vitamin D",
+  vitaminDNote: "Food rarely reaches the recommended vitamin D intake on its own, even with fish, eggs and milk, and milk is not fortified in most of Europe or China. " + "A common preventive supplement amount is 400 IU (10 micrograms) a day, taken with a meal that has some fat; the usual upper limit for adults is 4000 IU a day. " + "You may need more if you use a lot of sunscreen, stay indoors, live far from the equator in winter, have darker skin, carry more body weight or are older, and a blood test for 25-hydroxyvitamin D shows where you stand; talk to a doctor or pharmacist before starting if you have kidney stones, high blood calcium or sarcoidosis, or take medicines such as diuretics or anti-seizure drugs. " + "Meals does not put supplements in the plan or the shopping list, and this note is general information, not medical advice.",
+  medicalNote: "Not medical advice. This is a meal plan, not a diagnosis or treatment. Talk to a doctor or registered " + "dietitian before changing how you eat if you are pregnant or breastfeeding, under 18, have diabetes, " + "kidney or liver disease, a history of eating disorders, or take medication that depends on what you eat. " + "Stop and see a doctor if you feel dizzy, faint or unwell.",
+  healthDataNote: "Sex, age, height, weight and body fat are used to calculate these targets; waist is only stored. They are kept on this device, and in your own Google Drive if you sync. The targets go to your AI provider with each message in the Meals chat, and the rest when the AI looks it up. The developer does not receive them or use them for ads.",
+  footNote: "Food values per 100 g from the Taiwan FDA Food Nutrient Database and USDA FoodData Central; packaged " + "foods use typical label values. See Method & sources. Not medical advice.",
+  askToday: "Ask about today",
+  askWeekday: "Ask about {weekday}",
+  minutes: "{count} min",
+  ingredient: "Ingredient",
+  how: "How",
+  howTargetsWork: "How targets work ›",
+  "recipe.open": "Full recipe",
+  "recipe.openAria": "{meal}: {name}, see the full recipe",
+  "recipe.writing": "Writing the steps for your kitchen…",
+  "recipe.failed": "The steps could not be written.",
+  "recipe.retry": "Try again",
+  "recipe.listSep": ", ",
+  "finish.need": "Have out",
+  "finish.potCook": "How the pot is cooked",
+  "recipe.pack": "Pack the rest with its sauce into {count} boxes, one per meal, each marked with its day and meal: {where}.",
+  "recipe.packFridge": "{boxes} in the fridge",
+  "recipe.packFreezer": "{boxes} in the freezer today",
+  "recipe.packJoin": "; ",
+  "pot.label": "1/{count} of the {name} pot",
+  "pot.box": "{weekday} {meal}",
+  "pot.thaw": "Tonight, move the {box} box of {name} from the freezer to the fridge.",
+  plannedAgainstTarget: "Planned against target. {arrangement}",
+  arrangementTraining: "The snack moves to right after training; the meal after it carries more of the day's calories.",
+  arrangementRest: "No training today: a little less food, the same protein.",
+  replayOnboarding: "Replay onboarding",
+  shopping: "Shopping",
+  bought: "Bought",
+  boughtDate: "Bought · {weekday}",
+  askShopping: "Ask about shopping",
+  progress: "{bought} of {total}",
+  toGetOnWay: "To get on the way",
+  didntGet: "Didn't get",
+  didntGetHint: "Say so in Ask and the week adjusts",
+  stillToBuy: "Still to buy",
+  onHandTitle: "Should be at home",
+  onHandHint: "Check the cupboard and add what's missing",
+  left: { one: "{count} left", other: "{count} left" },
+  added: "added",
+  sex: "Sex",
+  age: "Age",
+  yearsUnit: "yr",
+  height: "Height",
+  weight: "Weight",
+  bodyFatOptional: "Body fat · optional",
+  bodyFatUnknown: "Don't know body fat",
+  waistOptional: "Waist · optional",
+  waistFill: "Add waist",
+  waistHint: "Waist is only kept as a trend. It does not enter the formulas.",
+  days: "Days",
+  noTrainingNow: "Not training right now",
+  when: "When",
+  less: "Less",
+  more: "More",
+  next: "Next",
+  peopleQuestion: "How many people are eating",
+  shopWhereQuestion: "Where do you shop (pick any)",
+  kitchenQuestion: "What's in your kitchen (pick any)",
+  avoidQuestion: "Anything to avoid (pick any)",
+  otherAvoidHint: "Say any other things to avoid directly in the conversation.",
+  saveFailed: "Could not save your answers. Try again.",
+  makeWeekPlan: "Make this week's plan",
+  tapToChange: "Tap an answer to change it.",
+  "consent.what": "What",
+  "consent.why": "Why",
+  "consent.where": "Where",
+  "consent.undo": "Undo",
+  "consent.whatValue": "Sex, age, height, weight, and your goal, training and kind of work. Body fat percentage and waist are optional; waist is not used in any calculation.",
+  "consent.whyValue": "To work out your daily calories and protein, and from them your meal plan, portions and shopping list. The AI can also look it up when you ask about your meals.",
+  "consent.whereValue": "On this device, and in your own Google Drive if you sync. Your goal, training days and daily targets go to your AI provider with each message in the Meals chat; the rest goes too when the AI looks it up. The developer does not receive it or use it for ads.",
+  "consent.undoValue": "You can change your answers at any time with “Replay onboarding” on the Meals screen. The app has no way yet to withdraw consent or delete this data; turning Meals off in Settings does not delete it.",
+  "onboarding.intro": "A few questions first, all taps, a minute or two. Once you answer, I work out your daily calories and protein, then plan the week.",
+  "onboarding.noConsentReply": "OK, I won't save anything from these questions. Meals needs them to work out calories and plan. Answers saved earlier stay as they are. If you change your mind, tap Agree above.",
+  "onboarding.q.consent": "Before planning I need your weight and body fat. Both count as health information, so I'm asking separately whether you want to share them.",
+  "onboarding.q.goal": "What do you mainly want from this stretch?",
+  "onboarding.q.body": "Your body numbers. Tap plus and minus to set them. Body fat and waist can stay empty if you don't know them.",
+  "onboarding.q.train": "Which days a week do you train, and at what time of day? On training days the snack moves to right after training.",
+  "onboarding.q.work": "Leaving training aside, what is your usual day at work like?",
+  "onboarding.q.logistics": "A few last practical things, all on one screen.",
+  "onboarding.agree": "Agree",
+  "onboarding.disagree": "Don't agree",
+  "onboarding.goal.cut": "Lose fat",
+  "onboarding.goal.cutSub": "About 0.5% of body weight a week, with protein high to keep muscle",
+  "onboarding.goal.gain": "Build muscle",
+  "onboarding.goal.gainSub": "5% above maintenance, with more on training days",
+  "onboarding.goal.steady": "Steady energy",
+  "onboarding.goal.steadySub": "Eat at maintenance, spread evenly over meals, no afternoon slump",
+  "onboarding.sex.m": "Male",
+  "onboarding.sex.f": "Female",
+  "onboarding.time.morning": "Before work in the morning",
+  "onboarding.time.morningShort": "Morning",
+  "onboarding.time.midday": "Lunch break",
+  "onboarding.time.middayShort": "Lunch break",
+  "onboarding.time.evening": "After work",
+  "onboarding.time.eveningShort": "After work",
+  "onboarding.work.sit": "Mostly sitting",
+  "onboarding.work.sitSub": "Office, driving",
+  "onboarding.work.stand": "On my feet or walking",
+  "onboarding.work.standSub": "Shop, teaching, nursing",
+  "onboarding.work.labor": "Physical work",
+  "onboarding.work.laborSub": "Moving goods, construction, farming",
+  "onboarding.people.n1": "1 person",
+  "onboarding.people.n2": "2 people",
+  "onboarding.people.n3": "3 people",
+  "onboarding.people.n4plus": "4 or more",
+  "onboarding.shop.supermarket": "Supermarket",
+  "onboarding.shop.online": "Online",
+  "onboarding.shop.market": "Wet market",
+  "onboarding.shop.convenience": "Convenience store",
+  "onboarding.kitchen.pot": "One pot",
+  "onboarding.kitchen.microwave": "Microwave",
+  "onboarding.kitchen.riceCooker": "Rice cooker",
+  "onboarding.kitchen.pressureCooker": "Electric pressure cooker",
+  "onboarding.kitchen.steamer": "Steamer",
+  "onboarding.kitchen.soyMilk": "Soy milk maker",
+  "onboarding.kitchen.oven": "Oven",
+  "onboarding.kitchen.airFryer": "Air fryer",
+  "onboarding.avoid.none": "None",
+  "onboarding.avoid.noneAnswer": "No dislikes",
+  "onboarding.avoid.beef": "No beef",
+  "onboarding.avoid.seafood": "No seafood",
+  "onboarding.avoid.spicy": "Nothing spicy",
+  "onboarding.weekday.1": "Mon",
+  "onboarding.weekday.2": "Tue",
+  "onboarding.weekday.3": "Wed",
+  "onboarding.weekday.4": "Thu",
+  "onboarding.weekday.5": "Fri",
+  "onboarding.weekday.6": "Sat",
+  "onboarding.weekday.7": "Sun",
+  "onboarding.daysJoined": "{days}",
+  "onboarding.listSep": ", ",
+  "onboarding.answer.bodyFat": "Body fat {pct}%",
+  "onboarding.answer.bodyFatUnknown": "Body fat unknown",
+  "onboarding.answer.waist": "Waist {cm} cm",
+  "onboarding.result.daily": "Done. {kcal} kcal a day, {protein} g protein.",
+  "onboarding.result.mixed": "Done. {trainingKcal} kcal on training days, {restKcal} kcal on rest days, {protein} g protein every day.",
+  "onboarding.result.cut": "Averaged over the week, that is {gap} kcal a day below maintenance, about {kg} kg lost per week.",
+  "onboarding.result.gain": "Averaged over the week, that is {gap} kcal a day above maintenance.",
+  "onboarding.result.steady": "Eat at maintenance.",
+  "onboarding.result.closing": "If your weight changes, tell me in the conversation and I'll recalculate.",
+  "onboarding.result.join": "{first} {second} {third}",
+  "mode.make": "Make",
+  "mode.out": "Eat out",
+  "mode.delivery": "Delivery",
+  "mode.bought": "Bought",
+  "mode.skip": "Skip",
+  "meal.breakfast": "Breakfast",
+  "meal.lunch": "Lunch",
+  "meal.dinner": "Dinner",
+  "meal.snack": "Snack",
+  "goal.cut": "Lose fat",
+  "goal.gain": "Build muscle",
+  "goal.steady": "Steady energy",
+  "keeps.d1-2": "1–2 days",
+  "keeps.d3-5": "3–5 days",
+  "keeps.w1": "1 week",
+  "keeps.w2plus": "2+ weeks",
+  "keeps.pantry": "pantry",
+  "category.produce": "Produce",
+  "category.protein": "Protein",
+  "category.grains": "Grains",
+  "category.dairy": "Dairy",
+  "category.pantry": "Pantry",
+  "category.frozen": "Frozen",
+  "category.other": "Other",
+  today: "Today",
+  tomorrow: "Tomorrow",
+  pictureDrawn: "AI-generated image",
+  shoppingNoteFreeze: "{keeps} · freeze on arrival",
+  "targetsLine.cut": "Weekly average {avg} kcal a day, about {gap} under maintenance: roughly {kg} kg a week.",
+  "targetsLine.gain": "Weekly average {avg} kcal a day, about {gap} over maintenance.",
+  "targetsLine.steady": "Weekly average {avg} kcal a day, at maintenance.",
+  overweightWarning: "BMI {bmi} is in the overweight range. Losing fat or holding weight first usually works better.",
+  cellProtein: "Protein",
+  cellVeg: "Veg",
+  cellCarb: "Carb",
+  cellsAriaLabel: "Protein {protein}, veg {veg}, carbs {carbs}",
+  yes: "yes",
+  no: "no",
+  mealAfterTraining: "{label} · after training",
+  "tool.updatingTargets": "Updating your meal targets",
+  "tool.recordingDeviation": "Recording what you ate instead",
+  "tool.addingToList": "Adding to the shopping list",
+  "tool.removingFromList": "Taking a line off the shopping list",
+  "tool.swappingLine": "Swapping a line on the shopping list",
+  "tool.startingPrep": "Starting the prep",
+  "tool.prepStep": "Noting the step",
+  "tool.prepSay": "Checking the timeline",
+  "tool.refreshingPhotos": "Looking for better photographs",
+  "tool.readPlan": "Reading the meal plan",
+  "tool.readPrep": "Reading the prep session",
+  "tool.readShopping": "Reading the shopping list",
+  "tool.readRecipes": "Reading the recipes",
+  "tool.readCharter": "Reading their meals profile",
+  "tool.readFoods": "Reading the food table",
+  "tool.readDraft": "Reading the draft plan",
+  "edit.startMoves": "The first day moves from {was} to {now}",
+  "edit.range": "The plan runs from {from} to {to}, where it ran from {oldFrom} to {oldTo}",
+  "edit.pot": "Pot: {dish}",
+  "edit.potRaw": "Pot: {dish}, raw weight {g} g",
+  "edit.meal": "{date} {slot}: {name}",
+  "edit.prepDinner": "{date} dinner (the prep day): {name}",
+  "edit.session": "Prep session: {date}, {part}",
+  "edit.sessionGone": "Prep session is removed",
+  "edit.prepDinnerOn": "A dinner on the prep day, {date}, is added",
+  "edit.prepDinnerOff": "The dinner on the prep day, {date}, is removed",
+  "edit.note": "{date} {slot} note: {note}",
+  "edit.noteGone": "{date} {slot} note removed",
+  "edit.dishAdded": "Added dish {name} ({id})",
+  "edit.dishChanged": "Changed dish {name} ({id})",
+  "edit.dishRemoved": "Removed dish {name} ({id})",
+  "edit.have": "{food} at home: {g} g, bought less",
+  "edit.haveGone": "{food} at home no longer counted",
+  "flavour.soy-ginger": "Soy & ginger",
+  "flavour.garlic": "Garlic",
+  "flavour.scallion-oil": "Scallion oil",
+  "flavour.tomato": "Tomato",
+  "flavour.curry": "Curry",
+  "flavour.sesame": "Sesame",
+  "flavour.teriyaki": "Teriyaki",
+  "flavour.sweet-sour": "Sweet & sour",
+  "flavour.spicy-sichuan": "Sichuan spicy",
+  "flavour.hot-sour": "Hot & sour",
+  "flavour.black-pepper": "Black pepper",
+  "flavour.lemon-pepper": "Lemon pepper",
+  "flavour.vinaigrette": "Vinaigrette",
+  "flavour.miso": "Miso",
+  "flavour.pesto": "Pesto",
+  "flavour.sweet": "Sweet",
+  "flavour.plain": "Plain",
+  "flavour.herb": "Herbs",
+  "flavour.cajun": "Cajun",
+  "flavour.tex-mex": "Tex-Mex",
+  "flavour.smoked-paprika": "Smoked paprika",
+  "flavour.cumin": "Cumin",
+  "flavour.bbq": "BBQ",
+  "unit.kcal": "kcal",
+  "unit.g": "g",
+  pinch: "a pinch",
+  "unit.min": "min",
+  "abbr.protein": "P",
+  "abbr.fat": "F",
+  "abbr.carbs": "C",
+  guideLine: "Fat {fat} g · Carbs {carbs} g (guide {fatTarget} / {carbsTarget} g)",
+  "shopping.left": "{count} left",
+  "shopping.bought": "Bought · {weekday}",
+  "shopping.toGet": "{count} to get",
+  "shopping.missed": "{count} you didn't get",
+  "shopping.allGot": "Everything on the list.",
+  "shopping.more": "and {count} more",
+  "receipt.updatedProfile": "Updated your profile",
+  "receipt.recordedDeviation": "Recorded a change of plan",
+  "receipt.addedToList": "Added to the shopping list",
+  "receipt.removedFromList": "Took a line off the list",
+  "receipt.swappedLine": "Swapped a line on the list",
+  "field.weightKg": "Weight",
+  "field.heightCm": "Height",
+  "field.bodyFatPct": "Body fat",
+  "field.waistCm": "Waist",
+  "field.goal": "Goal",
+  "field.trainingDays": "Training days",
+  "field.trainTime": "Training time",
+  "field.work": "Work",
+  "field.effort": "Effort",
+  "field.people": "People eating",
+  "field.dislikes": "Dislikes",
+  "field.shops": "Shops",
+  "field.kitchen": "Kitchen",
+  "field.cookingOil": "Cooking oil",
+  "field.notes": "Notes",
+  listJoin: ", ",
+  "applied.week": "Saved the week · {count} to buy",
+  "applied.change": "Changed {meals} · {count} to buy",
+  "applied.freeze": "{count} to freeze on arrival",
+  "pack.box": { one: "{count} pack", other: "{count} packs" },
+  "pack.bag": { one: "{count} bag", other: "{count} bags" },
+  "pack.block": { one: "{count} block", other: "{count} blocks" },
+  "pack.carton": { one: "{count} carton", other: "{count} cartons" },
+  "pack.head": { one: "{count} head", other: "{count} heads" },
+  "pack.bunch": { one: "{count} bunch", other: "{count} bunches" },
+  "pack.loaf": { one: "{count} loaf", other: "{count} loaves" },
+  "pack.can": { one: "{count} can", other: "{count} cans" },
+  "pack.bottle": { one: "{count} bottle", other: "{count} bottles" },
+  "pack.jar": { one: "{count} jar", other: "{count} jars" },
+  "pack.piece": { one: "{count} piece", other: "{count} pieces" },
+  "pack.about": "{qty} (about {grams} g)",
+  "pack.aboutWeight": "about {grams} g",
+  "pack.needOf": "about {grams} g needed · {buy}",
+  "pack.onHand": "on hand",
+  "pack.have": "{grams} g at home",
+  "pack.freeze": "freeze in portions the day you buy it",
+  "pack.keepFrozen": "buy frozen and keep it frozen",
+  "pack.leftover": "about {grams} g left once opened, use by {weekday}",
+  "pack.pot": { one: "1 pot, {count} meal", other: "1 pot, {count} meals" },
+  "store.place.fridge": "Fridge",
+  "store.place.freezer": "Freezer",
+  "store.place.cupboard": "Cupboard",
+  "store.day": "Day {day}",
+  "store.meal": "Day {day} {slot}",
+  "store.prep": "Day {day} prep",
+  "store.prepDay": "Prep day",
+  "store.prepDayPrep": "Prep day, at the prep",
+  "store.prepDayMeal": "Prep day {slot}",
+  "store.count": "{count}",
+  "store.box.name": "Food boxes",
+  "store.box.spec": "about {ml} ml, lidded, microwave-safe, glass preferred",
+  "store.box.split": "portions in the pots: {total}; eaten at the prep meal: {now}; boxed: {count}",
+  "store.box.what": { one: "Only {dish}, {count} portion", other: "Only {dish}, {count} portions" },
+  "store.box.whatRice": { one: "{dish}, {count} portion, and {rice}", other: "{dish}, {count} portions, and {rice}" },
+  "store.box.with": "Made fresh at the meal: {items}",
+  "store.box.keep": "Fridge · eat by {meal}",
+  "store.container.name": "Large lidded containers",
+  "store.container.detail": "one per pot, for what is left in it",
+  "store.riceBox.name": "Lidded container for rice",
+  "store.riceBox.detail": "{rice} for {meals}",
+  "store.bag.name": "Freezer bags",
+  "store.bag.detail": "to freeze raw meat and fish flat: {foods}",
+  "store.fridgeLede": "Let the pots stop steaming, then cover them and put them in the fridge within 2 hours.",
+  "store.pot.boxed": { one: "{dish} · {count} box", other: "{dish} · {count} boxes" },
+  "store.pot.boxedDo": "Lids on, on the lower shelf of the fridge.",
+  "store.pot.left": { one: "{dish} · {count} portion left", other: "{dish} · {count} portions left" },
+  "store.pot.leftDo": "With its sauce into one lidded container, in the fridge. Spoon out one portion each time and heat it through.",
+  "store.eatBy": "Eat by {meal}",
+  "store.useOn": "For {when}",
+  "store.useBy": "Use by day {day}",
+  "store.rice.left": { one: "{rice} · {count} portion", other: "{rice} · {count} portions" },
+  "store.rice.boxes": "Into the pot boxes. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
+  "store.rice.split": "{boxes} into the pot boxes, the other {rest} into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
+  "store.rice.container": "Into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; take out one portion at a time and reheat it until steaming hot.",
+  "store.rice.cook": { one: "{rice} · one batch, {count} portion", other: "{rice} · one batch, {count} portions" },
+  "store.rice.cookDo": "Cooked once at {when}, for {meals}",
+  "store.raw.name": "{food} (raw)",
+  "store.raw.do": "In its pack on the bottom shelf of the fridge.",
+  "store.opened.produce": "Once opened, fold the bag shut and clip it; vegetable drawer.",
+  "store.opened.water": "Once opened, under fresh water in a lidded box in the fridge; change the water daily.",
+  "store.opened.lid": "Once opened, closed tight in the fridge.",
+  "store.opened.bread": "Bag clipped shut, at room temperature.",
+  "store.chilled.produce": "Vegetable drawer.",
+  "store.chilled.other": "In the fridge.",
+  "store.jars.name": "{foods} · opened jars",
+  "store.jars.do": "Lids tight, in the fridge.",
+  "store.leftover.name": "{food} (raw) · about {grams} g left",
+  "store.leftover.do": "Flat in a freezer bag, air pressed out, the date written on it.",
+  "store.leftover.until": { one: "Use within {count} week", other: "Use within {count} weeks" },
+  "store.frozen.portion": "The day you buy it, take out the portion for {meals}, freeze it flat in a dated bag, and move it to the fridge the night before.",
+  "store.frozen.fish": "Keep frozen; move it to the fridge the night before, or cook it from frozen for a few minutes more.",
+  "store.frozen.keep": "Keep frozen; move it to the fridge the night before.",
+  "store.frozen.other": "Bag clipped shut, kept frozen.",
+  "store.room.do": "Not in the fridge; somewhere cool and airy.",
+  "store.pantry.do": "Lids tight and bags clipped, back in the cupboard.",
+  "store.night.title": "Evening of day {day}",
+  "store.night.prepDayTitle": "Evening of the prep day",
+  "store.night.soyMilk": "Load the soy milk maker with {foods} and water, set the timer ({meal})",
+  "store.night.thawFish": "Move {food} from the freezer to the fridge ({meal}); if you forget, cook it from frozen",
+  "store.night.thaw": "Move the {food} portion from the freezer to the fridge ({meal})",
+  "draft.kicker": "Meal plan draft",
+  "draft.version": "Version {count}",
+  "draft.range": "{from} to {to}",
+  "draft.days": { one: "{count} day", other: "{count} days" },
+  "draft.pots": { one: "{count} pot", other: "{count} pots" },
+  "draft.note": "Portions and the shopping list come once you confirm.",
+  "draft.potMeals": { one: "{count} meal", other: "{count} meals" },
+  "draft.pot": "Pot {letter}",
+  "draft.day": "Day {day}",
+  "draft.prepDay": "Prep day",
+  "draft.row.breakfast": "Breakfast",
+  "draft.row.lunch": "Lunch",
+  "draft.row.dinner": "Dinner",
+  "draft.row.fruit": "Fruit",
+  "draft.row.prep": "Prep",
+  "draft.row.night": "Tonight",
+  "draft.fresh": "fresh",
+  "draft.now": "eat it hot",
+  "draft.changed": "changed",
+  "draft.with": "with {staple}",
+  "draft.side": "plus {side}",
+  "draft.prepAt": "Cook in the {part}",
+  "draft.prepTime": "{active} min hands-on · about {total} min",
+  "draft.prepRice": "{rice}, one batch",
+  "draft.part.morning": "morning",
+  "draft.part.afternoon": "afternoon",
+  "draft.part.evening": "evening",
+  "draft.confirm": "Looks good",
+  "draft.hint": "To change a meal, just tell me",
+  "draft.applied": "Plan saved",
+  "draft.prepWhen": "prep {weekday} {part}",
+  "draft.openPlan": "View plan",
+  "draft.openShopping": "Shopping list",
+  "equipment.stove": "Stove",
+  "equipment.oven": "Oven",
+  "equipment.air_fryer": "Air fryer",
+  "equipment.rice_cooker": "Rice cooker",
+  "equipment.pressure_cooker": "Pressure cooker",
+  "equipment.slow_cooker": "Slow cooker",
+  "equipment.steamer": "Steamer",
+  "equipment.microwave": "Microwave",
+  "equipment.kettle": "Kettle",
+  "equipment.soy_milk_maker": "Soy milk maker",
+  "equipment.toaster": "Toaster",
+  "cuisine.chinese": "Chinese",
+  "cuisine.japanese": "Japanese",
+  "cuisine.southeast_asian": "Southeast Asian",
+  "cuisine.american": "American",
+  "cuisine.mexican": "Mexican",
+  "cuisine.italian": "Italian",
+  "cuisine.mediterranean": "Mediterranean",
+  "cuisine.other": "Other",
+  "tool.draftingPlan": "Drafting the meal plan",
+  "tool.applyingPlan": "Saving the meal plan",
+  "receipt.draftedPlan": "Drafted a meal plan",
+  "receipt.revisedPlan": "Revised the draft",
+  "receipt.appliedPlan": "Saved the meal plan",
+  "planNote.calcium": "No calcium source on {days}. Tell Lumen to add milk, yogurt, firm tofu or a green like bok choy.",
+  "planNote.onDays": "{what} on {days}.",
+  "planNote.plain": "{what}.",
+  "planNote.more": {
+    one: "And {count} more thing the plan falls short on; ask Lumen about it.",
+    other: "And {count} more things the plan falls short on; ask Lumen about them."
+  },
+  "planNote.rule.vegetables": "Fewer vegetables than the plan aims for",
+  "planNote.rule.veg_variety": "Too few kinds of vegetable",
+  "planNote.rule.fruit": "Not about two pieces of fruit a day",
+  "planNote.rule.sodium": "More salt than the daily limit",
+  "planNote.rule.protein": "Short of protein",
+  "planNote.rule.kcal": "Short of calories",
+  "planNote.rule.red_meat": "More red meat than the plan allows",
+  "planNote.rule.legumes": "Three days in a row without beans, lentils or tofu",
+  "planNote.rule.whole_grain": "Fewer than half the staples are whole grain",
+  "planNote.rule.protein_variety": "Too few kinds of protein",
+  "planNote.rule.same_protein": "The same protein in too many meals",
+  "planNote.rule.fish": "No fish or shrimp in the plan",
+  "planNote.rule.leftover": "A pack gets opened and not used up",
+  "planNote.rule.dish_blocked": "A dish uses a food you don't eat or can't get",
+  "planNote.rule.equipment": "A dish needs equipment you don't have",
+  "planNote.rule.cook_slot": "A prep session falls outside your cooking times",
+  "planNote.rule.other": "Something in the plan breaks a planning rule",
+  "entry.kicker": "Batch cook",
+  "entry.when": "{day}, {part}",
+  "entry.prepRow": "Prep · {part} · {active} min hands-on · {total} min in all",
+  "entry.noneTitle": "No batch cook planned",
+  "entry.noneLine": "One shop and one cook cover the next 1 to 3 days.",
+  "entry.plan": "Plan a batch cook",
+  "entry.planFoot": "One shop, one cook, 1 to 3 days",
+  "entry.openPrep": "Open the prep",
+  "entry.replan": "Re-plan",
+  "entry.nextKicker": "Up next",
+  "entry.nothingNext": "Nothing left to eat in this plan",
+  "entry.nextWhen": "{day} · {meal}",
+  "entry.prepList": "Prep list",
+  "entry.planNext": "Plan the next batch cook",
+  "entry.usedUpTitle": "This plan is used up",
+  "entry.setup": "Set up meals",
+  "entry.setupFoot": "A few questions, then a plan",
+  "entry.tilePrep": "Prep: {when}",
+  "prep.title": "Prep · {date}",
+  "prep.cooked": "What you cook",
+  "prep.eats": "Eaten at",
+  "prep.shop": "Have ready",
+  "prep.containers": "Containers",
+  "prep.packing": "Packing",
+  "prep.fridge": "Into the fridge",
+  "prep.evenings": "Breakfast and the evenings",
+  "prep.portion": "{kcal} kcal · protein {protein} g a portion",
+  "prep.forDishes": "for {dishes}",
+  "prep.fromFreezer": "from the freezer",
+  "prep.group.protein": "Meat, eggs and tofu",
+  "prep.group.veg": "Vegetables",
+  "prep.group.dry": "Cans and dry goods",
+  "prep.group.seasoning": "Seasonings",
+  "prep.done": "Done cooking",
+  "prep.doneHint": "Tap when the pots are in the fridge. The meals after this eat what you boxed.",
+  "prep.doneAlready": "Prep done. The meals after this eat what you boxed.",
+  "prep.missing": "This plan has no prep to show.",
+  askPlan: "Ask about the plan",
+  restOfPlan: "Later in the plan",
+  "timeline.counter": "Counter",
+  "timeline.packBoxes": "When nothing is steaming any more, pack the boxes and put everything away, within 2 hours.",
+  "timeline.packPots": "When nothing is steaming any more, cover the pots and put everything away, within 2 hours.",
+  "timeline.minutes": { one: "{count} minute", other: "{count} minutes" },
+  "timeline.sayNow": "Now: {step}",
+  "timeline.sayNext": "Next: {step}",
+  "timeline.sayNextIn": "Next, in {minutes}: {step}",
+  "timeline.sayWaiting": "Nothing for your hands right now. {device}: {minutes} to go.",
+  "timeline.sayLeft": "About {minutes} to go, {hands} of it hands-on. Done around {time}.",
+  "timeline.sayLeftBefore": "{minutes} in all, {hands} of it hands-on.",
+  "timeline.sayDone": "That's every step. Tap Done once it's all put away.",
+  "timeline.sayLast": "That's the last step.",
+  "timeline.sayDue": "{device} is done.",
+  "timeline.title": "Timeline",
+  "timeline.writing": "Writing the steps…",
+  "timeline.start": "Start prep",
+  "timeline.startedAt": "Started at {time}",
+  "timeline.hands": "{minutes} min hands-on",
+  "timeline.wait": "wait {minutes} min",
+  "timeline.started": "Started",
+  "timeline.stepDone": "Done",
+  "timeline.late": "Running late",
+  "timeline.lateBy": "+{minutes} min",
+  "timeline.ends": "Ends {time}",
+  "timeline.legendHands": "Hands-on",
+  "timeline.resumeVoice": "Resume voice",
+  "timeline.voiceOff": "Voice isn't available on this device, so the timeline runs without it.",
+  "timeline.graph": "Steps by pot",
+  "timeline.legendBackground": "Pot runs on its own",
+  "timeline.legendIdle": "Waits for another pot",
+  "timeline.atMinute": "min {minute}",
+  "timeline.untilMinute": "until min {minute}",
+  "timeline.untilClock": "until {time}",
+  "timeline.handsTo": "Hands to: {pot}",
+  "timeline.mergeInto": "merges {from} → {to}",
+  "timeline.background": "Background: {device} {minutes} min, {until}",
+  "timeline.thenWait": "Then: wait {minutes} min, {until}",
+  "timeline.potDone": "{pot} done",
+  "timeline.handsFree": "Hands free {minutes} min",
+  "timeline.handsFreeAway": "Hands free {minutes} min, you can step away",
+  "timeline.readyAt": "{pot} ready {at}",
+  "timeline.backAt": "Back {at} for step {n} ({pot})",
+  "timeline.riceShort": "Rice",
+  "timeline.cardHands": "Hands",
+  "timeline.cardBackground": "Background",
+  "timeline.cardNext": "Next",
+  "timeline.leftMin": "{minutes} min left",
+  "timeline.handsFreeNow": "Hands free, you can step away",
+  "timeline.potRunning": "{device}, {minutes} min left",
+  "timeline.potIdle": "paused, back {at}",
+  "timeline.potLater": "starts {at}",
+  "timeline.potReady": "ready",
+  "timeline.nextIn": "in {minutes} min",
+  "timeline.nextRightAfter": "right after",
+  "timeline.allDone": "All steps done",
+  "prepCard.title": "Batch cook",
+  "prepCard.allDone": "Every step done",
+  "finish.box": "the {name} box",
+  "finish.portion": "a portion of {name}",
+  "finish.and": "{a} and {b}",
+  "finish.needBox": "{name} box",
+  "finish.needBoxes": "{name} box ×{count}",
+  "finish.needContainer": "{name}, one portion from the big container",
+  "finish.needRice": "{name}, one portion from the rice container",
+  "finish.needPot": "{name}, one portion from the pot",
+  "finish.reheatMicrowave": "put {what} in the microwave with the lid ajar{water}, on high for {min} minutes, stirring once halfway, until steaming hot with no cold centre.",
+  "finish.reheatStove": "tip {what} into a pan with a splash of water, cover and heat over medium-low for {min} minutes, stirring once, until steaming hot all through.",
+  "finish.riceWater": ", a splash of water over the rice",
+  "finish.ladle": "ladle {what} from the pot.",
+  "finish.lineLadle": "ladle {what} from the pot",
+  "finish.lineHeat": "heat {what} {min} min",
+  "finish.lineAct": "{act} {min} min",
+  "finish.lineJoin": ", ",
+  "finish.plate": "Plate up.",
+  "finish.wrap": "fill the {staple} with {what} and the vegetables.",
+  "finish.oil": "cooking oil",
+  "finish.tonightThaw": "Move the {food} for tomorrow's {meal} from the freezer to the fridge tonight.",
+  "finish.tonightSoyMilk": "Load the soy milk maker with {foods} and water tonight, set for tomorrow's breakfast.",
+  "finish.prepSession": "prep session",
+  "anchor.kickoff": "Plan this week.",
+  "anchor.title": "Meals",
+  "anchor.placeholder": "Ask about meals…",
+  "anchor.noPlan": "No week planned yet",
+  "anchor.thisWeek": "This week's meals",
+  "anchor.leftToBuy": { one: "This week's meals · {count} still to buy", other: "This week's meals · {count} still to buy" },
+  "ask.aboutMeals": "Ask about meals",
+  "ask.aboutNumbers": "Ask about the numbers",
+  "ask.aboutShopping": "Ask about shopping",
+  "ask.aboutToday": "Ask about today",
+  "ask.aboutWeekday": "Ask about {weekday}",
+  "ask.aboutPlan": "Ask about the plan",
+  "errors.noProvider": "No AI provider configured (Settings).",
+  "errors.extractorFailed": "The article extractor could not be loaded. Try again."
+};
+
+// src/cooking/messages-zh.ts
+var messagesZh = {
+  "mode.make": "自己做",
+  "mode.out": "外食",
+  "mode.delivery": "外卖",
+  "mode.bought": "外购",
+  "mode.skip": "跳过",
+  "meal.breakfast": "早餐",
+  "meal.lunch": "午餐",
+  "meal.dinner": "晚餐",
+  "meal.snack": "加餐",
+  "goal.cut": "减脂",
+  "goal.gain": "增肌",
+  "goal.steady": "稳定精力",
+  "keeps.d1-2": "1–2 天",
+  "keeps.d3-5": "3–5 天",
+  "keeps.w1": "1 周",
+  "keeps.w2plus": "2 周以上",
+  "keeps.pantry": "常温",
+  "category.produce": "蔬果",
+  "category.protein": "蛋白",
+  "category.grains": "主食",
+  "category.dairy": "乳制品",
+  "category.pantry": "干货调味",
+  "category.frozen": "冷冻",
+  "category.other": "其他",
+  today: "今天",
+  tomorrow: "明天",
+  trainingDay: "训练日",
+  restDay: "休息日",
+  arrangementTraining: "加餐移到训练后紧接着吃；之后那一餐承担当天更多热量。",
+  arrangementRest: "今天不训练：食量略少，蛋白质不变。",
+  shoppingNoteFreeze: "{keeps} · 买回冷冻",
+  "targetsLine.cut": "周均每天 {avg} kcal，约低于维持热量 {gap} kcal：大约每周减 {kg} kg。",
+  "targetsLine.gain": "周均每天 {avg} kcal，约高于维持热量 {gap} kcal。",
+  "targetsLine.steady": "周均每天 {avg} kcal，按维持热量吃。",
+  overweightWarning: "BMI {bmi} 处于超重范围，通常先减脂或维持体重更合适。",
+  pinch: "少许",
+  "pot.label": "{name}这锅的 1/{count}",
+  "pot.box": "{weekday}{meal}",
+  "pot.thaw": "今晚把{name}的「{box}」盒从冷冻挪到冷藏。",
+  "flavour.soy-ginger": "姜葱酱油",
+  "flavour.garlic": "蒜香",
+  "flavour.scallion-oil": "葱油",
+  "flavour.tomato": "番茄",
+  "flavour.curry": "咖喱",
+  "flavour.sesame": "芝麻",
+  "flavour.teriyaki": "照烧",
+  "flavour.sweet-sour": "酸甜",
+  "flavour.spicy-sichuan": "川式麻辣",
+  "flavour.hot-sour": "酸辣",
+  "flavour.black-pepper": "黑椒",
+  "flavour.lemon-pepper": "柠檬黑椒",
+  "flavour.vinaigrette": "油醋汁",
+  "flavour.miso": "味噌",
+  "flavour.pesto": "青酱",
+  "flavour.sweet": "甜口",
+  "flavour.plain": "原味",
+  "flavour.herb": "香草",
+  "flavour.cajun": "卡真",
+  "flavour.tex-mex": "墨西哥风味",
+  "flavour.smoked-paprika": "烟熏红椒",
+  "flavour.cumin": "孜然",
+  "flavour.bbq": "烧烤",
+  listJoin: "、",
+  "applied.week": "已保存本周计划 · 需买 {count} 项",
+  "applied.change": "已修改{meals} · 需买 {count} 项",
+  "applied.freeze": "{count} 项买回需冷冻",
+  "pack.box": "{count} 盒",
+  "pack.bag": "{count} 袋",
+  "pack.block": "{count} 块",
+  "pack.carton": "{count} 盒",
+  "pack.head": "{count} 颗",
+  "pack.bunch": "{count} 把",
+  "pack.loaf": "{count} 袋",
+  "pack.can": "{count} 罐",
+  "pack.bottle": "{count} 瓶",
+  "pack.jar": "{count} 罐",
+  "pack.piece": "{count} 个",
+  "pack.about": "{qty}（约 {grams} g）",
+  "pack.aboutWeight": "约 {grams} g",
+  "pack.needOf": "需约 {grams} g · 买 {buy}",
+  "pack.onHand": "家里常备",
+  "pack.have": "家里已有 {grams} g",
+  "pack.freeze": "买回当天分装冷冻",
+  "pack.keepFrozen": "买冷冻装，直接冷冻",
+  "pack.leftover": "开封后约剩 {grams} g，{weekday}前用完",
+  "pack.pot": "一锅分 {count} 顿",
+  "store.place.fridge": "冷藏",
+  "store.place.freezer": "冷冻",
+  "store.place.cupboard": "常温",
+  "store.day": "第 {day} 天",
+  "store.meal": "第 {day} 天{slot}",
+  "store.prep": "第 {day} 天备餐",
+  "store.prepDay": "备餐日",
+  "store.prepDayPrep": "备餐日备餐时",
+  "store.prepDayMeal": "备餐日{slot}",
+  "store.count": "{count}",
+  "store.box.name": "分装餐盒",
+  "store.box.spec": "约 {ml} ml，带盖可微波，玻璃盒优先",
+  "store.box.split": "锅里共 {total} 份；备餐当天吃 {now} 份；分装 {count} 盒",
+  "store.box.what": "仅{dish}，{count} 份",
+  "store.box.whatRice": "{dish}（{count} 份）+ {rice}",
+  "store.box.with": "吃时现做：{items}",
+  "store.box.keep": "冷藏 · {meal}前吃完",
+  "store.container.name": "带盖大保鲜盒",
+  "store.container.detail": "每锅一个，装锅里剩下的份量",
+  "store.riceBox.name": "米饭保鲜盒",
+  "store.riceBox.detail": "{rice}，供{meals}吃",
+  "store.bag.name": "冷冻密封袋",
+  "store.bag.detail": "用于把生肉、生鱼压平冷冻：{foods}",
+  "store.fridgeLede": "等锅不再冒热气后加盖，2 小时内放进冷藏。",
+  "store.pot.boxed": "{dish} · {count} 盒",
+  "store.pot.boxedDo": "盖紧，放冷藏下层。",
+  "store.pot.left": "{dish} · 剩 {count} 份",
+  "store.pot.leftDo": "连汤汁倒进一个带盖保鲜盒冷藏，吃时按顿舀出热透。",
+  "store.eatBy": "{meal}前吃完",
+  "store.useOn": "用于{when}",
+  "store.useBy": "第 {day} 天前用完",
+  "store.rice.left": "{rice} · {count} 份",
+  "store.rice.boxes": "放进各菜餐盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
+  "store.rice.split": "{boxes} 份放进各菜餐盒，其余 {rest} 份放进带盖保鲜盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
+  "store.rice.container": "装进带盖保鲜盒。摊凉后 1 小时内冷藏，吃时按顿取出彻底热透。",
+  "store.rice.cook": "{rice} · 一锅煮 {count} 份",
+  "store.rice.cookDo": "{when}一次煮好，供{meals}吃",
+  "store.raw.name": "{food}（生）",
+  "store.raw.do": "连原包装放冷藏最下层。",
+  "store.opened.produce": "开封后折口夹紧，放蔬果抽屉。",
+  "store.opened.water": "开封后浸清水放带盖盒冷藏，每天换水。",
+  "store.opened.lid": "开封后拧紧或盖紧，放冷藏。",
+  "store.opened.bread": "袋口夹紧，常温保存。",
+  "store.chilled.produce": "放蔬果抽屉。",
+  "store.chilled.other": "放冷藏。",
+  "store.jars.name": "{foods} · 已开封瓶罐",
+  "store.jars.do": "盖紧，放冷藏。",
+  "store.leftover.name": "{food}（生）· 约剩 {grams} g",
+  "store.leftover.do": "装进冷冻袋压平排空气，写上日期。",
+  "store.leftover.until": "{count} 周内用完",
+  "store.frozen.portion": "买回当天分出{meals}要用的份量，压平装袋标日期冷冻，前一晚挪到冷藏。",
+  "store.frozen.fish": "保持冷冻；前一晚挪到冷藏，或冷冻直接多煎几分钟。",
+  "store.frozen.keep": "保持冷冻；前一晚挪到冷藏。",
+  "store.frozen.other": "袋口夹紧，继续冷冻。",
+  "store.room.do": "不要放冷藏，放在阴凉通风处。",
+  "store.pantry.do": "盖紧或夹好袋口，放回橱柜。",
+  "store.night.title": "第 {day} 天晚上",
+  "store.night.prepDayTitle": "备餐日晚上",
+  "store.night.soyMilk": "把{foods}和水放进豆浆机，定时好（{meal}）",
+  "store.night.thawFish": "把{food}从冷冻挪到冷藏（{meal}）；忘了也可以冷冻直接煎熟",
+  "store.night.thaw": "把分装好的{food}从冷冻挪到冷藏（{meal}）",
+  "draft.part.morning": "上午",
+  "draft.part.afternoon": "下午",
+  "draft.part.evening": "晚上",
+  "equipment.stove": "灶台",
+  "equipment.oven": "烤箱",
+  "equipment.air_fryer": "空气炸锅",
+  "equipment.rice_cooker": "电饭煲",
+  "equipment.pressure_cooker": "电压力锅",
+  "equipment.slow_cooker": "慢炖锅",
+  "equipment.steamer": "蒸锅",
+  "equipment.microwave": "微波炉",
+  "equipment.kettle": "电热水壶",
+  "equipment.soy_milk_maker": "豆浆机",
+  "equipment.toaster": "烤面包机",
+  "cuisine.chinese": "中式",
+  "cuisine.japanese": "日式",
+  "cuisine.southeast_asian": "东南亚",
+  "cuisine.american": "美式",
+  "cuisine.mexican": "墨西哥",
+  "cuisine.italian": "意式",
+  "cuisine.mediterranean": "地中海",
+  "cuisine.other": "其他",
+  "timeline.counter": "操作台",
+  "timeline.packBoxes": "等锅不再冒热气后，2 小时内分装餐盒并全部收进冰箱。",
+  "timeline.packPots": "等锅不再冒热气后，2 小时内加盖并全部收进冰箱。",
+  "timeline.minutes": "{count} 分钟",
+  "timeline.sayNow": "现在：{step}",
+  "timeline.sayNext": "下一步：{step}",
+  "timeline.sayNextIn": "{minutes}后下一步：{step}",
+  "timeline.sayWaiting": "现在不用动手。{device}还要 {minutes}。",
+  "timeline.sayLeft": "大约还要 {minutes}，其中动手 {hands}，预计 {time} 完成。",
+  "timeline.sayLeftBefore": "全程 {minutes}，其中动手 {hands}。",
+  "timeline.sayDone": "全部步骤完成了，都收好就点「完成」。",
+  "timeline.sayLast": "这是最后一步。",
+  "timeline.sayDue": "{device}到点了。",
+  "timeline.title": "时间线",
+  "timeline.writing": "正在生成步骤…",
+  "timeline.start": "开始备餐",
+  "timeline.startedAt": "{time} 开始",
+  "timeline.hands": "动手 {minutes} 分钟",
+  "timeline.wait": "等待 {minutes} 分钟",
+  "timeline.started": "进行中",
+  "timeline.stepDone": "完成",
+  "timeline.late": "已超时",
+  "timeline.lateBy": "+{minutes} 分钟",
+  "timeline.ends": "{time} 结束",
+  "timeline.legendHands": "动手",
+  "timeline.resumeVoice": "恢复语音",
+  "timeline.voiceOff": "当前设备不支持语音，时间线将静音运行。",
+  "timeline.graph": "按锅查看步骤",
+  "timeline.legendBackground": "锅具自动运行",
+  "timeline.legendIdle": "等待其他锅完成",
+  "timeline.atMinute": "第 {minute} 分钟",
+  "timeline.untilMinute": "至第 {minute} 分钟",
+  "timeline.untilClock": "至 {time}",
+  "timeline.handsTo": "转手处理：{pot}",
+  "timeline.mergeInto": "合并 {from} → {to}",
+  "timeline.background": "后台：{device} {minutes} 分钟，{until}",
+  "timeline.thenWait": "随后等待 {minutes} 分钟，{until}",
+  "timeline.potDone": "{pot}完成",
+  "timeline.handsFree": "空手 {minutes} 分钟",
+  "timeline.handsFreeAway": "空手 {minutes} 分钟，可以先走开",
+  "timeline.readyAt": "{pot} {at} 就绪",
+  "timeline.backAt": "{at} 回来做第 {n} 步（{pot}）",
+  "timeline.riceShort": "米饭",
+  "timeline.cardHands": "动手",
+  "timeline.cardBackground": "后台",
+  "timeline.cardNext": "下一步",
+  "timeline.leftMin": "还剩 {minutes} 分钟",
+  "timeline.handsFreeNow": "现在空手，可以先走开",
+  "timeline.potRunning": "{device}，还剩 {minutes} 分钟",
+  "timeline.potIdle": "等待中，{at} 回来",
+  "timeline.potLater": "{at} 开始",
+  "timeline.potReady": "已完成",
+  "timeline.nextIn": "{minutes} 分钟后",
+  "timeline.nextRightAfter": "紧接着",
+  "timeline.allDone": "全部步骤已完成",
+  "finish.need": "先拿出",
+  "finish.potCook": "这锅怎么做的",
+  "finish.box": "{name}餐盒",
+  "finish.portion": "一份{name}",
+  "finish.and": "{a}和{b}",
+  "finish.needBox": "{name}餐盒",
+  "finish.needBoxes": "{name}餐盒 ×{count}",
+  "finish.needContainer": "{name}（从大保鲜盒取一份）",
+  "finish.needRice": "{name}（从米饭保鲜盒取一份）",
+  "finish.needPot": "{name}（从锅里盛一份）",
+  "finish.reheatMicrowave": "把{what}盖子留条缝放进微波炉{water}，高火 {min} 分钟，中间拌一次，热透到中心无凉意。",
+  "finish.reheatStove": "把{what}倒入锅中加一点水，加盖中小火加热 {min} 分钟，中间拌一次，彻底热透。",
+  "finish.riceWater": "，米饭上淋一点水",
+  "finish.ladle": "从锅里盛出{what}。",
+  "finish.lineLadle": "从锅里盛出{what}",
+  "finish.lineHeat": "{what}加热 {min} 分钟",
+  "finish.lineAct": "{act} {min} 分钟",
+  "finish.lineJoin": "，",
+  "finish.plate": "装盘即可。",
+  "finish.wrap": "把{what}和蔬菜卷进{staple}里。",
+  "finish.oil": "食用油",
+  "finish.tonightThaw": "今晚把明天{meal}要用的{food}从冷冻挪到冷藏。",
+  "finish.tonightSoyMilk": "今晚把{foods}和水放进豆浆机，定时明天早餐。",
+  "finish.prepSession": "备餐"
+};
+var messages_zh_default = messagesZh;
+
+// src/cooking/messages.ts
+var CATALOG_EN = messages_en_default;
+var CATALOG_ZH = messages_zh_default;
+var PLACEHOLDER = /\{(\w+)\}/g;
+var rulesEn = new Intl.PluralRules("en");
+var rulesZh = new Intl.PluralRules("zh-CN");
+var currentLocale = "en";
+function formatMessage(msg, rules, params) {
+  const raw = typeof msg === "string" ? msg : typeof params?.count === "number" ? msg[rules.select(params.count)] ?? msg.other : msg.other;
+  if (!params)
+    return raw;
+  return raw.replace(PLACEHOLDER, (whole, name) => (name in params) ? String(params[name]) : whole);
+}
+function getLocale() {
+  return currentLocale;
+}
+function setLocale(locale) {
+  currentLocale = locale;
+}
+function translate(locale, key, params) {
+  const name = key.startsWith("meals.") ? key.slice("meals.".length) : key;
+  const isZh = locale === "zh-CN";
+  const fromZh = isZh ? CATALOG_ZH[name] : undefined;
+  const msg = fromZh ?? CATALOG_EN[name];
+  return msg === undefined ? key : formatMessage(msg, fromZh !== undefined ? rulesZh : rulesEn, params);
+}
+function t(key, params) {
+  return translate(currentLocale, key, params);
+}
+function formatDateTime(value, options) {
+  return new Intl.DateTimeFormat(currentLocale === "zh-CN" ? "zh-CN" : "en-US", options).format(value);
+}
+
 // src/cooking/dishes/serving.ts
 var REFERENCE_TARGET = {
   main: { by: "protein", value: 25 },
@@ -1726,30 +2614,30 @@ function isAddedFat(food) {
   return food.roles.includes("fat") || food.roles.includes("sauce") || CHEESES.has(food.id);
 }
 function totals(lines) {
-  const t = { kcal: 0, protein: 0, fat: 0, carbs: 0, addedFat: 0, sodium: 0, addedSugar: 0, vegG: 0, realVegG: 0, deepVegG: 0 };
+  const t2 = { kcal: 0, protein: 0, fat: 0, carbs: 0, addedFat: 0, sodium: 0, addedSugar: 0, vegG: 0, realVegG: 0, deepVegG: 0 };
   for (const line of lines) {
     const f = foodById(line.food);
     if (!f)
       continue;
     const k = line.grams / 100;
-    t.kcal += f.kcal * k;
-    t.protein += f.protein * k;
-    t.fat += f.fat * k;
-    t.carbs += f.carbs * k;
+    t2.kcal += f.kcal * k;
+    t2.protein += f.protein * k;
+    t2.fat += f.fat * k;
+    t2.carbs += f.carbs * k;
     if (isAddedFat(f) || line.role === "topping")
-      t.addedFat += f.fat * k;
-    t.sodium += (f.sodium ?? 0) * k;
-    t.addedSugar += (f.addedSugar ?? 0) * k;
+      t2.addedFat += f.fat * k;
+    t2.sodium += (f.sodium ?? 0) * k;
+    t2.addedSugar += (f.addedSugar ?? 0) * k;
     if (line.role === "veg") {
-      t.vegG += line.grams;
+      t2.vegG += line.grams;
       if (!f.aromatic) {
-        t.realVegG += line.grams;
+        t2.realVegG += line.grams;
         if (f.deepColor)
-          t.deepVegG += line.grams;
+          t2.deepVegG += line.grams;
       }
     }
   }
-  return t;
+  return t2;
 }
 function referenceServing(dish) {
   const target = REFERENCE_TARGET[dish.role];
@@ -1825,8 +2713,8 @@ function mealTargets(day, postWorkout) {
       share[m] = MEAL_SHARE[m] - POST_WORKOUT_SHIFT * MEAL_SHARE[m] / pool;
     share[postWorkout] = MEAL_SHARE[postWorkout] + POST_WORKOUT_SHIFT;
   }
-  const t = (m) => ({ kcal: day.kcal * share[m], protein: m === "snack" ? snackP : mainP });
-  return { breakfast: t("breakfast"), lunch: t("lunch"), dinner: t("dinner"), snack: t("snack") };
+  const t2 = (m) => ({ kcal: day.kcal * share[m], protein: m === "snack" ? snackP : mainP });
+  return { breakfast: t2("breakfast"), lunch: t2("lunch"), dinner: t2("dinner"), snack: t2("snack") };
 }
 function computeTargets(profile, region) {
   const W = profile.weightKg;
@@ -2078,10 +2966,10 @@ function checkFinish(finish, foods) {
         add(`${at}: step "${s}" is empty or over ${FINISH_STEPS.enChars} characters`);
     const text = [f.act, ...f.steps].join(" ");
     const textEn = [f.actEn, ...f.stepsEn].join(" ");
-    for (const t of [text, textEn]) {
-      if (FINISH_BANNED.test(t))
+    for (const t2 of [text, textEn]) {
+      if (FINISH_BANNED.test(t2))
         add(`${at}: no thermometer, manual or weights in the steps`);
-      for (const p of t.match(/\{[^}]*\}/g) ?? [])
+      for (const p of t2.match(/\{[^}]*\}/g) ?? [])
         if (p !== "{oil}")
           add(`${at}: unknown placeholder ${p}`);
     }
@@ -2566,10 +3454,10 @@ var dish = (s) => ({
   createdAt: CREATED_AT
 });
 var batchStaple = (s) => ({ ...dish({ ...s, role: "staple" }), prep: "batch" });
-var route = (equipment, t, summary, summaryEn) => ({
+var route = (equipment, t2, summary, summaryEn) => ({
   equipment,
-  activeMin: t[0],
-  totalMin: t[1],
+  activeMin: t2[0],
+  totalMin: t2[1],
   summary,
   summaryEn
 });
@@ -4841,7 +5729,7 @@ function swapCandidates(foodId) {
   const group = swapGroupById(foodById(foodId)?.swapGroup ?? "");
   if (!group)
     return [];
-  const at = group.tiers.findIndex((t) => t.includes(foodId));
+  const at = group.tiers.findIndex((t2) => t2.includes(foodId));
   const order = [...group.tiers.slice(at), ...group.tiers.slice(0, at)];
   return order.flat().filter((id) => id !== foodId);
 }
@@ -5092,894 +5980,6 @@ function planRiceBySession(draft, lib) {
       out.set(key, best);
   }
   return out;
-}
-
-// src/cooking/messages-en.ts
-var messages_en_default = {
-  title: "Meals",
-  back: "Back",
-  done: "Done",
-  photoCreditPrefix: "Ingredient photos from",
-  trainingDay: "Training day",
-  restDay: "Rest day",
-  training: "Training",
-  rest: "Rest",
-  dailyTargets: "Daily targets",
-  howCalculated: "How it's calculated ›",
-  calories: "Calories",
-  protein: "Protein",
-  fat: "Fat",
-  carbs: "Carbs",
-  methodTitle: "Method & sources",
-  methodIntro: "Every number in Meals comes from the steps below. Worked lines use your answers.",
-  "table.food": "Food",
-  "table.source": "Source",
-  "section.bmr": "Basal metabolic rate",
-  "section.activity": "Activity factor",
-  "section.calorieTarget": "Calorie target",
-  "section.protein": "Protein",
-  "section.fatCarbs": "Fat and carbs",
-  "section.splitting": "Splitting across meals",
-  "section.foodNumbers": "Food numbers",
-  "section.weightChange": "When your weight changes",
-  vitaminDTitle: "A note on vitamin D",
-  vitaminDNote: "Food rarely reaches the recommended vitamin D intake on its own, even with fish, eggs and milk, and milk is not fortified in most of Europe or China. " + "A common preventive supplement amount is 400 IU (10 micrograms) a day, taken with a meal that has some fat; the usual upper limit for adults is 4000 IU a day. " + "You may need more if you use a lot of sunscreen, stay indoors, live far from the equator in winter, have darker skin, carry more body weight or are older, and a blood test for 25-hydroxyvitamin D shows where you stand; talk to a doctor or pharmacist before starting if you have kidney stones, high blood calcium or sarcoidosis, or take medicines such as diuretics or anti-seizure drugs. " + "Meals does not put supplements in the plan or the shopping list, and this note is general information, not medical advice.",
-  medicalNote: "Not medical advice. This is a meal plan, not a diagnosis or treatment. Talk to a doctor or registered " + "dietitian before changing how you eat if you are pregnant or breastfeeding, under 18, have diabetes, " + "kidney or liver disease, a history of eating disorders, or take medication that depends on what you eat. " + "Stop and see a doctor if you feel dizzy, faint or unwell.",
-  healthDataNote: "Sex, age, height, weight and body fat are used to calculate these targets; waist is only stored. They are kept on this device, and in your own Google Drive if you sync. The targets go to your AI provider with each message in the Meals chat, and the rest when the AI looks it up. The developer does not receive them or use them for ads.",
-  footNote: "Food values per 100 g from the Taiwan FDA Food Nutrient Database and USDA FoodData Central; packaged " + "foods use typical label values. See Method & sources. Not medical advice.",
-  askToday: "Ask about today",
-  askWeekday: "Ask about {weekday}",
-  minutes: "{count} min",
-  ingredient: "Ingredient",
-  how: "How",
-  howTargetsWork: "How targets work ›",
-  "recipe.open": "Full recipe",
-  "recipe.openAria": "{meal}: {name}, see the full recipe",
-  "recipe.writing": "Writing the steps for your kitchen…",
-  "recipe.failed": "The steps could not be written.",
-  "recipe.retry": "Try again",
-  "recipe.listSep": ", ",
-  "finish.need": "Have out",
-  "finish.potCook": "How the pot is cooked",
-  "recipe.pack": "Pack the rest with its sauce into {count} boxes, one per meal, each marked with its day and meal: {where}.",
-  "recipe.packFridge": "{boxes} in the fridge",
-  "recipe.packFreezer": "{boxes} in the freezer today",
-  "recipe.packJoin": "; ",
-  "pot.label": "1/{count} of the {name} pot",
-  "pot.box": "{weekday} {meal}",
-  "pot.thaw": "Tonight, move the {box} box of {name} from the freezer to the fridge.",
-  plannedAgainstTarget: "Planned against target. {arrangement}",
-  arrangementTraining: "The snack moves to right after training; the meal after it carries more of the day's calories.",
-  arrangementRest: "No training today: a little less food, the same protein.",
-  replayOnboarding: "Replay onboarding",
-  shopping: "Shopping",
-  bought: "Bought",
-  boughtDate: "Bought · {weekday}",
-  askShopping: "Ask about shopping",
-  progress: "{bought} of {total}",
-  toGetOnWay: "To get on the way",
-  didntGet: "Didn't get",
-  didntGetHint: "Say so in Ask and the week adjusts",
-  stillToBuy: "Still to buy",
-  onHandTitle: "Should be at home",
-  onHandHint: "Check the cupboard and add what's missing",
-  left: { one: "{count} left", other: "{count} left" },
-  added: "added",
-  sex: "Sex",
-  age: "Age",
-  yearsUnit: "yr",
-  height: "Height",
-  weight: "Weight",
-  bodyFatOptional: "Body fat · optional",
-  bodyFatUnknown: "Don't know body fat",
-  waistOptional: "Waist · optional",
-  waistFill: "Add waist",
-  waistHint: "Waist is only kept as a trend. It does not enter the formulas.",
-  days: "Days",
-  noTrainingNow: "Not training right now",
-  when: "When",
-  less: "Less",
-  more: "More",
-  next: "Next",
-  peopleQuestion: "How many people are eating",
-  shopWhereQuestion: "Where do you shop (pick any)",
-  kitchenQuestion: "What's in your kitchen (pick any)",
-  avoidQuestion: "Anything to avoid (pick any)",
-  otherAvoidHint: "Say any other things to avoid directly in the conversation.",
-  saveFailed: "Could not save your answers. Try again.",
-  makeWeekPlan: "Make this week's plan",
-  tapToChange: "Tap an answer to change it.",
-  "consent.what": "What",
-  "consent.why": "Why",
-  "consent.where": "Where",
-  "consent.undo": "Undo",
-  "consent.whatValue": "Sex, age, height, weight, and your goal, training and kind of work. Body fat percentage and waist are optional; waist is not used in any calculation.",
-  "consent.whyValue": "To work out your daily calories and protein, and from them your meal plan, portions and shopping list. The AI can also look it up when you ask about your meals.",
-  "consent.whereValue": "On this device, and in your own Google Drive if you sync. Your goal, training days and daily targets go to your AI provider with each message in the Meals chat; the rest goes too when the AI looks it up. The developer does not receive it or use it for ads.",
-  "consent.undoValue": "You can change your answers at any time with “Replay onboarding” on the Meals screen. The app has no way yet to withdraw consent or delete this data; turning Meals off in Settings does not delete it.",
-  "onboarding.intro": "A few questions first, all taps, a minute or two. Once you answer, I work out your daily calories and protein, then plan the week.",
-  "onboarding.noConsentReply": "OK, I won't save anything from these questions. Meals needs them to work out calories and plan. Answers saved earlier stay as they are. If you change your mind, tap Agree above.",
-  "onboarding.q.consent": "Before planning I need your weight and body fat. Both count as health information, so I'm asking separately whether you want to share them.",
-  "onboarding.q.goal": "What do you mainly want from this stretch?",
-  "onboarding.q.body": "Your body numbers. Tap plus and minus to set them. Body fat and waist can stay empty if you don't know them.",
-  "onboarding.q.train": "Which days a week do you train, and at what time of day? On training days the snack moves to right after training.",
-  "onboarding.q.work": "Leaving training aside, what is your usual day at work like?",
-  "onboarding.q.logistics": "A few last practical things, all on one screen.",
-  "onboarding.agree": "Agree",
-  "onboarding.disagree": "Don't agree",
-  "onboarding.goal.cut": "Lose fat",
-  "onboarding.goal.cutSub": "About 0.5% of body weight a week, with protein high to keep muscle",
-  "onboarding.goal.gain": "Build muscle",
-  "onboarding.goal.gainSub": "5% above maintenance, with more on training days",
-  "onboarding.goal.steady": "Steady energy",
-  "onboarding.goal.steadySub": "Eat at maintenance, spread evenly over meals, no afternoon slump",
-  "onboarding.sex.m": "Male",
-  "onboarding.sex.f": "Female",
-  "onboarding.time.morning": "Before work in the morning",
-  "onboarding.time.morningShort": "Morning",
-  "onboarding.time.midday": "Lunch break",
-  "onboarding.time.middayShort": "Lunch break",
-  "onboarding.time.evening": "After work",
-  "onboarding.time.eveningShort": "After work",
-  "onboarding.work.sit": "Mostly sitting",
-  "onboarding.work.sitSub": "Office, driving",
-  "onboarding.work.stand": "On my feet or walking",
-  "onboarding.work.standSub": "Shop, teaching, nursing",
-  "onboarding.work.labor": "Physical work",
-  "onboarding.work.laborSub": "Moving goods, construction, farming",
-  "onboarding.people.n1": "1 person",
-  "onboarding.people.n2": "2 people",
-  "onboarding.people.n3": "3 people",
-  "onboarding.people.n4plus": "4 or more",
-  "onboarding.shop.supermarket": "Supermarket",
-  "onboarding.shop.online": "Online",
-  "onboarding.shop.market": "Wet market",
-  "onboarding.shop.convenience": "Convenience store",
-  "onboarding.kitchen.pot": "One pot",
-  "onboarding.kitchen.microwave": "Microwave",
-  "onboarding.kitchen.riceCooker": "Rice cooker",
-  "onboarding.kitchen.pressureCooker": "Electric pressure cooker",
-  "onboarding.kitchen.steamer": "Steamer",
-  "onboarding.kitchen.soyMilk": "Soy milk maker",
-  "onboarding.kitchen.oven": "Oven",
-  "onboarding.kitchen.airFryer": "Air fryer",
-  "onboarding.avoid.none": "None",
-  "onboarding.avoid.noneAnswer": "No dislikes",
-  "onboarding.avoid.beef": "No beef",
-  "onboarding.avoid.seafood": "No seafood",
-  "onboarding.avoid.spicy": "Nothing spicy",
-  "onboarding.weekday.1": "Mon",
-  "onboarding.weekday.2": "Tue",
-  "onboarding.weekday.3": "Wed",
-  "onboarding.weekday.4": "Thu",
-  "onboarding.weekday.5": "Fri",
-  "onboarding.weekday.6": "Sat",
-  "onboarding.weekday.7": "Sun",
-  "onboarding.daysJoined": "{days}",
-  "onboarding.listSep": ", ",
-  "onboarding.answer.bodyFat": "Body fat {pct}%",
-  "onboarding.answer.bodyFatUnknown": "Body fat unknown",
-  "onboarding.answer.waist": "Waist {cm} cm",
-  "onboarding.result.daily": "Done. {kcal} kcal a day, {protein} g protein.",
-  "onboarding.result.mixed": "Done. {trainingKcal} kcal on training days, {restKcal} kcal on rest days, {protein} g protein every day.",
-  "onboarding.result.cut": "Averaged over the week, that is {gap} kcal a day below maintenance, about {kg} kg lost per week.",
-  "onboarding.result.gain": "Averaged over the week, that is {gap} kcal a day above maintenance.",
-  "onboarding.result.steady": "Eat at maintenance.",
-  "onboarding.result.closing": "If your weight changes, tell me in the conversation and I'll recalculate.",
-  "onboarding.result.join": "{first} {second} {third}",
-  "mode.make": "Make",
-  "mode.out": "Eat out",
-  "mode.delivery": "Delivery",
-  "mode.bought": "Bought",
-  "mode.skip": "Skip",
-  "meal.breakfast": "Breakfast",
-  "meal.lunch": "Lunch",
-  "meal.dinner": "Dinner",
-  "meal.snack": "Snack",
-  "goal.cut": "Lose fat",
-  "goal.gain": "Build muscle",
-  "goal.steady": "Steady energy",
-  "keeps.d1-2": "1–2 days",
-  "keeps.d3-5": "3–5 days",
-  "keeps.w1": "1 week",
-  "keeps.w2plus": "2+ weeks",
-  "keeps.pantry": "pantry",
-  "category.produce": "Produce",
-  "category.protein": "Protein",
-  "category.grains": "Grains",
-  "category.dairy": "Dairy",
-  "category.pantry": "Pantry",
-  "category.frozen": "Frozen",
-  "category.other": "Other",
-  today: "Today",
-  tomorrow: "Tomorrow",
-  pictureDrawn: "AI-generated image",
-  shoppingNoteFreeze: "{keeps} · freeze on arrival",
-  "targetsLine.cut": "Weekly average {avg} kcal a day, about {gap} under maintenance: roughly {kg} kg a week.",
-  "targetsLine.gain": "Weekly average {avg} kcal a day, about {gap} over maintenance.",
-  "targetsLine.steady": "Weekly average {avg} kcal a day, at maintenance.",
-  overweightWarning: "BMI {bmi} is in the overweight range. Losing fat or holding weight first usually works better.",
-  cellProtein: "Protein",
-  cellVeg: "Veg",
-  cellCarb: "Carb",
-  cellsAriaLabel: "Protein {protein}, veg {veg}, carbs {carbs}",
-  yes: "yes",
-  no: "no",
-  mealAfterTraining: "{label} · after training",
-  "tool.updatingTargets": "Updating your meal targets",
-  "tool.recordingDeviation": "Recording what you ate instead",
-  "tool.addingToList": "Adding to the shopping list",
-  "tool.removingFromList": "Taking a line off the shopping list",
-  "tool.swappingLine": "Swapping a line on the shopping list",
-  "tool.startingPrep": "Starting the prep",
-  "tool.prepStep": "Noting the step",
-  "tool.prepSay": "Checking the timeline",
-  "tool.refreshingPhotos": "Looking for better photographs",
-  "tool.readPlan": "Reading the meal plan",
-  "tool.readPrep": "Reading the prep session",
-  "tool.readShopping": "Reading the shopping list",
-  "tool.readRecipes": "Reading the recipes",
-  "tool.readCharter": "Reading their meals profile",
-  "tool.readFoods": "Reading the food table",
-  "tool.readDraft": "Reading the draft plan",
-  "edit.startMoves": "The first day moves from {was} to {now}",
-  "edit.range": "The plan runs from {from} to {to}, where it ran from {oldFrom} to {oldTo}",
-  "edit.pot": "Pot: {dish}",
-  "edit.potRaw": "Pot: {dish}, raw weight {g} g",
-  "edit.meal": "{date} {slot}: {name}",
-  "edit.prepDinner": "{date} dinner (the prep day): {name}",
-  "edit.session": "Prep session: {date}, {part}",
-  "edit.sessionGone": "Prep session is removed",
-  "edit.prepDinnerOn": "A dinner on the prep day, {date}, is added",
-  "edit.prepDinnerOff": "The dinner on the prep day, {date}, is removed",
-  "edit.note": "{date} {slot} note: {note}",
-  "edit.noteGone": "{date} {slot} note removed",
-  "edit.dishAdded": "Added dish {name} ({id})",
-  "edit.dishChanged": "Changed dish {name} ({id})",
-  "edit.dishRemoved": "Removed dish {name} ({id})",
-  "edit.have": "{food} at home: {g} g, bought less",
-  "edit.haveGone": "{food} at home no longer counted",
-  "flavour.soy-ginger": "Soy & ginger",
-  "flavour.garlic": "Garlic",
-  "flavour.scallion-oil": "Scallion oil",
-  "flavour.tomato": "Tomato",
-  "flavour.curry": "Curry",
-  "flavour.sesame": "Sesame",
-  "flavour.teriyaki": "Teriyaki",
-  "flavour.sweet-sour": "Sweet & sour",
-  "flavour.spicy-sichuan": "Sichuan spicy",
-  "flavour.hot-sour": "Hot & sour",
-  "flavour.black-pepper": "Black pepper",
-  "flavour.lemon-pepper": "Lemon pepper",
-  "flavour.vinaigrette": "Vinaigrette",
-  "flavour.miso": "Miso",
-  "flavour.pesto": "Pesto",
-  "flavour.sweet": "Sweet",
-  "flavour.plain": "Plain",
-  "flavour.herb": "Herbs",
-  "flavour.cajun": "Cajun",
-  "flavour.tex-mex": "Tex-Mex",
-  "flavour.smoked-paprika": "Smoked paprika",
-  "flavour.cumin": "Cumin",
-  "flavour.bbq": "BBQ",
-  "unit.kcal": "kcal",
-  "unit.g": "g",
-  pinch: "a pinch",
-  "unit.min": "min",
-  "abbr.protein": "P",
-  "abbr.fat": "F",
-  "abbr.carbs": "C",
-  guideLine: "Fat {fat} g · Carbs {carbs} g (guide {fatTarget} / {carbsTarget} g)",
-  "shopping.left": "{count} left",
-  "shopping.bought": "Bought · {weekday}",
-  "shopping.toGet": "{count} to get",
-  "shopping.missed": "{count} you didn't get",
-  "shopping.allGot": "Everything on the list.",
-  "shopping.more": "and {count} more",
-  "receipt.updatedProfile": "Updated your profile",
-  "receipt.recordedDeviation": "Recorded a change of plan",
-  "receipt.addedToList": "Added to the shopping list",
-  "receipt.removedFromList": "Took a line off the list",
-  "receipt.swappedLine": "Swapped a line on the list",
-  "field.weightKg": "Weight",
-  "field.heightCm": "Height",
-  "field.bodyFatPct": "Body fat",
-  "field.waistCm": "Waist",
-  "field.goal": "Goal",
-  "field.trainingDays": "Training days",
-  "field.trainTime": "Training time",
-  "field.work": "Work",
-  "field.effort": "Effort",
-  "field.people": "People eating",
-  "field.dislikes": "Dislikes",
-  "field.shops": "Shops",
-  "field.kitchen": "Kitchen",
-  "field.cookingOil": "Cooking oil",
-  "field.notes": "Notes",
-  listJoin: ", ",
-  "applied.week": "Saved the week · {count} to buy",
-  "applied.change": "Changed {meals} · {count} to buy",
-  "applied.freeze": "{count} to freeze on arrival",
-  "pack.box": { one: "{count} pack", other: "{count} packs" },
-  "pack.bag": { one: "{count} bag", other: "{count} bags" },
-  "pack.block": { one: "{count} block", other: "{count} blocks" },
-  "pack.carton": { one: "{count} carton", other: "{count} cartons" },
-  "pack.head": { one: "{count} head", other: "{count} heads" },
-  "pack.bunch": { one: "{count} bunch", other: "{count} bunches" },
-  "pack.loaf": { one: "{count} loaf", other: "{count} loaves" },
-  "pack.can": { one: "{count} can", other: "{count} cans" },
-  "pack.bottle": { one: "{count} bottle", other: "{count} bottles" },
-  "pack.jar": { one: "{count} jar", other: "{count} jars" },
-  "pack.piece": { one: "{count} piece", other: "{count} pieces" },
-  "pack.about": "{qty} (about {grams} g)",
-  "pack.aboutWeight": "about {grams} g",
-  "pack.needOf": "about {grams} g needed · {buy}",
-  "pack.onHand": "on hand",
-  "pack.have": "{grams} g at home",
-  "pack.freeze": "freeze in portions the day you buy it",
-  "pack.keepFrozen": "buy frozen and keep it frozen",
-  "pack.leftover": "about {grams} g left once opened, use by {weekday}",
-  "pack.pot": { one: "1 pot, {count} meal", other: "1 pot, {count} meals" },
-  "store.place.fridge": "Fridge",
-  "store.place.freezer": "Freezer",
-  "store.place.cupboard": "Cupboard",
-  "store.day": "Day {day}",
-  "store.meal": "Day {day} {slot}",
-  "store.prep": "Day {day} prep",
-  "store.prepDay": "Prep day",
-  "store.prepDayPrep": "Prep day, at the prep",
-  "store.prepDayMeal": "Prep day {slot}",
-  "store.count": "{count}",
-  "store.box.name": "Food boxes",
-  "store.box.spec": "about {ml} ml, lidded, microwave-safe, glass preferred",
-  "store.box.split": "portions in the pots: {total}; eaten at the prep meal: {now}; boxed: {count}",
-  "store.box.what": { one: "Only {dish}, {count} portion", other: "Only {dish}, {count} portions" },
-  "store.box.whatRice": { one: "{dish}, {count} portion, and {rice}", other: "{dish}, {count} portions, and {rice}" },
-  "store.box.with": "Made fresh at the meal: {items}",
-  "store.box.keep": "Fridge · eat by {meal}",
-  "store.container.name": "Large lidded containers",
-  "store.container.detail": "one per pot, for what is left in it",
-  "store.riceBox.name": "Lidded container for rice",
-  "store.riceBox.detail": "{rice} for {meals}",
-  "store.bag.name": "Freezer bags",
-  "store.bag.detail": "to freeze raw meat and fish flat: {foods}",
-  "store.fridgeLede": "Let the pots stop steaming, then cover them and put them in the fridge within 2 hours.",
-  "store.pot.boxed": { one: "{dish} · {count} box", other: "{dish} · {count} boxes" },
-  "store.pot.boxedDo": "Lids on, on the lower shelf of the fridge.",
-  "store.pot.left": { one: "{dish} · {count} portion left", other: "{dish} · {count} portions left" },
-  "store.pot.leftDo": "With its sauce into one lidded container, in the fridge. Spoon out one portion each time and heat it through.",
-  "store.eatBy": "Eat by {meal}",
-  "store.useOn": "For {when}",
-  "store.useBy": "Use by day {day}",
-  "store.rice.left": { one: "{rice} · {count} portion", other: "{rice} · {count} portions" },
-  "store.rice.boxes": "Into the pot boxes. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
-  "store.rice.split": "{boxes} into the pot boxes, the other {rest} into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
-  "store.rice.container": "Into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; take out one portion at a time and reheat it until steaming hot.",
-  "store.rice.cook": { one: "{rice} · one batch, {count} portion", other: "{rice} · one batch, {count} portions" },
-  "store.rice.cookDo": "Cooked once at {when}, for {meals}",
-  "store.raw.name": "{food} (raw)",
-  "store.raw.do": "In its pack on the bottom shelf of the fridge.",
-  "store.opened.produce": "Once opened, fold the bag shut and clip it; vegetable drawer.",
-  "store.opened.water": "Once opened, under fresh water in a lidded box in the fridge; change the water daily.",
-  "store.opened.lid": "Once opened, closed tight in the fridge.",
-  "store.opened.bread": "Bag clipped shut, at room temperature.",
-  "store.chilled.produce": "Vegetable drawer.",
-  "store.chilled.other": "In the fridge.",
-  "store.jars.name": "{foods} · opened jars",
-  "store.jars.do": "Lids tight, in the fridge.",
-  "store.leftover.name": "{food} (raw) · about {grams} g left",
-  "store.leftover.do": "Flat in a freezer bag, air pressed out, the date written on it.",
-  "store.leftover.until": { one: "Use within {count} week", other: "Use within {count} weeks" },
-  "store.frozen.portion": "The day you buy it, take out the portion for {meals}, freeze it flat in a dated bag, and move it to the fridge the night before.",
-  "store.frozen.fish": "Keep frozen; move it to the fridge the night before, or cook it from frozen for a few minutes more.",
-  "store.frozen.keep": "Keep frozen; move it to the fridge the night before.",
-  "store.frozen.other": "Bag clipped shut, kept frozen.",
-  "store.room.do": "Not in the fridge; somewhere cool and airy.",
-  "store.pantry.do": "Lids tight and bags clipped, back in the cupboard.",
-  "store.night.title": "Evening of day {day}",
-  "store.night.prepDayTitle": "Evening of the prep day",
-  "store.night.soyMilk": "Load the soy milk maker with {foods} and water, set the timer ({meal})",
-  "store.night.thawFish": "Move {food} from the freezer to the fridge ({meal}); if you forget, cook it from frozen",
-  "store.night.thaw": "Move the {food} portion from the freezer to the fridge ({meal})",
-  "draft.kicker": "Meal plan draft",
-  "draft.version": "Version {count}",
-  "draft.range": "{from} to {to}",
-  "draft.days": { one: "{count} day", other: "{count} days" },
-  "draft.pots": { one: "{count} pot", other: "{count} pots" },
-  "draft.note": "Portions and the shopping list come once you confirm.",
-  "draft.potMeals": { one: "{count} meal", other: "{count} meals" },
-  "draft.pot": "Pot {letter}",
-  "draft.day": "Day {day}",
-  "draft.prepDay": "Prep day",
-  "draft.row.breakfast": "Breakfast",
-  "draft.row.lunch": "Lunch",
-  "draft.row.dinner": "Dinner",
-  "draft.row.fruit": "Fruit",
-  "draft.row.prep": "Prep",
-  "draft.row.night": "Tonight",
-  "draft.fresh": "fresh",
-  "draft.now": "eat it hot",
-  "draft.changed": "changed",
-  "draft.with": "with {staple}",
-  "draft.side": "plus {side}",
-  "draft.prepAt": "Cook in the {part}",
-  "draft.prepTime": "{active} min hands-on · about {total} min",
-  "draft.prepRice": "{rice}, one batch",
-  "draft.part.morning": "morning",
-  "draft.part.afternoon": "afternoon",
-  "draft.part.evening": "evening",
-  "draft.confirm": "Looks good",
-  "draft.hint": "To change a meal, just tell me",
-  "draft.applied": "Plan saved",
-  "draft.prepWhen": "prep {weekday} {part}",
-  "draft.openPlan": "View plan",
-  "draft.openShopping": "Shopping list",
-  "equipment.stove": "Stove",
-  "equipment.oven": "Oven",
-  "equipment.air_fryer": "Air fryer",
-  "equipment.rice_cooker": "Rice cooker",
-  "equipment.pressure_cooker": "Pressure cooker",
-  "equipment.slow_cooker": "Slow cooker",
-  "equipment.steamer": "Steamer",
-  "equipment.microwave": "Microwave",
-  "equipment.kettle": "Kettle",
-  "equipment.soy_milk_maker": "Soy milk maker",
-  "equipment.toaster": "Toaster",
-  "cuisine.chinese": "Chinese",
-  "cuisine.japanese": "Japanese",
-  "cuisine.southeast_asian": "Southeast Asian",
-  "cuisine.american": "American",
-  "cuisine.mexican": "Mexican",
-  "cuisine.italian": "Italian",
-  "cuisine.mediterranean": "Mediterranean",
-  "cuisine.other": "Other",
-  "tool.draftingPlan": "Drafting the meal plan",
-  "tool.applyingPlan": "Saving the meal plan",
-  "receipt.draftedPlan": "Drafted a meal plan",
-  "receipt.revisedPlan": "Revised the draft",
-  "receipt.appliedPlan": "Saved the meal plan",
-  "planNote.calcium": "No calcium source on {days}. Tell Lumen to add milk, yogurt, firm tofu or a green like bok choy.",
-  "planNote.onDays": "{what} on {days}.",
-  "planNote.plain": "{what}.",
-  "planNote.more": {
-    one: "And {count} more thing the plan falls short on; ask Lumen about it.",
-    other: "And {count} more things the plan falls short on; ask Lumen about them."
-  },
-  "planNote.rule.vegetables": "Fewer vegetables than the plan aims for",
-  "planNote.rule.veg_variety": "Too few kinds of vegetable",
-  "planNote.rule.fruit": "Not about two pieces of fruit a day",
-  "planNote.rule.sodium": "More salt than the daily limit",
-  "planNote.rule.protein": "Short of protein",
-  "planNote.rule.kcal": "Short of calories",
-  "planNote.rule.red_meat": "More red meat than the plan allows",
-  "planNote.rule.legumes": "Three days in a row without beans, lentils or tofu",
-  "planNote.rule.whole_grain": "Fewer than half the staples are whole grain",
-  "planNote.rule.protein_variety": "Too few kinds of protein",
-  "planNote.rule.same_protein": "The same protein in too many meals",
-  "planNote.rule.fish": "No fish or shrimp in the plan",
-  "planNote.rule.leftover": "A pack gets opened and not used up",
-  "planNote.rule.dish_blocked": "A dish uses a food you don't eat or can't get",
-  "planNote.rule.equipment": "A dish needs equipment you don't have",
-  "planNote.rule.cook_slot": "A prep session falls outside your cooking times",
-  "planNote.rule.other": "Something in the plan breaks a planning rule",
-  "entry.kicker": "Batch cook",
-  "entry.when": "{day}, {part}",
-  "entry.prepRow": "Prep · {part} · {active} min hands-on · {total} min in all",
-  "entry.noneTitle": "No batch cook planned",
-  "entry.noneLine": "One shop and one cook cover the next 1 to 3 days.",
-  "entry.plan": "Plan a batch cook",
-  "entry.planFoot": "One shop, one cook, 1 to 3 days",
-  "entry.openPrep": "Open the prep",
-  "entry.replan": "Re-plan",
-  "entry.nextKicker": "Up next",
-  "entry.nothingNext": "Nothing left to eat in this plan",
-  "entry.nextWhen": "{day} · {meal}",
-  "entry.prepList": "Prep list",
-  "entry.planNext": "Plan the next batch cook",
-  "entry.usedUpTitle": "This plan is used up",
-  "entry.setup": "Set up meals",
-  "entry.setupFoot": "A few questions, then a plan",
-  "entry.tilePrep": "Prep: {when}",
-  "prep.title": "Prep · {date}",
-  "prep.cooked": "What you cook",
-  "prep.eats": "Eaten at",
-  "prep.shop": "Have ready",
-  "prep.containers": "Containers",
-  "prep.packing": "Packing",
-  "prep.fridge": "Into the fridge",
-  "prep.evenings": "Breakfast and the evenings",
-  "prep.portion": "{kcal} kcal · protein {protein} g a portion",
-  "prep.forDishes": "for {dishes}",
-  "prep.fromFreezer": "from the freezer",
-  "prep.group.protein": "Meat, eggs and tofu",
-  "prep.group.veg": "Vegetables",
-  "prep.group.dry": "Cans and dry goods",
-  "prep.group.seasoning": "Seasonings",
-  "prep.done": "Done cooking",
-  "prep.doneHint": "Tap when the pots are in the fridge. The meals after this eat what you boxed.",
-  "prep.doneAlready": "Prep done. The meals after this eat what you boxed.",
-  "prep.missing": "This plan has no prep to show.",
-  askPlan: "Ask about the plan",
-  restOfPlan: "Later in the plan",
-  "timeline.counter": "Counter",
-  "timeline.packBoxes": "When nothing is steaming any more, pack the boxes and put everything away, within 2 hours.",
-  "timeline.packPots": "When nothing is steaming any more, cover the pots and put everything away, within 2 hours.",
-  "timeline.minutes": { one: "{count} minute", other: "{count} minutes" },
-  "timeline.sayNow": "Now: {step}",
-  "timeline.sayNext": "Next: {step}",
-  "timeline.sayNextIn": "Next, in {minutes}: {step}",
-  "timeline.sayWaiting": "Nothing for your hands right now. {device}: {minutes} to go.",
-  "timeline.sayLeft": "About {minutes} to go, {hands} of it hands-on. Done around {time}.",
-  "timeline.sayLeftBefore": "{minutes} in all, {hands} of it hands-on.",
-  "timeline.sayDone": "That's every step. Tap Done once it's all put away.",
-  "timeline.sayLast": "That's the last step.",
-  "timeline.sayDue": "{device} is done.",
-  "timeline.title": "Timeline",
-  "timeline.writing": "Writing the steps…",
-  "timeline.start": "Start prep",
-  "timeline.startedAt": "Started at {time}",
-  "timeline.hands": "{minutes} min hands-on",
-  "timeline.wait": "wait {minutes} min",
-  "timeline.started": "Started",
-  "timeline.stepDone": "Done",
-  "timeline.late": "Running late",
-  "timeline.lateBy": "+{minutes} min",
-  "timeline.ends": "Ends {time}",
-  "timeline.legendHands": "Hands-on",
-  "timeline.resumeVoice": "Resume voice",
-  "timeline.voiceOff": "Voice isn't available on this device, so the timeline runs without it.",
-  "timeline.graph": "Steps by pot",
-  "timeline.legendBackground": "Pot runs on its own",
-  "timeline.legendIdle": "Waits for another pot",
-  "timeline.atMinute": "min {minute}",
-  "timeline.untilMinute": "until min {minute}",
-  "timeline.untilClock": "until {time}",
-  "timeline.handsTo": "Hands to: {pot}",
-  "timeline.mergeInto": "merges {from} → {to}",
-  "timeline.background": "Background: {device} {minutes} min, {until}",
-  "timeline.thenWait": "Then: wait {minutes} min, {until}",
-  "timeline.potDone": "{pot} done",
-  "timeline.handsFree": "Hands free {minutes} min",
-  "timeline.handsFreeAway": "Hands free {minutes} min, you can step away",
-  "timeline.readyAt": "{pot} ready {at}",
-  "timeline.backAt": "Back {at} for step {n} ({pot})",
-  "timeline.riceShort": "Rice",
-  "timeline.cardHands": "Hands",
-  "timeline.cardBackground": "Background",
-  "timeline.cardNext": "Next",
-  "timeline.leftMin": "{minutes} min left",
-  "timeline.handsFreeNow": "Hands free, you can step away",
-  "timeline.potRunning": "{device}, {minutes} min left",
-  "timeline.potIdle": "paused, back {at}",
-  "timeline.potLater": "starts {at}",
-  "timeline.potReady": "ready",
-  "timeline.nextIn": "in {minutes} min",
-  "timeline.nextRightAfter": "right after",
-  "timeline.allDone": "All steps done",
-  "prepCard.title": "Batch cook",
-  "prepCard.allDone": "Every step done",
-  "finish.box": "the {name} box",
-  "finish.portion": "a portion of {name}",
-  "finish.and": "{a} and {b}",
-  "finish.needBox": "{name} box",
-  "finish.needBoxes": "{name} box ×{count}",
-  "finish.needContainer": "{name}, one portion from the big container",
-  "finish.needRice": "{name}, one portion from the rice container",
-  "finish.needPot": "{name}, one portion from the pot",
-  "finish.reheatMicrowave": "put {what} in the microwave with the lid ajar{water}, on high for {min} minutes, stirring once halfway, until steaming hot with no cold centre.",
-  "finish.reheatStove": "tip {what} into a pan with a splash of water, cover and heat over medium-low for {min} minutes, stirring once, until steaming hot all through.",
-  "finish.riceWater": ", a splash of water over the rice",
-  "finish.ladle": "ladle {what} from the pot.",
-  "finish.lineLadle": "ladle {what} from the pot",
-  "finish.lineHeat": "heat {what} {min} min",
-  "finish.lineAct": "{act} {min} min",
-  "finish.lineJoin": ", ",
-  "finish.plate": "Plate up.",
-  "finish.wrap": "fill the {staple} with {what} and the vegetables.",
-  "finish.oil": "cooking oil",
-  "finish.tonightThaw": "Move the {food} for tomorrow's {meal} from the freezer to the fridge tonight.",
-  "finish.tonightSoyMilk": "Load the soy milk maker with {foods} and water tonight, set for tomorrow's breakfast.",
-  "finish.prepSession": "prep session",
-  "anchor.kickoff": "Plan this week.",
-  "anchor.title": "Meals",
-  "anchor.placeholder": "Ask about meals…",
-  "anchor.noPlan": "No week planned yet",
-  "anchor.thisWeek": "This week's meals",
-  "anchor.leftToBuy": { one: "This week's meals · {count} still to buy", other: "This week's meals · {count} still to buy" },
-  "ask.aboutMeals": "Ask about meals",
-  "ask.aboutNumbers": "Ask about the numbers",
-  "ask.aboutShopping": "Ask about shopping",
-  "ask.aboutToday": "Ask about today",
-  "ask.aboutWeekday": "Ask about {weekday}",
-  "ask.aboutPlan": "Ask about the plan",
-  "errors.noProvider": "No AI provider configured (Settings).",
-  "errors.extractorFailed": "The article extractor could not be loaded. Try again."
-};
-
-// src/cooking/messages-zh.ts
-var messagesZh = {
-  "mode.make": "自己做",
-  "mode.out": "外食",
-  "mode.delivery": "外卖",
-  "mode.bought": "外购",
-  "mode.skip": "跳过",
-  "meal.breakfast": "早餐",
-  "meal.lunch": "午餐",
-  "meal.dinner": "晚餐",
-  "meal.snack": "加餐",
-  "goal.cut": "减脂",
-  "goal.gain": "增肌",
-  "goal.steady": "稳定精力",
-  "keeps.d1-2": "1–2 天",
-  "keeps.d3-5": "3–5 天",
-  "keeps.w1": "1 周",
-  "keeps.w2plus": "2 周以上",
-  "keeps.pantry": "常温",
-  "category.produce": "蔬果",
-  "category.protein": "蛋白",
-  "category.grains": "主食",
-  "category.dairy": "乳制品",
-  "category.pantry": "干货调味",
-  "category.frozen": "冷冻",
-  "category.other": "其他",
-  today: "今天",
-  tomorrow: "明天",
-  trainingDay: "训练日",
-  restDay: "休息日",
-  arrangementTraining: "加餐移到训练后紧接着吃；之后那一餐承担当天更多热量。",
-  arrangementRest: "今天不训练：食量略少，蛋白质不变。",
-  shoppingNoteFreeze: "{keeps} · 买回冷冻",
-  "targetsLine.cut": "周均每天 {avg} kcal，约低于维持热量 {gap} kcal：大约每周减 {kg} kg。",
-  "targetsLine.gain": "周均每天 {avg} kcal，约高于维持热量 {gap} kcal。",
-  "targetsLine.steady": "周均每天 {avg} kcal，按维持热量吃。",
-  overweightWarning: "BMI {bmi} 处于超重范围，通常先减脂或维持体重更合适。",
-  pinch: "少许",
-  "pot.label": "{name}这锅的 1/{count}",
-  "pot.box": "{weekday}{meal}",
-  "pot.thaw": "今晚把{name}的「{box}」盒从冷冻挪到冷藏。",
-  "flavour.soy-ginger": "姜葱酱油",
-  "flavour.garlic": "蒜香",
-  "flavour.scallion-oil": "葱油",
-  "flavour.tomato": "番茄",
-  "flavour.curry": "咖喱",
-  "flavour.sesame": "芝麻",
-  "flavour.teriyaki": "照烧",
-  "flavour.sweet-sour": "酸甜",
-  "flavour.spicy-sichuan": "川式麻辣",
-  "flavour.hot-sour": "酸辣",
-  "flavour.black-pepper": "黑椒",
-  "flavour.lemon-pepper": "柠檬黑椒",
-  "flavour.vinaigrette": "油醋汁",
-  "flavour.miso": "味噌",
-  "flavour.pesto": "青酱",
-  "flavour.sweet": "甜口",
-  "flavour.plain": "原味",
-  "flavour.herb": "香草",
-  "flavour.cajun": "卡真",
-  "flavour.tex-mex": "墨西哥风味",
-  "flavour.smoked-paprika": "烟熏红椒",
-  "flavour.cumin": "孜然",
-  "flavour.bbq": "烧烤",
-  listJoin: "、",
-  "applied.week": "已保存本周计划 · 需买 {count} 项",
-  "applied.change": "已修改{meals} · 需买 {count} 项",
-  "applied.freeze": "{count} 项买回需冷冻",
-  "pack.box": "{count} 盒",
-  "pack.bag": "{count} 袋",
-  "pack.block": "{count} 块",
-  "pack.carton": "{count} 盒",
-  "pack.head": "{count} 颗",
-  "pack.bunch": "{count} 把",
-  "pack.loaf": "{count} 袋",
-  "pack.can": "{count} 罐",
-  "pack.bottle": "{count} 瓶",
-  "pack.jar": "{count} 罐",
-  "pack.piece": "{count} 个",
-  "pack.about": "{qty}（约 {grams} g）",
-  "pack.aboutWeight": "约 {grams} g",
-  "pack.needOf": "需约 {grams} g · 买 {buy}",
-  "pack.onHand": "家里常备",
-  "pack.have": "家里已有 {grams} g",
-  "pack.freeze": "买回当天分装冷冻",
-  "pack.keepFrozen": "买冷冻装，直接冷冻",
-  "pack.leftover": "开封后约剩 {grams} g，{weekday}前用完",
-  "pack.pot": "一锅分 {count} 顿",
-  "store.place.fridge": "冷藏",
-  "store.place.freezer": "冷冻",
-  "store.place.cupboard": "常温",
-  "store.day": "第 {day} 天",
-  "store.meal": "第 {day} 天{slot}",
-  "store.prep": "第 {day} 天备餐",
-  "store.prepDay": "备餐日",
-  "store.prepDayPrep": "备餐日备餐时",
-  "store.prepDayMeal": "备餐日{slot}",
-  "store.count": "{count}",
-  "store.box.name": "分装餐盒",
-  "store.box.spec": "约 {ml} ml，带盖可微波，玻璃盒优先",
-  "store.box.split": "锅里共 {total} 份；备餐当天吃 {now} 份；分装 {count} 盒",
-  "store.box.what": "仅{dish}，{count} 份",
-  "store.box.whatRice": "{dish}（{count} 份）+ {rice}",
-  "store.box.with": "吃时现做：{items}",
-  "store.box.keep": "冷藏 · {meal}前吃完",
-  "store.container.name": "带盖大保鲜盒",
-  "store.container.detail": "每锅一个，装锅里剩下的份量",
-  "store.riceBox.name": "米饭保鲜盒",
-  "store.riceBox.detail": "{rice}，供{meals}吃",
-  "store.bag.name": "冷冻密封袋",
-  "store.bag.detail": "用于把生肉、生鱼压平冷冻：{foods}",
-  "store.fridgeLede": "等锅不再冒热气后加盖，2 小时内放进冷藏。",
-  "store.pot.boxed": "{dish} · {count} 盒",
-  "store.pot.boxedDo": "盖紧，放冷藏下层。",
-  "store.pot.left": "{dish} · 剩 {count} 份",
-  "store.pot.leftDo": "连汤汁倒进一个带盖保鲜盒冷藏，吃时按顿舀出热透。",
-  "store.eatBy": "{meal}前吃完",
-  "store.useOn": "用于{when}",
-  "store.useBy": "第 {day} 天前用完",
-  "store.rice.left": "{rice} · {count} 份",
-  "store.rice.boxes": "放进各菜餐盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
-  "store.rice.split": "{boxes} 份放进各菜餐盒，其余 {rest} 份放进带盖保鲜盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
-  "store.rice.container": "装进带盖保鲜盒。摊凉后 1 小时内冷藏，吃时按顿取出彻底热透。",
-  "store.rice.cook": "{rice} · 一锅煮 {count} 份",
-  "store.rice.cookDo": "{when}一次煮好，供{meals}吃",
-  "store.raw.name": "{food}（生）",
-  "store.raw.do": "连原包装放冷藏最下层。",
-  "store.opened.produce": "开封后折口夹紧，放蔬果抽屉。",
-  "store.opened.water": "开封后浸清水放带盖盒冷藏，每天换水。",
-  "store.opened.lid": "开封后拧紧或盖紧，放冷藏。",
-  "store.opened.bread": "袋口夹紧，常温保存。",
-  "store.chilled.produce": "放蔬果抽屉。",
-  "store.chilled.other": "放冷藏。",
-  "store.jars.name": "{foods} · 已开封瓶罐",
-  "store.jars.do": "盖紧，放冷藏。",
-  "store.leftover.name": "{food}（生）· 约剩 {grams} g",
-  "store.leftover.do": "装进冷冻袋压平排空气，写上日期。",
-  "store.leftover.until": "{count} 周内用完",
-  "store.frozen.portion": "买回当天分出{meals}要用的份量，压平装袋标日期冷冻，前一晚挪到冷藏。",
-  "store.frozen.fish": "保持冷冻；前一晚挪到冷藏，或冷冻直接多煎几分钟。",
-  "store.frozen.keep": "保持冷冻；前一晚挪到冷藏。",
-  "store.frozen.other": "袋口夹紧，继续冷冻。",
-  "store.room.do": "不要放冷藏，放在阴凉通风处。",
-  "store.pantry.do": "盖紧或夹好袋口，放回橱柜。",
-  "store.night.title": "第 {day} 天晚上",
-  "store.night.prepDayTitle": "备餐日晚上",
-  "store.night.soyMilk": "把{foods}和水放进豆浆机，定时好（{meal}）",
-  "store.night.thawFish": "把{food}从冷冻挪到冷藏（{meal}）；忘了也可以冷冻直接煎熟",
-  "store.night.thaw": "把分装好的{food}从冷冻挪到冷藏（{meal}）",
-  "draft.part.morning": "上午",
-  "draft.part.afternoon": "下午",
-  "draft.part.evening": "晚上",
-  "equipment.stove": "灶台",
-  "equipment.oven": "烤箱",
-  "equipment.air_fryer": "空气炸锅",
-  "equipment.rice_cooker": "电饭煲",
-  "equipment.pressure_cooker": "电压力锅",
-  "equipment.slow_cooker": "慢炖锅",
-  "equipment.steamer": "蒸锅",
-  "equipment.microwave": "微波炉",
-  "equipment.kettle": "电热水壶",
-  "equipment.soy_milk_maker": "豆浆机",
-  "equipment.toaster": "烤面包机",
-  "cuisine.chinese": "中式",
-  "cuisine.japanese": "日式",
-  "cuisine.southeast_asian": "东南亚",
-  "cuisine.american": "美式",
-  "cuisine.mexican": "墨西哥",
-  "cuisine.italian": "意式",
-  "cuisine.mediterranean": "地中海",
-  "cuisine.other": "其他",
-  "timeline.counter": "操作台",
-  "timeline.packBoxes": "等锅不再冒热气后，2 小时内分装餐盒并全部收进冰箱。",
-  "timeline.packPots": "等锅不再冒热气后，2 小时内加盖并全部收进冰箱。",
-  "timeline.minutes": "{count} 分钟",
-  "timeline.sayNow": "现在：{step}",
-  "timeline.sayNext": "下一步：{step}",
-  "timeline.sayNextIn": "{minutes}后下一步：{step}",
-  "timeline.sayWaiting": "现在不用动手。{device}还要 {minutes}。",
-  "timeline.sayLeft": "大约还要 {minutes}，其中动手 {hands}，预计 {time} 完成。",
-  "timeline.sayLeftBefore": "全程 {minutes}，其中动手 {hands}。",
-  "timeline.sayDone": "全部步骤完成了，都收好就点「完成」。",
-  "timeline.sayLast": "这是最后一步。",
-  "timeline.sayDue": "{device}到点了。",
-  "timeline.title": "时间线",
-  "timeline.writing": "正在生成步骤…",
-  "timeline.start": "开始备餐",
-  "timeline.startedAt": "{time} 开始",
-  "timeline.hands": "动手 {minutes} 分钟",
-  "timeline.wait": "等待 {minutes} 分钟",
-  "timeline.started": "进行中",
-  "timeline.stepDone": "完成",
-  "timeline.late": "已超时",
-  "timeline.lateBy": "+{minutes} 分钟",
-  "timeline.ends": "{time} 结束",
-  "timeline.legendHands": "动手",
-  "timeline.resumeVoice": "恢复语音",
-  "timeline.voiceOff": "当前设备不支持语音，时间线将静音运行。",
-  "timeline.graph": "按锅查看步骤",
-  "timeline.legendBackground": "锅具自动运行",
-  "timeline.legendIdle": "等待其他锅完成",
-  "timeline.atMinute": "第 {minute} 分钟",
-  "timeline.untilMinute": "至第 {minute} 分钟",
-  "timeline.untilClock": "至 {time}",
-  "timeline.handsTo": "转手处理：{pot}",
-  "timeline.mergeInto": "合并 {from} → {to}",
-  "timeline.background": "后台：{device} {minutes} 分钟，{until}",
-  "timeline.thenWait": "随后等待 {minutes} 分钟，{until}",
-  "timeline.potDone": "{pot}完成",
-  "timeline.handsFree": "空手 {minutes} 分钟",
-  "timeline.handsFreeAway": "空手 {minutes} 分钟，可以先走开",
-  "timeline.readyAt": "{pot} {at} 就绪",
-  "timeline.backAt": "{at} 回来做第 {n} 步（{pot}）",
-  "timeline.riceShort": "米饭",
-  "timeline.cardHands": "动手",
-  "timeline.cardBackground": "后台",
-  "timeline.cardNext": "下一步",
-  "timeline.leftMin": "还剩 {minutes} 分钟",
-  "timeline.handsFreeNow": "现在空手，可以先走开",
-  "timeline.potRunning": "{device}，还剩 {minutes} 分钟",
-  "timeline.potIdle": "等待中，{at} 回来",
-  "timeline.potLater": "{at} 开始",
-  "timeline.potReady": "已完成",
-  "timeline.nextIn": "{minutes} 分钟后",
-  "timeline.nextRightAfter": "紧接着",
-  "timeline.allDone": "全部步骤已完成",
-  "finish.need": "先拿出",
-  "finish.potCook": "这锅怎么做的",
-  "finish.box": "{name}餐盒",
-  "finish.portion": "一份{name}",
-  "finish.and": "{a}和{b}",
-  "finish.needBox": "{name}餐盒",
-  "finish.needBoxes": "{name}餐盒 ×{count}",
-  "finish.needContainer": "{name}（从大保鲜盒取一份）",
-  "finish.needRice": "{name}（从米饭保鲜盒取一份）",
-  "finish.needPot": "{name}（从锅里盛一份）",
-  "finish.reheatMicrowave": "把{what}盖子留条缝放进微波炉{water}，高火 {min} 分钟，中间拌一次，热透到中心无凉意。",
-  "finish.reheatStove": "把{what}倒入锅中加一点水，加盖中小火加热 {min} 分钟，中间拌一次，彻底热透。",
-  "finish.riceWater": "，米饭上淋一点水",
-  "finish.ladle": "从锅里盛出{what}。",
-  "finish.lineLadle": "从锅里盛出{what}",
-  "finish.lineHeat": "{what}加热 {min} 分钟",
-  "finish.lineAct": "{act} {min} 分钟",
-  "finish.lineJoin": "，",
-  "finish.plate": "装盘即可。",
-  "finish.wrap": "把{what}和蔬菜卷进{staple}里。",
-  "finish.oil": "食用油",
-  "finish.tonightThaw": "今晚把明天{meal}要用的{food}从冷冻挪到冷藏。",
-  "finish.tonightSoyMilk": "今晚把{foods}和水放进豆浆机，定时明天早餐。",
-  "finish.prepSession": "备餐"
-};
-var messages_zh_default = messagesZh;
-
-// src/cooking/messages.ts
-var CATALOG_EN = messages_en_default;
-var CATALOG_ZH = messages_zh_default;
-var PLACEHOLDER = /\{(\w+)\}/g;
-var rulesEn = new Intl.PluralRules("en");
-var rulesZh = new Intl.PluralRules("zh-CN");
-var currentLocale = "en";
-function formatMessage(msg, rules, params) {
-  const raw = typeof msg === "string" ? msg : typeof params?.count === "number" ? msg[rules.select(params.count)] ?? msg.other : msg.other;
-  if (!params)
-    return raw;
-  return raw.replace(PLACEHOLDER, (whole, name) => (name in params) ? String(params[name]) : whole);
-}
-function getLocale() {
-  return currentLocale;
-}
-function setLocale(locale) {
-  currentLocale = locale;
-}
-function translate(locale, key, params) {
-  const name = key.startsWith("meals.") ? key.slice("meals.".length) : key;
-  const isZh = locale === "zh-CN";
-  const fromZh = isZh ? CATALOG_ZH[name] : undefined;
-  const msg = fromZh ?? CATALOG_EN[name];
-  return msg === undefined ? key : formatMessage(msg, fromZh !== undefined ? rulesZh : rulesEn, params);
-}
-function t(key, params) {
-  return translate(currentLocale, key, params);
-}
-function formatDateTime(value, options) {
-  return new Intl.DateTimeFormat(currentLocale === "zh-CN" ? "zh-CN" : "en-US", options).format(value);
 }
 
 // src/cooking/planner/packs.ts
@@ -10270,10 +10270,9 @@ function solvedProblems2(plan, draft, lib, shopping) {
         message: `Day ${d.day} sodium is ${g2(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG2}mg).`
       });
     }
-    if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
+    if (!isPartialMeals && d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
-        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: DAY_PROTEIN_FLOOR * d.target.protein - d.totals.protein,
         message: `Day ${d.day} protein ${g2(d.totals.protein)}g is below 90% of ${g2(d.target.protein)}g.`
@@ -10290,19 +10289,17 @@ function solvedProblems2(plan, draft, lib, shopping) {
         message: `Day ${d.day} protein ${g2(d.totals.protein)}g is +${excess}g over target ${g2(d.target.protein)}g (>115% threshold ${highProteinThreshold}g).`
       });
     }
-    if (d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
+    if (!isPartialMeals && d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
       out.push({
         rule: "kcal",
-        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: DAY_KCAL_FLOOR * d.target.kcal - d.totals.kcal,
         message: `Day ${d.day} calories ${g2(d.totals.kcal)} kcal are below 90% of ${g2(d.target.kcal)} kcal.`
       });
     }
-    if (d.totals.fat < d.target.fatFloor - 1) {
+    if (!isPartialMeals && d.totals.fat < d.target.fatFloor - 1) {
       out.push({
         rule: "fat",
-        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: d.target.fatFloor - d.totals.fat,
         message: `Day ${d.day} fat ${g2(d.totals.fat)}g is below fat floor ${g2(d.target.fatFloor)}g.`
@@ -10386,14 +10383,12 @@ function checkComponentDraft(input, ctx, opts = {}) {
   if (!includeBreakfast || !includeSnack) {
     const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
     const zh2 = getLocale() === "zh-CN";
+    const mealLabels = zh2 ? includedLabels.join("、") : includedLabels.join(", ");
     for (const d of plan.days) {
-      const kcalDiff = Math.round(d.target.kcal - d.totals.kcal);
-      const protDiff = Math.round(d.target.protein - d.totals.protein);
-      const kcalTextZh = kcalDiff >= 0 ? `差 ${kcalDiff} kcal` : `超出 ${-kcalDiff} kcal`;
-      const protTextZh = protDiff >= 0 ? `差 ${protDiff}g 蛋白` : `超出 ${-protDiff}g 蛋白`;
-      const kcalTextEn = kcalDiff >= 0 ? `${kcalDiff} kcal short` : `${-kcalDiff} kcal over`;
-      const protTextEn = protDiff >= 0 ? `${protDiff}g protein short` : `${-protDiff}g protein over`;
-      notes.push(zh2 ? `第 ${d.day} 天仅规划 ${includedLabels.join("、")}：已排 ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g 蛋白（较全天目标${kcalTextZh}，${protTextZh}）。` : `Day ${d.day} covers ${includedLabels.join(", ")} only: planned ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g protein (vs full-day target: ${kcalTextEn}, ${protTextEn}).`);
+      const kcalGap = Math.max(0, Math.round(d.target.kcal - d.totals.kcal));
+      const proteinGap = Math.max(0, Math.round(d.target.protein - d.totals.protein));
+      const fatGap = d.totals.fat < d.target.fatFloor ? Math.round(d.target.fatFloor - d.totals.fat) : 0;
+      notes.push(zh2 ? `第 ${d.day} 天（仅${mealLabels}）提供 ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g 蛋白 / ${g2(d.totals.fat)}g 脂肪，距全天目标还差约 ${kcalGap} kcal / ${proteinGap}g 蛋白${fatGap > 0 ? ` / ${fatGap}g 脂肪` : ""}，可由未排餐次自行补充。` : `Day ${d.day} (${mealLabels} only): ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g P / ${g2(d.totals.fat)}g F; gap vs full-day target ~${kcalGap} kcal / ${proteinGap}g P${fatGap > 0 ? ` / ${fatGap}g F` : ""} for self-managed meals.`);
     }
   }
   for (const d of plan.days) {
@@ -11154,18 +11149,81 @@ function autoGenerateComponentDraft(opts, ctx) {
     }
     return { ids, conflicts: conflicts2 };
   };
+  const suggestStaples = (query) => {
+    const norm2 = query.trim().toLowerCase();
+    const tokens = norm2.split(/[\s_-]+/).filter((t2) => t2.length >= 2);
+    const catalog = listCatalogFoods(lib, "staple");
+    const scored = catalog.map(({ food }) => {
+      const idLow = food.id.toLowerCase();
+      const enLow = food.en.toLowerCase();
+      const zhLow = food.zh.toLowerCase();
+      let score = 0;
+      if (idLow.includes(norm2) || norm2.includes(idLow))
+        score += 6;
+      if (enLow.includes(norm2) || zhLow.includes(norm2))
+        score += 5;
+      const idTokens = idLow.split("_");
+      for (const tok of tokens) {
+        if (idTokens.includes(tok))
+          score += 4;
+        else if (idLow.includes(tok))
+          score += 2;
+        if (enLow.includes(tok))
+          score += 2;
+        if (zhLow.includes(tok))
+          score += 3;
+      }
+      return { food, score };
+    }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score || a.food.id.localeCompare(b.food.id)).slice(0, 4).map((x) => `${x.food.id} (${x.food.zh})`);
+    return scored.length ? scored : catalog.slice(0, 4).map(({ food }) => `${food.id} (${food.zh})`);
+  };
+  const resolveStapleList = (rawList) => {
+    const ids = [];
+    const outConflicts = [];
+    const outSuggestions = [];
+    for (const q of rawList) {
+      const trimmed = q.trim();
+      if (!trimmed)
+        continue;
+      const fid = resolveFoodHint(trimmed, "staple", lib);
+      if (fid) {
+        if (!ids.includes(fid))
+          ids.push(fid);
+        continue;
+      }
+      const rawCandidate = foodById(trimmed) ?? foodById(trimmed.toLowerCase().replace(/[\s-]+/g, "_")) ?? findFoodCandidates(trimmed)[0];
+      if (rawCandidate && isCatalogFood(rawCandidate.id, "staple") && lib.foodBlocked(rawCandidate.id)) {
+        outConflicts.push({
+          code: "blocked_staple",
+          message: `Staple "${trimmed}" (${rawCandidate.id}) is blocked by profile dislikes/unavailable or --exclude.`
+        });
+      } else {
+        const sug = suggestStaples(trimmed).join(", ");
+        outConflicts.push({
+          code: "unknown_staple",
+          message: `Unknown staple "${trimmed}". Did you mean: ${sug}?`
+        });
+        outSuggestions.push(`Use a valid staple id such as: ${sug}.`);
+      }
+    }
+    return { ids, conflicts: outConflicts, suggestions: outSuggestions };
+  };
   const onlyRes = resolveStrictProteins(opts.onlyProteins ?? [], "--only-proteins");
   const reqRes = resolveStrictProteins(opts.requireProteins ?? [], "--require-proteins");
+  const stapleRes = resolveStapleList(opts.staples ?? []);
   const rawPreferQueries = [...opts.preferProteins ?? [], ...opts.proteins ?? []];
   const preferProteins = rawPreferQueries.map((q) => resolveFoodHint(q, "protein", lib)).filter((x) => !!x);
   if (rawPreferQueries.length && preferProteins.length < rawPreferQueries.length) {
     notes.push("Some preferred/requested proteins were unavailable, blocked, or outside the component catalog and were skipped.");
   }
-  const conflicts = [...onlyRes.conflicts, ...reqRes.conflicts];
+  const conflicts = [...onlyRes.conflicts, ...reqRes.conflicts, ...stapleRes.conflicts];
   const onlySet = onlyRes.ids.length ? new Set(onlyRes.ids) : undefined;
-  const requireSet = new Set(reqRes.ids);
+  const hardRequireSet = new Set(reqRes.ids);
+  const softReqIds = [
+    ...new Set((opts.softRequireProteins ?? []).map((q) => resolveFoodHint(q, "protein", lib)).filter((fid) => !!fid && (!onlySet || onlySet.has(fid))))
+  ];
   if (onlySet) {
-    for (const r of requireSet) {
+    for (const r of hardRequireSet) {
       if (!onlySet.has(r)) {
         conflicts.push({
           code: "require_not_in_only",
@@ -11174,16 +11232,35 @@ function autoGenerateComponentDraft(opts, ctx) {
       }
     }
   }
-  const rawOverrides = new Map;
+  const hardRawOverrides = new Map;
   for (const [k, g3] of Object.entries(opts.raw ?? {})) {
     const fid = resolveFoodHint(k, "protein", lib) ?? k;
     if (Number.isFinite(g3) && g3 > 0)
-      rawOverrides.set(fid, g3);
+      hardRawOverrides.set(fid, g3);
   }
-  for (const fid of rawOverrides.keys()) {
+  for (const fid of hardRawOverrides.keys()) {
     if (!onlySet || onlySet.has(fid)) {
-      requireSet.add(fid);
+      hardRequireSet.add(fid);
     }
+  }
+  const softRawOverrides = new Map;
+  for (const [k, g3] of Object.entries(opts.softRaw ?? {})) {
+    const fid = resolveFoodHint(k, "protein", lib);
+    if (!fid || hardRawOverrides.has(fid))
+      continue;
+    if (onlySet && !onlySet.has(fid))
+      continue;
+    if (Number.isFinite(g3) && g3 > 0)
+      softRawOverrides.set(fid, g3);
+  }
+  const softRequireSet = new Set;
+  for (const fid of softReqIds) {
+    if (!hardRequireSet.has(fid))
+      softRequireSet.add(fid);
+  }
+  for (const fid of softRawOverrides.keys()) {
+    if (!hardRequireSet.has(fid))
+      softRequireSet.add(fid);
   }
   const inventoryProteins = new Map;
   for (const [k, g3] of Object.entries(opts.inventoryProteins ?? {})) {
@@ -11192,33 +11269,63 @@ function autoGenerateComponentDraft(opts, ctx) {
       inventoryProteins.set(fid, (inventoryProteins.get(fid) ?? 0) + g3);
     }
   }
+  const softRawPriority = (foodId) => {
+    const f = foodById(foodId);
+    if (!f)
+      return 3;
+    if (isRawFlesh(f))
+      return 0;
+    if (f.category === "frozen" || f.keeps !== "pantry" && !f.boughtDry && !f.assumedHome)
+      return 1;
+    return 2;
+  };
   const people = ctx.people ?? 1;
   const avgTargetP = ctx.targets.reduce((s, t2) => s + t2.protein, 0) / Math.max(1, ctx.targets.length);
-  const rawReqs = [];
-  const rawReqByFood = new Map;
-  const rawBatchEntries = [...rawOverrides.entries()].filter(([fid]) => canBatchFood(fid, "protein").ok);
-  rawBatchEntries.forEach(([fid, rawG], idx) => {
+  const buildRawReq = (fid, rawG, hard, idx) => {
     const food = foodById(fid);
     if (!food)
-      return;
+      return null;
     const session = sessions[idx % Math.max(1, sessions.length)];
     if (!session)
-      return;
+      return null;
     const absMin = Math.max(1, Math.ceil(rawG / (food.maxG * people)));
     const absMax = Math.max(absMin, Math.floor(rawG / (food.minG * people)));
     const safeMealMaxG = food.protein > 0 ? Math.min(food.maxG, Math.max(35, avgTargetP * 0.42) / food.protein * 100) : food.maxG;
     const safeMinMeals = Math.min(Math.min(absMax, 4), Math.max(absMin, days >= 2 ? 2 : 1, Math.ceil(rawG / (safeMealMaxG * people))));
-    const req = { food: fid, rawG, sessionId: session.id, absMin, absMax, safeMinMeals };
-    rawReqs.push(req);
-    rawReqByFood.set(fid, req);
-  });
+    return { food: fid, rawG, sessionId: session.id, absMin, absMax, safeMinMeals, hard };
+  };
+  const hardRawEntries = [...hardRawOverrides.entries()].filter(([fid]) => canBatchFood(fid, "protein").ok);
+  const softRawEntries = [...softRawOverrides.entries()].filter(([fid]) => canBatchFood(fid, "protein").ok).sort(([a], [b]) => softRawPriority(a) - softRawPriority(b) || a.localeCompare(b));
+  const hardRawReqs = [];
+  const softRawReqs = [];
+  let reqIdx = 0;
+  for (const [fid, rawG] of hardRawEntries) {
+    const req = buildRawReq(fid, rawG, true, reqIdx++);
+    if (req)
+      hardRawReqs.push(req);
+  }
+  for (const [fid, rawG] of softRawEntries) {
+    const req = buildRawReq(fid, rawG, false, reqIdx++);
+    if (req)
+      softRawReqs.push(req);
+  }
+  const allRawReqs = [...hardRawReqs, ...softRawReqs];
   const animalCategories = new Set(["meat", "poultry", "seafood"]);
-  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids].some((id) => {
+  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids, ...softReqIds, ...softRawOverrides.keys()].some((id) => {
     const cat = foodById(id)?.proteinCategory;
     return !!cat && !animalCategories.has(cat);
   });
   const baseCatalogPool = userRequestedNonMeat ? [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent), ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)] : [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)];
-  const seedProteins = [...new Set([...reqRes.ids, ...preferProteins, ...rawOverrides.keys()])];
+  const seedProteins = [
+    ...new Set([
+      ...reqRes.ids,
+      ...hardRawOverrides.keys(),
+      ...softRawReqs.map((r) => r.food),
+      ...softReqIds,
+      ...preferProteins,
+      ...softRawOverrides.keys()
+    ])
+  ];
   const seenFamilies = new Set(seedProteins.map(proteinFamily));
   const dedupBase = [];
   for (const id of baseCatalogPool) {
@@ -11270,12 +11377,8 @@ function autoGenerateComponentDraft(opts, ctx) {
     }
   }
   const maxConsecutive = Math.min(3, Math.max(1, Math.round(opts.maxConsecutive ?? (proteinPool.length >= 2 ? 1 : 2))));
-  const rawMaxNeeded = rawReqs.reduce((m, r) => Math.max(m, r.safeMinMeals), 0);
+  const rawMaxNeeded = allRawReqs.reduce((m, r) => Math.max(m, r.safeMinMeals), 0);
   const baseMaxPerProtein = Math.min(planMaxProtein, Math.max(1, Math.round(opts.maxPerProtein ?? (days <= 3 ? proteinPool.length >= 3 ? 2 : planMaxProtein : proteinPool.length >= 4 ? 3 : planMaxProtein))));
-  const capForProtein = (fid) => {
-    const req = rawReqByFood.get(fid);
-    return req ? Math.min(planMaxProtein, Math.max(baseMaxPerProtein, req.safeMinMeals)) : baseMaxPerProtein;
-  };
   const maxPerProtein = Math.min(planMaxProtein, Math.max(baseMaxPerProtein, rawMaxNeeded));
   const maxBatchProteins = Math.min(3, Math.max(1, Math.round(opts.maxBatchProteins ?? 2)));
   const minKinds = proteinKindsMinimum(days);
@@ -11322,7 +11425,9 @@ function autoGenerateComponentDraft(opts, ctx) {
   }
   const emptyDraft = { sessions: [], batches: [], days: [] };
   if (conflicts.length) {
-    const suggestions = [
+    const onlyStapleConflicts = conflicts.every((c) => c.code === "unknown_staple" || c.code === "blocked_staple");
+    const suggestions = onlyStapleConflicts ? [...new Set(stapleRes.suggestions)] : [
+      ...new Set(stapleRes.suggestions),
       "Add poultry (chicken_thigh / chicken_breast) or seafood (frozen_shrimp / salmon) to --only-proteins.",
       "Use --prefer-proteins instead of --only-proteins so the planner can diversify remaining meals.",
       ...fishWanted > 0 ? ["Pass --exclude seafood if you want a seafood-free plan."] : [],
@@ -11338,7 +11443,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       notes
     };
   }
-  const hintedStaples = (opts.staples ?? []).map((q) => resolveFoodHint(q, "staple", lib)).filter((x) => !!x);
+  const hintedStaples = stapleRes.ids;
   const hintedVegs = (opts.vegs ?? []).map((q) => resolveFoodHint(q, "veg", lib)).filter((x) => !!x);
   const hintedSauces = (opts.sauces ?? []).map((q) => resolveSauceHint(q, lib)).filter((x) => !!x);
   const wgPool = rotatePick(["brown_rice_cooked", "quinoa_cooked", "multigrain_rice_raw", "whole_wheat_pita", "whole_wheat_tortilla"], lib, recent);
@@ -11400,11 +11505,17 @@ function autoGenerateComponentDraft(opts, ctx) {
     if (s)
       sessionSlotCounts.set(s.id, (sessionSlotCounts.get(s.id) ?? 0) + 1);
   }
-  const preferSet = new Set(preferProteins);
-  const candidatePool = proteinPool.slice(0, 16);
+  const preferSet = new Set([...preferProteins, ...softReqIds, ...softRawOverrides.keys()]);
+  const candidatePool = proteinPool.slice(0, Math.max(16, seedProteins.length));
   const runBeam = (cfg) => {
+    const activeRawReqByFood2 = new Map(cfg.activeRawReqs.map((r) => [r.food, r]));
+    const effectiveMaxBatchProteins = Math.max(maxBatchProteins, cfg.activeRawReqs.length);
+    const capForActiveProtein = (fid) => {
+      const req = activeRawReqByFood2.get(fid);
+      return req ? Math.min(planMaxProtein, Math.max(baseMaxPerProtein, req.safeMinMeals)) : baseMaxPerProtein;
+    };
     let curBeam = [{ picks: [], counts: {}, sessionCounts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
-    const BEAM_WIDTH = rawReqs.length ? 28 : 18;
+    const BEAM_WIDTH = cfg.activeRawReqs.length ? 28 : 18;
     for (let slotIdx = 0;slotIdx < mealSlots.length; slotIdx++) {
       const owner = slotSession[slotIdx] ?? null;
       const day = mealSlots[slotIdx].day;
@@ -11423,7 +11534,7 @@ function autoGenerateComponentDraft(opts, ctx) {
           if (!pf)
             continue;
           const pCount = node.counts[p] ?? 0;
-          const pCap = cfg.maxPerProteinOverride ?? capForProtein(p);
+          const pCap = cfg.maxPerProteinOverride ?? capForActiveProtein(p);
           if (pCount >= pCap)
             continue;
           const isRed = pf.proteinCategory === "meat";
@@ -11432,15 +11543,15 @@ function autoGenerateComponentDraft(opts, ctx) {
           if (consecutiveRunCount(node.picks, p) >= cfg.maxConsecutive)
             continue;
           let rawDayPenalty = 0;
-          const rawReq = rawReqByFood.get(p);
+          const rawReq = activeRawReqByFood2.get(p);
           if (rawReq) {
             if (owner?.id !== rawReq.sessionId)
               continue;
             if ((node.sessionCounts[`${owner.id}:${p}`] ?? 0) >= rawReq.absMax)
               continue;
-            const hasOtherRawOnDay = node.picks.some((picked, k) => mealSlots[k].day === day && picked.some((f) => f !== p && rawOverrides.has(f)));
+            const hasOtherRawOnDay = node.picks.some((picked, k) => mealSlots[k].day === day && picked.some((f) => f !== p && activeRawReqByFood2.has(f)));
             if (hasOtherRawOnDay) {
-              if (sessions.length === 1 || rawReqs.length >= sessions.length) {
+              if (sessions.length === 1 || cfg.activeRawReqs.length >= sessions.length) {
                 rawDayPenalty = 10;
               } else {
                 continue;
@@ -11450,7 +11561,7 @@ function autoGenerateComponentDraft(opts, ctx) {
           const batchable = !!owner && canBatchFood(p, "protein").ok;
           const nextBatchesBySession = { ...node.batchesUsedBySession };
           if (owner && batchable && !openBatches.includes(p)) {
-            if (openBatches.length < maxBatchProteins) {
+            if (openBatches.length < effectiveMaxBatchProteins) {
               nextBatchesBySession[owner.id] = [...openBatches, p];
             } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
               continue;
@@ -11479,14 +11590,14 @@ function autoGenerateComponentDraft(opts, ctx) {
               const cnt = node.counts[fid] ?? 0;
               const isBatchOpen = openBatches.includes(fid);
               const cntInSession = owner ? node.sessionCounts[`${owner.id}:${fid}`] ?? 0 : 0;
-              const fidRawReq = rawReqByFood.get(fid);
+              const fidRawReq = activeRawReqByFood2.get(fid);
               const invG = inventoryProteins.get(fid);
               const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
               if (fidRawReq && cntInSession < fidRawReq.safeMinMeals)
                 stepCost -= 16;
               else if (invTargetMeals > 0 && cnt < invTargetMeals)
                 stepCost -= 10;
-              else if (cnt === 0 && requireSet.has(fid))
+              else if (cnt === 0 && cfg.activeRequireSet.has(fid))
                 stepCost -= 14;
               else if (cnt === 0 && preferSet.has(fid))
                 stepCost -= 10;
@@ -11503,7 +11614,7 @@ function autoGenerateComponentDraft(opts, ctx) {
               if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
                 stepCost += 6;
               }
-              if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
+              if (!preferSet.has(fid) && !cfg.activeRequireSet.has(fid) && !onlySet?.has(fid)) {
                 const f = foodById(fid);
                 if (foods.length === 1 && (f?.protein ?? 0) < 14)
                   stepCost += 14;
@@ -11543,17 +11654,17 @@ function autoGenerateComponentDraft(opts, ctx) {
         break;
     }
     const filtered = curBeam.filter((n) => {
-      for (const req of requireSet) {
+      for (const req of cfg.activeRequireSet) {
         if ((n.counts[req] ?? 0) < 1)
           return false;
       }
       if (cfg.fishWanted > 0 && n.fishUsed < cfg.fishWanted)
         return false;
-      for (const fid of rawOverrides.keys()) {
+      for (const fid of hardRawOverrides.keys()) {
         if ((n.counts[fid] ?? 0) < 1)
           return false;
       }
-      for (const r of rawReqs) {
+      for (const r of cfg.activeRawReqs) {
         const cnt = n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0;
         if (cnt < r.absMin || cnt > r.absMax)
           return false;
@@ -11561,33 +11672,123 @@ function autoGenerateComponentDraft(opts, ctx) {
       return true;
     });
     filtered.sort((a, b) => {
-      const safeGap = (n) => rawReqs.reduce((gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)), 0);
+      const safeGap = (n) => cfg.activeRawReqs.reduce((gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)), 0);
       return safeGap(a) - safeGap(b) || a.cost - b.cost;
     });
     return filtered;
   };
-  const validSchedules = runBeam({ maxConsecutive, fishWanted, maxRed });
+  const fullRequireSet = new Set([...hardRequireSet, ...softRequireSet]);
+  let winningRawReqs = allRawReqs;
+  let validSchedules = [];
+  validSchedules = runBeam({
+    maxConsecutive,
+    fishWanted,
+    maxRed,
+    activeRawReqs: allRawReqs,
+    activeRequireSet: fullRequireSet
+  });
+  if (!validSchedules.length && softRequireSet.size > 0) {
+    validSchedules = runBeam({
+      maxConsecutive,
+      fishWanted,
+      maxRed,
+      activeRawReqs: allRawReqs,
+      activeRequireSet: hardRequireSet
+    });
+  }
+  if (!validSchedules.length && softRawReqs.length > 0) {
+    validSchedules = runBeam({
+      maxConsecutive: Math.max(maxConsecutive, 2),
+      fishWanted,
+      maxRed,
+      maxPerProteinOverride: planMaxProtein,
+      activeRawReqs: allRawReqs,
+      activeRequireSet: hardRequireSet
+    });
+    if (!validSchedules.length && fishWanted > 0 && !onlySet) {
+      validSchedules = runBeam({
+        maxConsecutive: Math.max(maxConsecutive, 2),
+        fishWanted: 0,
+        maxRed,
+        maxPerProteinOverride: planMaxProtein,
+        activeRawReqs: allRawReqs,
+        activeRequireSet: hardRequireSet
+      });
+    }
+  }
+  if (!validSchedules.length && softRawReqs.length > 0) {
+    for (let dropCount = 1;dropCount <= softRawReqs.length; dropCount++) {
+      const keptSoft = softRawReqs.slice(0, softRawReqs.length - dropCount);
+      const droppedSoft = softRawReqs.slice(softRawReqs.length - dropCount);
+      const stageRawReqs = [...hardRawReqs, ...keptSoft];
+      let found = runBeam({
+        maxConsecutive,
+        fishWanted,
+        maxRed,
+        activeRawReqs: stageRawReqs,
+        activeRequireSet: hardRequireSet
+      });
+      if (!found.length) {
+        found = runBeam({
+          maxConsecutive: Math.max(maxConsecutive, 2),
+          fishWanted,
+          maxRed,
+          maxPerProteinOverride: planMaxProtein,
+          activeRawReqs: stageRawReqs,
+          activeRequireSet: hardRequireSet
+        });
+      }
+      if (!found.length && fishWanted > 0 && !onlySet) {
+        found = runBeam({
+          maxConsecutive: Math.max(maxConsecutive, 2),
+          fishWanted: 0,
+          maxRed,
+          maxPerProteinOverride: planMaxProtein,
+          activeRawReqs: stageRawReqs,
+          activeRequireSet: hardRequireSet
+        });
+      }
+      if (found.length) {
+        validSchedules = found;
+        winningRawReqs = stageRawReqs;
+        const zh2 = getLocale() === "zh-CN";
+        for (const d of droppedSoft) {
+          const f = foodById(d.food);
+          const label = f ? shownName(f) : d.food;
+          notes.push(zh2 ? `库存${label}（${d.rawG}g）无法作为整包完全排入这 ${days} 天窗口，剩余克数请冷冻保存或留至下一周期使用。` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
+        }
+        break;
+      }
+    }
+  }
   if (!validSchedules.length) {
     const diagReasons = [];
     const diagSuggestions = [];
-    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, fishWanted, maxRed }).length > 0) {
+    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, fishWanted, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`maxConsecutive=${maxConsecutive} blocks valid schedules (relaxing to 2 succeeds).`);
       diagSuggestions.push("Pass --max-consecutive 2 if repeating a protein back-to-back is acceptable.");
     }
-    if (fishWanted > 0 && runBeam({ maxConsecutive, fishWanted: 0, maxRed }).length > 0) {
+    if (fishWanted > 0 && runBeam({ maxConsecutive, fishWanted: 0, maxRed, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`fish>=${fishWanted} requirement blocks valid schedules (relaxing to 0 succeeds).`);
       diagSuggestions.push("Add seafood (frozen_shrimp/salmon) or pass --exclude seafood for a seafood-free plan.");
     }
-    if (maxRed < totalSlots && runBeam({ maxConsecutive, fishWanted, maxRed: totalSlots }).length > 0) {
+    if (maxRed < totalSlots && runBeam({ maxConsecutive, fishWanted, maxRed: totalSlots, activeRawReqs: hardRawReqs, activeRequireSet: hardRequireSet }).length > 0) {
       diagReasons.push(`redMeatCap=${maxRed} blocks valid schedules (relaxing to ${totalSlots} succeeds).`);
       diagSuggestions.push("Add poultry/seafood options or reduce red meat entries in --only-proteins / --require-proteins.");
     }
-    if (!diagReasons.length && runBeam({ maxConsecutive: 2, fishWanted: 0, maxRed: totalSlots, maxPerProteinOverride: totalSlots }).length > 0) {
+    if (!diagReasons.length && runBeam({
+      maxConsecutive: 2,
+      fishWanted: 0,
+      maxRed: totalSlots,
+      maxPerProteinOverride: totalSlots,
+      activeRawReqs: hardRawReqs,
+      activeRequireSet: hardRequireSet
+    }).length > 0) {
       diagReasons.push("Combined constraints (maxConsecutive, fish minimum, redMeatCap, and maxPerProtein) leave no valid schedule.");
       diagSuggestions.push("Relax --only-proteins to --prefer-proteins, pass --max-consecutive 2, or increase --days.");
     }
-    if (!diagReasons.length && rawReqs.length > 0) {
-      diagReasons.push(`Raw pack constraints (${rawReqs.map((r) => `${r.food}=${r.rawG}g needs ${r.absMin}-${r.absMax} meals`).join(", ")}) cannot fit in the available session(s).`);
+    if (!diagReasons.length && hardRawReqs.length > 0) {
+      diagReasons.push(`Raw pack constraints (${hardRawReqs.map((r) => `${r.food}=${r.rawG}g needs ${r.absMin}-${r.absMax} meals`).join(", ")}) cannot fit in the available session(s).`);
       diagSuggestions.push("Increase --days, add a 2nd prep session (--sessions 2), or reduce --raw grams.");
     }
     const failReasons = [
@@ -11608,6 +11809,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       notes
     };
   }
+  const activeRawReqByFood = new Map(winningRawReqs.map((r) => [r.food, r]));
   const buildDraftFromSchedule = (node, variantIdx) => {
     const batches = [];
     const mealProteins = new Map;
@@ -11630,13 +11832,13 @@ function autoGenerateComponentDraft(opts, ctx) {
     for (const { sessionId, food, meals } of pMealsBySessionFood.values()) {
       if (!canBatchFood(food, "protein").ok)
         continue;
-      const rawReq = rawReqByFood.get(food);
-      const canApplyRaw = rawReq !== undefined ? sessionId === rawReq.sessionId && !appliedRaw.has(food) : rawOverrides.has(food) && !appliedRaw.has(food);
+      const rawReq = activeRawReqByFood.get(food);
+      const canApplyRaw = rawReq !== undefined && sessionId === rawReq.sessionId && !appliedRaw.has(food) && meals.length >= rawReq.absMin && meals.length <= rawReq.absMax;
       if (meals.length < 2 && !canApplyRaw && days !== 1)
         continue;
       if (meals.length < 1)
         continue;
-      const rawG = canApplyRaw ? rawReq?.rawG ?? rawOverrides.get(food) : undefined;
+      const rawG = canApplyRaw ? rawReq.rawG : undefined;
       if (rawG !== undefined)
         appliedRaw.add(food);
       const bid = `p${bNum++}`;
@@ -11747,7 +11949,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       respectStaples
     });
     let whitelistOk = true;
-    if (onlySet || requireSet.size) {
+    if (onlySet || hardRequireSet.size) {
       const mainProteins = new Set;
       for (const d of filled.draft.days) {
         for (const slot of ["lunch", "dinner"]) {
@@ -11760,7 +11962,7 @@ function autoGenerateComponentDraft(opts, ctx) {
           }
         }
       }
-      for (const req of requireSet) {
+      for (const req of hardRequireSet) {
         if (!mainProteins.has(req))
           whitelistOk = false;
       }
@@ -16362,8 +16564,9 @@ function formatComponentDraftText(draftFile, result, lib, extra) {
       lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
     }
   });
-  if (result.notes.length) {
-    lines2.push(zh4 ? `${isPartial ? "营养缺口/提示" : "备注"}：${result.notes.join("；")}` : `${isPartial ? "Gap / Notes" : "Notes"}: ${result.notes.join("; ")}`);
+  const allNotes = [...extra?.extraNotes ?? [], ...result.notes];
+  if (allNotes.length) {
+    lines2.push(zh4 ? `${isPartial ? "营养缺口/提示" : "备注"}：${allNotes.join("；")}` : `${isPartial ? "Gap / Notes" : "Notes"}: ${allNotes.join("; ")}`);
   }
   const advisoryWarnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
   if (advisoryWarnings.length) {
@@ -16526,7 +16729,7 @@ function staleDraftNote(draft) {
     return null;
   return `Note: your previous pending ${draft.mode ?? "dish"} draft (draftId=${draft.draftId}, v${draft.version}) remains unchanged on file.`;
 }
-function formatCandidateListText(candidates2, lib, startDate) {
+function formatCandidateListText(candidates2, lib, startDate, extra) {
   const zh4 = isZh();
   const lines2 = [
     zh4 ? `已生成 ${candidates2.length} 组候选组件计划（${startDate} 起，仅预览未保存）：` : `Generated ${candidates2.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`
@@ -16556,7 +16759,13 @@ function formatCandidateListText(candidates2, lib, startDate) {
       updatedAt: 0,
       phase: "proposed"
     };
-    const detailLines = formatComponentDraftText(dummyFile, cand.result, lib).split(`
+    const rawWarnings = extra?.inventoryGrams ? unusedInventoryRawWarnings(extra.inventoryGrams, cand.result.shopping) : [];
+    const estimatedNote = extra?.estimatedNoteFor ? extra.estimatedNoteFor(new Set(cand.result.shopping.map((l) => l.food))) : null;
+    const detailLines = formatComponentDraftText(dummyFile, cand.result, lib, {
+      rawWarnings,
+      estimatedNote,
+      extraNotes: extra?.extraNotes
+    }).split(`
 `).slice(1);
     for (const dl of detailLines)
       lines2.push(`  ${dl}`);
@@ -16692,8 +16901,22 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     }
     return true;
   };
-  const mergedPreferProteins = hints ? [...new Set([...opts.preferProteins ?? [], ...hints.preferProteins.filter(hintAllowedProtein)])] : opts.preferProteins;
-  const mergedRequireProteins = hints ? [...new Set([...opts.requireProteins ?? [], ...hints.requireProteins.filter(hintAllowedProtein)])] : opts.requireProteins;
+  const explicitRequireIds = new Set;
+  for (const q of opts.requireProteins ?? []) {
+    const exact = foodById(q) ?? foodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+    if (exact)
+      explicitRequireIds.add(exact.id);
+    for (const c of findFoodCandidates(q))
+      explicitRequireIds.add(c.id);
+  }
+  const mergedPreferProteins = hints ? [
+    ...new Set([
+      ...opts.preferProteins ?? [],
+      ...hints.preferProteins.filter(hintAllowedProtein),
+      ...hints.requireProteins.filter(hintAllowedProtein)
+    ])
+  ] : opts.preferProteins;
+  const softRequireProteins = hints ? hints.requireProteins.filter((id) => hintAllowedProtein(id) && !explicitRequireIds.has(id)) : [];
   const explicitRawIds = new Set;
   for (const k of Object.keys(opts.raw ?? {})) {
     const exact = foodById(k) ?? foodById(k.toLowerCase().replace(/[\s-]+/g, "_"));
@@ -16702,7 +16925,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     for (const c of findFoodCandidates(k))
       explicitRawIds.add(c.id);
   }
-  const mergedRaw = {};
+  const inventoryRaw = {};
   if (hints) {
     const people = profile.people ?? 1;
     for (const [id, g3] of Object.entries(hints.raw)) {
@@ -16713,7 +16936,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && g3 > range.max)
         continue;
-      mergedRaw[id] = g3;
+      inventoryRaw[id] = g3;
     }
     for (const item of Object.values(ctx.inventory.items)) {
       if (item.grams < 180)
@@ -16721,7 +16944,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
       if (item.where !== "fridge" && item.where !== "freezer")
         continue;
       const id = item.foodId;
-      if (id in mergedRaw || explicitRawIds.has(id) || !hintAllowedProtein(id))
+      if (id in inventoryRaw || explicitRawIds.has(id) || !hintAllowedProtein(id))
         continue;
       const f = foodById(id);
       if (!f || f.unit || lib.foodBlocked(id))
@@ -16731,12 +16954,8 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && item.grams > range.max)
         continue;
-      mergedRaw[id] = item.grams;
+      inventoryRaw[id] = item.grams;
     }
-  }
-  if (opts.raw) {
-    for (const [k, g3] of Object.entries(opts.raw))
-      mergedRaw[k] = g3;
   }
   const mergedInventoryProteins = {};
   if (hints) {
@@ -16755,8 +16974,10 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
   const generated = autoGenerateComponentDraft({
     ...opts,
     ...mergedPreferProteins?.length ? { preferProteins: mergedPreferProteins } : {},
-    ...mergedRequireProteins?.length ? { requireProteins: mergedRequireProteins } : {},
-    ...Object.keys(mergedRaw).length ? { raw: mergedRaw } : {},
+    ...opts.requireProteins?.length ? { requireProteins: opts.requireProteins } : {},
+    ...softRequireProteins.length ? { softRequireProteins } : {},
+    ...opts.raw && Object.keys(opts.raw).length ? { raw: opts.raw } : {},
+    ...Object.keys(inventoryRaw).length ? { softRaw: inventoryRaw } : {},
     ...Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {},
     ...effectiveStaples ? { staples: effectiveStaples } : {},
     ...mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {},
@@ -16794,6 +17015,8 @@ ${stale}` : ""}`);
   }
   const isPreviewOnly = Boolean(opts.dryRun) || (opts.top ?? 1) > 1;
   if (isPreviewOnly) {
+    const invGrams = opts.useInventory !== false ? inventoryGramsMap(ctx.inventory) : undefined;
+    const rawWarnings2 = invGrams ? unusedInventoryRawWarnings(invGrams, generated.result.shopping) : [];
     return ok({
       mode: "component",
       dryRun: true,
@@ -16804,10 +17027,16 @@ ${stale}` : ""}`);
         score: c.score,
         draft: c.draft,
         totals: c.result.plan?.days.map((d) => d.totals) ?? [],
+        rawWarnings: invGrams ? unusedInventoryRawWarnings(invGrams, c.result.shopping) : [],
         notes: [...generated.notes, ...c.result.notes]
       })),
+      rawWarnings: rawWarnings2,
       notes: [...generated.notes, ...generated.result.notes]
-    }, formatCandidateListText(generated.candidates, lib, startDate));
+    }, formatCandidateListText(generated.candidates, lib, startDate, {
+      ...invGrams ? { inventoryGrams: invGrams } : {},
+      ...generated.notes.length ? { extraNotes: generated.notes } : {},
+      ...opts.useInventory !== false ? { estimatedNoteFor: (planFoodIds2) => estimatedInventoryNote(ctx.inventory, planFoodIds2) } : {}
+    }));
   }
   const waiting = ctx.draft && ctx.draft.phase === "proposed" ? ctx.draft : null;
   const file = {
@@ -16825,7 +17054,11 @@ ${stale}` : ""}`);
   const rawWarnings = opts.useInventory !== false ? unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), generated.result.shopping) : [];
   const planFoodIds = new Set(generated.result.shopping.map((l) => l.food));
   const estimatedNote = opts.useInventory !== false ? estimatedInventoryNote(ctx.inventory, planFoodIds) : null;
-  const summary = formatComponentDraftText(file, generated.result, lib, { rawWarnings, estimatedNote });
+  const summary = formatComponentDraftText(file, generated.result, lib, {
+    rawWarnings,
+    estimatedNote,
+    ...generated.notes.length ? { extraNotes: generated.notes } : {}
+  });
   if (opts.apply) {
     const applied = await applyDraft(root, now, { expectedMode: "component", draftId: file.draftId });
     if (!applied.ok)
