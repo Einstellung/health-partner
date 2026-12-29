@@ -1758,3 +1758,134 @@ test("Round 3 Muse constraint-priority E2E: animal-first main proteins, no same-
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Round 4 inventory-first vegs E2E: schedules 小白菜/红甜椒/胡萝卜/西红柿, zero unowned frozen vegs/pumpkin, oversized 小白菜 triggers reminder", () => {
+  const dir = mkdtempSync(join(tmpdir(), "hp-r4-e2e-"));
+  const run = (args: string[]) => {
+    try {
+      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+        encoding: "utf8",
+        env: { ...process.env, HEALTH_PARTNER_DIR: dir },
+      });
+      return { status: 0, stdout, stderr: "" };
+    } catch (err) {
+      const e = err as { status?: number; stdout?: string; stderr?: string };
+      return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+    }
+  };
+  try {
+    expect(
+      run([
+        "profile",
+        "set",
+        "--sex",
+        "m",
+        "--age",
+        "30",
+        "--height",
+        "175",
+        "--weight",
+        "70",
+        "--goal",
+        "maintain",
+        "--work",
+        "sedentary",
+        "--training-days",
+        "1,3,5",
+        "--training-time",
+        "evening",
+        "--people",
+        "1",
+        "--burners",
+        "2",
+        "--boxes",
+        "true",
+        "--kitchen",
+        "stove,microwave,pressure_cooker",
+        "--region",
+        "CN",
+      ]).status,
+    ).toBe(0);
+
+    const invItems: string[][] = [
+      ["小白菜", "500"],
+      ["红甜椒", "150"],
+      ["胡萝卜", "400"],
+      ["西红柿", "150"],
+      ["鸡胸肉", "400"],
+      ["冻虾仁", "200"],
+      ["大米", "2000"],
+      ["橄榄油"],
+      ["酱油"],
+      ["醋"],
+      ["盐"],
+    ];
+    for (const args of invItems) {
+      expect(run(["cooking", "inventory", "set", ...args]).status).toBe(0);
+    }
+
+    const applied = run([
+      "--json",
+      "cooking",
+      "component",
+      "auto",
+      "--days",
+      "3",
+      "--meals",
+      "lunch,dinner",
+      "--staples",
+      "rice_cooked",
+      "--apply",
+    ]);
+    expect(applied.status).toBe(0);
+    const appliedJson = JSON.parse(applied.stdout) as {
+      draft: {
+        draft: {
+          batches: { id: string; food: string }[];
+          days: {
+            lunch: { vegs: ({ batch: string } | { food: string })[] };
+            dinner: { vegs: ({ batch: string } | { food: string })[] };
+          }[];
+        };
+      };
+    };
+    const batchFood = new Map(appliedJson.draft.draft.batches.map((b) => [b.id, b.food]));
+    const refFood = (r: { batch: string } | { food: string }) =>
+      "batch" in r ? (batchFood.get(r.batch) ?? "") : r.food;
+    const usedVegs = new Set(
+      appliedJson.draft.draft.days.flatMap((d) => [...d.lunch.vegs, ...d.dinner.vegs].map(refFood)),
+    );
+    expect(usedVegs.has("pak_choi_white")).toBe(true);
+    expect(usedVegs.has("red_bell_pepper")).toBe(true);
+    expect(usedVegs.has("carrot")).toBe(true);
+    expect(usedVegs.has("tomato")).toBe(true);
+
+    const shopJson = JSON.parse(run(["--json", "cooking", "shopping", "show"]).stdout) as {
+      toBuy: { foodId?: string }[];
+      rawWarnings?: { foodId: string; leftoverGrams: number; message: string }[];
+    };
+    const toBuyIds = new Set(shopJson.toBuy.map((i) => i.foodId).filter(Boolean));
+    for (const forbidden of ["frozen_spinach", "frozen_broccoli", "frozen_green_beans", "pumpkin"]) {
+      expect(toBuyIds.has(forbidden)).toBe(false);
+    }
+
+    // Oversized 小白菜 800g triggers clear shelf-life reminder in both JSON and text output
+    expect(run(["cooking", "inventory", "set", "小白菜", "800"]).status).toBe(0);
+    const shopAfterBig = run(["--json", "cooking", "shopping", "show"]);
+    expect(shopAfterBig.status).toBe(0);
+    const shopAfterBigJson = JSON.parse(shopAfterBig.stdout) as {
+      rawWarnings?: { foodId: string; leftoverGrams: number; message: string }[];
+    };
+    const pakWarn = shopAfterBigJson.rawWarnings?.find((w) => w.foodId === "pak_choi_white");
+    expect(pakWarn).toBeDefined();
+    expect(pakWarn!.leftoverGrams).toBeGreaterThanOrEqual(80);
+    expect(pakWarn!.message).toContain("绿叶菜保质期短");
+
+    const shopText = run(["cooking", "shopping", "show"]);
+    expect(shopText.status).toBe(0);
+    expect(shopText.stdout).toContain("库存保鲜提醒：");
+    expect(shopText.stdout).toContain("小白菜");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

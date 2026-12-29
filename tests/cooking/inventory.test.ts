@@ -252,6 +252,30 @@ describe("inventory helpers", () => {
     });
     expect(hints.staples).toEqual(["rice_cooked"]);
     expect(hints.vegs).toEqual([]);
+    expect(hints.inventoryVegs).toEqual({});
+  });
+
+  test("inventoryToAutoHints returns inventoryVegs >= 60g and sorts vegs by short shelf life then grams desc", () => {
+    const inv: CookingInventory = {
+      updatedAt: ts,
+      items: {
+        carrot: { foodId: "carrot", grams: 400, where: "fridge", updatedAt: ts },
+        red_bell_pepper: { foodId: "red_bell_pepper", grams: 120, where: "fridge", updatedAt: ts },
+        tomato: { foodId: "tomato", grams: 120, where: "fridge", updatedAt: ts },
+        pak_choi_white: { foodId: "pak_choi_white", grams: 500, where: "fridge", updatedAt: ts },
+        cucumber: { foodId: "cucumber", grams: 50, where: "fridge", updatedAt: ts },
+        broccoli: { foodId: "broccoli", grams: 300, where: "fridge", updatedAt: ts },
+      },
+    };
+    const hints = inventoryToAutoHints(inv, { foodBlocked: (id) => id === "broccoli" });
+    expect(hints.inventoryVegs).toEqual({
+      carrot: 400,
+      red_bell_pepper: 120,
+      tomato: 120,
+      pak_choi_white: 500,
+    });
+    // d1-2 (pak_choi_white) -> d3-5 (tomato) -> w1 (red_bell_pepper) -> w2plus (carrot)
+    expect(hints.vegs).toEqual(["pak_choi_white", "tomato", "red_bell_pepper", "carrot"]);
   });
 
   test("parseInventory preserves excludeFromMain boolean", () => {

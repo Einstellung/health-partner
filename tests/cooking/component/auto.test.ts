@@ -756,4 +756,64 @@ describe("autoGenerateComponentDraft", () => {
     });
     expect(usedStaples).toEqual(Array(6).fill("rice_cooked"));
   });
+
+  test("Round 4 inventory-first vegs: schedules pak_choi_white (D1-D2 priority), carrot, red_bell_pepper, tomato with zero unowned fallback vegs", () => {
+    const out = runAuto(PROFILE, 3, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      inventoryVegs: {
+        pak_choi_white: 500,
+        red_bell_pepper: 150,
+        carrot: 400,
+        tomato: 150,
+      },
+    });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+
+    const batchFood = new Map(out.draft.batches.map((b) => [b.id, b.food]));
+    const refFood = (r: { batch: string } | { food: string }) =>
+      isBatchRef(r) ? (batchFood.get(r.batch) ?? "") : r.food;
+
+    const allVegs = new Set<string>();
+    for (const d of out.draft.days) {
+      for (const slot of ["lunch", "dinner"] as const) {
+        const foods = d[slot].vegs.map(refFood);
+        expect(new Set(foods).size).toBe(foods.length);
+        for (const f of foods) allVegs.add(f);
+      }
+    }
+    // Day 1 & Day 2 must prioritize perishable pak_choi_white
+    expect(out.draft.days[0]!.lunch.vegs.map(refFood)).toContain("pak_choi_white");
+    expect(out.draft.days[0]!.dinner.vegs.map(refFood)).toContain("pak_choi_white");
+    expect(out.draft.days[1]!.lunch.vegs.map(refFood)).toContain("pak_choi_white");
+    expect(out.draft.days[1]!.dinner.vegs.map(refFood)).toContain("pak_choi_white");
+
+    // All 4 inventory vegs scheduled
+    expect(allVegs.has("pak_choi_white")).toBe(true);
+    expect(allVegs.has("carrot")).toBe(true);
+    expect(allVegs.has("red_bell_pepper")).toBe(true);
+    expect(allVegs.has("tomato")).toBe(true);
+
+    // Zero unowned fallback vegs
+    for (const unowned of ["frozen_spinach", "frozen_broccoli", "frozen_green_beans", "pumpkin"]) {
+      expect(allVegs.has(unowned)).toBe(false);
+    }
+
+    // Batchable carrot appearing >= 2 times batches cleanly
+    expect(out.draft.batches.some((b) => b.kind === "veg" && b.food === "carrot")).toBe(true);
+  });
+
+  test("deep-color guard adds a deep-colored fallback when inventory only has light vegs", () => {
+    const out = runAuto(PROFILE, 2, {
+      meals: ["lunch", "dinner"],
+      staples: ["rice_cooked"],
+      inventoryVegs: {
+        white_radish: 400,
+        cucumber: 400,
+      },
+    });
+    expect(out.ok).toBe(true);
+    expect(hardComponentProblems(out.result.problems)).toEqual([]);
+  });
 });

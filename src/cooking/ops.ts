@@ -1444,8 +1444,8 @@ function formatComponentDraftText(
   if (extra?.rawWarnings?.length) {
     lines.push(
       zh
-        ? `库存生肉提醒：${extra.rawWarnings.map((w) => w.message).join("；")}`
-        : `Inventory raw meat warnings: ${extra.rawWarnings.map((w) => w.message).join("; ")}`,
+        ? `库存保鲜提醒：${extra.rawWarnings.map((w) => w.message).join("；")}`
+        : `Perishable inventory reminders: ${extra.rawWarnings.map((w) => w.message).join("; ")}`,
     );
   }
   if (extra?.estimatedNote) {
@@ -1939,6 +1939,16 @@ export async function autoComponentDraft(
     for (const [k, g] of Object.entries(opts.inventoryProteins)) mergedInventoryProteins[k] = g;
   }
 
+  const mergedInventoryVegs: Record<string, number> = {};
+  if (hints) {
+    for (const [id, g] of Object.entries(hints.inventoryVegs)) {
+      if (hintAllowedOther(id)) mergedInventoryVegs[id] = g;
+    }
+  }
+  if (opts.inventoryVegs) {
+    for (const [k, g] of Object.entries(opts.inventoryVegs)) mergedInventoryVegs[k] = g;
+  }
+
   const hintStaples = hints ? hints.staples.filter(hintAllowedOther) : [];
   const effectiveStaples = opts.staples?.length
     ? opts.staples
@@ -1959,6 +1969,7 @@ export async function autoComponentDraft(
       ...(opts.raw && Object.keys(opts.raw).length ? { raw: opts.raw } : {}),
       ...(Object.keys(inventoryRaw).length ? { softRaw: inventoryRaw } : {}),
       ...(Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {}),
+      ...(Object.keys(mergedInventoryVegs).length ? { inventoryVegs: mergedInventoryVegs } : {}),
       ...(effectiveStaples ? { staples: effectiveStaples } : {}),
       ...(mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {}),
       days,
@@ -2206,14 +2217,14 @@ export async function applyDraft(
           `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
           ...(result.notes.length ? [`提示：${result.notes.join("；")}`] : []),
           ...(warnings.length ? [`参考警告：${warnings.join("；")}`] : []),
-          ...(rawWarnings.length ? [`库存生肉提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []),
+          ...(rawWarnings.length ? [`库存保鲜提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []),
         ]
       : [
           `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
           `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
           ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
           ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
-          ...(rawWarnings.length ? [`Inventory raw meat warnings: ${rawWarnings.map((w) => w.message).join("; ")}`] : []),
+          ...(rawWarnings.length ? [`Perishable inventory reminders: ${rawWarnings.map((w) => w.message).join("; ")}`] : []),
         ];
     return ok(
       {
@@ -2913,7 +2924,7 @@ export async function showShopping(root = dataDir()): Promise<OpResult> {
     if (checked) {
       rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), checked.result.shopping);
       if (rawWarnings.length) {
-        lines.push(zh ? "库存生肉提醒：" : "Inventory raw meat warnings:");
+        lines.push(zh ? "库存保鲜提醒：" : "Perishable inventory reminders:");
         for (const w of rawWarnings) lines.push(`  - ${w.message}`);
       }
     }
@@ -3674,7 +3685,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
         ]),
         ...(prep.rawWarnings?.length
           ? [
-              "库存生肉提醒：",
+              "库存保鲜提醒：",
               ...prep.rawWarnings.map((w) => `  - ${w.message}`),
             ]
           : []),
@@ -3722,7 +3733,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
         ]),
         ...(prep.rawWarnings?.length
           ? [
-              "Inventory raw meat warnings:",
+              "Perishable inventory reminders:",
               ...prep.rawWarnings.map((w) => `  - ${w.message}`),
             ]
           : []),

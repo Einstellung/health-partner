@@ -114,6 +114,19 @@ export function inventoryToHaveMap(inv: CookingInventory): Record<string, number
   return have;
 }
 
+const VEG_SHELF_RANK: Readonly<Record<string, number>> = {
+  "d1-2": 0,
+  "d3-5": 1,
+  w1: 2,
+  w2plus: 3,
+  pantry: 4,
+};
+
+function vegShelfRank(food: Food): number {
+  if (food.category === "frozen" || food.keeps === "pantry") return 4;
+  return VEG_SHELF_RANK[food.keeps] ?? 4;
+}
+
 export function inventoryToAutoHints(
   inv: CookingInventory,
   lib: Pick<PlanLibrary, "foodBlocked">,
@@ -123,6 +136,7 @@ export function inventoryToAutoHints(
   supplementProteins: string[];
   raw: Record<string, number>;
   inventoryProteins: Record<string, number>;
+  inventoryVegs: Record<string, number>;
   staples: string[];
   vegs: string[];
   preferSauces: string[];
@@ -132,8 +146,9 @@ export function inventoryToAutoHints(
   const supplementProteins: string[] = [];
   const raw: Record<string, number> = {};
   const inventoryProteins: Record<string, number> = {};
+  const inventoryVegs: Record<string, number> = {};
   const staples: string[] = [];
-  const vegs: string[] = [];
+  const vegCandidates: { id: string; rank: number; grams: number }[] = [];
   const haveIds = new Set<string>();
 
   for (const item of Object.values(inv.items)) {
@@ -168,10 +183,16 @@ export function inventoryToAutoHints(
       if (!staples.includes(id)) staples.push(id);
     }
 
-    if (isCatalogFood(id, "veg") && item.grams >= 150) {
-      if (!vegs.includes(id)) vegs.push(id);
+    if (isCatalogFood(id, "veg") && item.grams >= 60) {
+      inventoryVegs[id] = item.grams;
+      if (!vegCandidates.some((v) => v.id === id)) {
+        vegCandidates.push({ id, rank: vegShelfRank(food), grams: item.grams });
+      }
     }
   }
+
+  vegCandidates.sort((a, b) => a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id));
+  const vegs = vegCandidates.map((v) => v.id);
 
   const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
   const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
@@ -191,7 +212,7 @@ export function inventoryToAutoHints(
     .map((x) => x.id);
   const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
 
-  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, staples, vegs, preferSauces };
+  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, inventoryVegs, staples, vegs, preferSauces };
 }
 
 /**

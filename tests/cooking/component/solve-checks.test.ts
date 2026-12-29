@@ -1820,6 +1820,38 @@ describe("component solver & checks", () => {
       });
       expect(sp.freezer.some((r) => r.kind === "rawLeftover" && r.food === "chicken_thigh")).toBe(true);
       expect(sp.freezer.some((r) => r.kind === "rawLeftover" && r.food === "firm_tofu")).toBe(false);
+
+      // Round 4: perishable produce veg warnings (d1-2, d3-5, w1) >= 80g without adding freezer bags
+      setLocale("en");
+      const vegWarnsEn = unusedInventoryRawWarnings(
+        { pak_choi_white: 260, tomato: 120, red_bell_pepper: 100, carrot: 300, cucumber: 70 },
+        [],
+      );
+      expect(vegWarnsEn.find((w) => w.foodId === "pak_choi_white")?.message).toMatch(/260g.*leafy greens spoil quickly/i);
+      expect(vegWarnsEn.find((w) => w.foodId === "tomato")?.message).toMatch(/120g.*fresh produce.*Day 4–5/i);
+      expect(vegWarnsEn.find((w) => w.foodId === "red_bell_pepper")?.message).toMatch(/100g.*crisper.*1 week/i);
+      expect(vegWarnsEn.find((w) => w.foodId === "carrot")).toBeUndefined();
+      expect(vegWarnsEn.find((w) => w.foodId === "cucumber")).toBeUndefined();
+
+      setLocale("zh-CN");
+      const vegWarnsZh = unusedInventoryRawWarnings(
+        { pak_choi_white: 260, tomato: 120, red_bell_pepper: 100 },
+        [],
+      );
+      expect(vegWarnsZh.find((w) => w.foodId === "pak_choi_white")?.message).toContain("绿叶菜保质期短");
+      expect(vegWarnsZh.find((w) => w.foodId === "tomato")?.message).toContain("第 4–5 天前吃完");
+      expect(vegWarnsZh.find((w) => w.foodId === "red_bell_pepper")?.message).toContain("1 周内");
+
+      const spVeg = planComponentStorage({
+        draft,
+        plan: res.plan!,
+        shopping: [],
+        profile: PROFILE,
+        library: lib,
+        people: 1,
+        inventoryGrams: { pak_choi_white: 260, tomato: 120, red_bell_pepper: 100 },
+      });
+      expect(spVeg.freezer.some((r) => r.kind === "rawLeftover")).toBe(false);
     } finally {
       setLocale(prevLocale);
     }

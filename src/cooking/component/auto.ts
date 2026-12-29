@@ -108,6 +108,24 @@ const LOW_SODIUM_VEG_TOPUPS = [
   "green_pepper",
   "frozen_cauliflower",
 ];
+const LEAFY_GREEN_IDS: ReadonlySet<string> = new Set([
+  "bok_choy",
+  "pak_choi_white",
+  "spinach",
+  "frozen_spinach",
+  "choy_sum",
+  "gai_lan",
+  "romaine",
+]);
+const VEG_SHELF_RANK: Readonly<Record<string, number>> = {
+  "d1-2": 0,
+  "d3-5": 1,
+  w1: 2,
+  w2plus: 3,
+  pantry: 4,
+};
+const vegShelfRank = (food: Food): number =>
+  food.category === "frozen" || food.keeps === "pantry" ? 4 : (VEG_SHELF_RANK[food.keeps] ?? 4);
 
 function cloneDraft(d: ComponentDraft): ComponentDraft {
   return JSON.parse(JSON.stringify(d)) as ComponentDraft;
@@ -552,7 +570,15 @@ export function fillComponentDraft(
         const slot: MainSlot = d.lunch.vegs.length <= d.dinner.vegs.length ? "lunch" : "dinner";
         if (d[slot].vegs.length < 3) {
           const used = new Set(d[slot].vegs.map((v) => (isBatchRef(v) ? (draft.batches.find((b) => b.id === v.batch)?.food ?? "") : v.food)));
-          const topup = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !used.has(fid));
+          const hasLeafy = draft.days.some((dy) =>
+            ([...dy.lunch.vegs, ...dy.dinner.vegs]).some((v) => {
+              const fid = isBatchRef(v) ? (draft.batches.find((b) => b.id === v.batch)?.food ?? "") : v.food;
+              return LEAFY_GREEN_IDS.has(fid);
+            }),
+          );
+          const topup = LOW_SODIUM_VEG_TOPUPS.find(
+            (fid) => !lib.foodBlocked(fid) && !used.has(fid) && !(hasLeafy && fid === "frozen_spinach"),
+          );
           if (topup) {
             d[slot].vegs.push({ food: topup });
             changed = true;
@@ -566,7 +592,10 @@ export function fillComponentDraft(
             isBatchRef(v) ? (draft.batches.find((b) => b.id === v.batch)?.food ?? "") : v.food,
           ),
         );
-        const addFood = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !allUsed.has(fid));
+        const hasLeafy = [...allUsed].some((fid) => LEAFY_GREEN_IDS.has(fid));
+        const addFood = LOW_SODIUM_VEG_TOPUPS.find(
+          (fid) => !lib.foodBlocked(fid) && !allUsed.has(fid) && !(hasLeafy && fid === "frozen_spinach"),
+        );
         const preferredDay = p.day ? draft.days[p.day - 1] : undefined;
         const targetDay =
           preferredDay && (preferredDay.lunch.vegs.length < 3 || preferredDay.dinner.vegs.length < 3)
@@ -674,6 +703,7 @@ export interface AutoComponentOptions {
   /** Soft inventory-derived raw packs (dropped lowest-priority first if capacity overflows). */
   softRaw?: Record<string, number>;
   inventoryProteins?: Record<string, number>;
+  inventoryVegs?: Record<string, number>;
   recentFoods?: ReadonlySet<string>;
 }
 
@@ -1409,6 +1439,22 @@ export function autoGenerateComponentDraft(
     ...freshVegPool.filter((v) => !hintedVegs.includes(v)),
   ].slice(0, days >= 5 ? 5 : 4);
 
+  // Inventory-first veg pool sorted by perishability (d1-2 -> d3-5 -> w1 -> w2plus -> frozen) then grams desc.
+  const invVegMap = new Map<string, number>();
+  for (const [k, g] of Object.entries(opts.inventoryVegs ?? {})) {
+    const fid = resolveFoodHint(k, "veg", lib);
+    if (fid && Number.isFinite(g) && g >= 60) {
+      invVegMap.set(fid, (invVegMap.get(fid) ?? 0) + g);
+    }
+  }
+  const invVegEntries = [...invVegMap.entries()]
+    .flatMap(([id, grams]) => {
+      const food = foodById(id);
+      if (!food || lib.foodBlocked(id) || !isCatalogFood(id, "veg")) return [];
+      return [{ id, grams, rank: vegShelfRank(food), batchable: canBatchFood(id, "veg").ok }];
+    })
+    .sort((a, b) => a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id));
+
   const unblockedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
   const resolvedPreferSauces = (opts.preferSauces ?? [])
     .map((q) => resolveSauceHint(q, lib))
@@ -1890,23 +1936,134 @@ export function autoGenerateComponentDraft(
     // Vegs
     const mealVegs = new Map<string, ComponentRef[]>();
     const vMealsBySessionFood = new Map<string, { sessionId: string; food: string; meals: MealAt[] }>();
-    mealSlots.forEach((m, idx) => {
-      const owner = slotSession[idx] ?? null;
-      const freshV = chosenFreshVegs[idx % Math.max(1, chosenFreshVegs.length)] ?? "frozen_broccoli";
-      const batchV = chosenBatchVegs.length && owner ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
-      const list: ComponentRef[] = [{ food: freshV }];
-      if (batchV && batchV !== freshV && owner) {
-        list.push({ food: batchV });
-        const key = `${owner.id}:${batchV}`;
-        const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: batchV, meals: [] };
-        cur.meals.push(m);
-        vMealsBySessionFood.set(key, cur);
-      } else if (chosenFreshVegs.length > 1) {
-        const second = chosenFreshVegs[(idx + 1) % chosenFreshVegs.length]!;
-        if (second !== freshV) list.push({ food: second });
+    if (invVegEntries.length > 0) {
+      const totalVegMealSlots = mealSlots.length;
+      const remaining = new Map(
+        invVegEntries.map((e) => [e.id, Math.max(1, Math.min(totalVegMealSlots, Math.round(e.grams / 85)))]),
+      );
+      const hintedSet = new Set(hintedVegs);
+      const primary: string[] = [];
+      const secondary: (string | undefined)[] = [];
+      const hasFreshLeafyInPlan = () => {
+        for (const id of primary) {
+          if (LEAFY_GREEN_IDS.has(id) && foodById(id)?.category !== "frozen") return true;
+        }
+        for (const id of secondary) {
+          if (id && LEAFY_GREEN_IDS.has(id) && foodById(id)?.category !== "frozen") return true;
+        }
+        return false;
+      };
+      const allowFallbackVeg = (id: string, excludeId?: string) => {
+        if (excludeId && id === excludeId) return false;
+        if (hasFreshLeafyInPlan() && LEAFY_GREEN_IDS.has(id) && !hintedSet.has(id)) return false;
+        return true;
+      };
+
+      // Pass 1: primary slot per meal — honor unowned explicit hints, then perishable inventory vegs first, then fallback pool.
+      const extraHints = hintedVegs.filter((id) => !remaining.has(id));
+      let extraHintIdx = 0;
+      let fallbackPrimaryIdx = 0;
+      for (let idx = 0; idx < mealSlots.length; idx++) {
+        let picked: string | undefined;
+        if (extraHintIdx < extraHints.length) {
+          picked = extraHints[extraHintIdx++];
+        } else {
+          const nextInv = invVegEntries.find((e) => (remaining.get(e.id) ?? 0) > 0);
+          if (nextInv) {
+            picked = nextInv.id;
+            remaining.set(nextInv.id, (remaining.get(nextInv.id) ?? 1) - 1);
+          }
+        }
+        if (!picked) {
+          const pool = [...new Set([...hintedVegs, ...freshVegPool])].filter((id) => allowFallbackVeg(id));
+          picked = pool[fallbackPrimaryIdx++ % Math.max(1, pool.length)] ?? "frozen_broccoli";
+        }
+        primary.push(picked);
       }
-      mealVegs.set(`${m.day}:${m.slot}`, list);
-    });
+
+      // Pass 2: secondary slot per meal (must differ from primary) — prioritize remaining perishable inventory vegs,
+      // preferring batchable vegs within the same perishability tier, then fall back only when inventory is exhausted.
+      let fallbackSecondaryIdx = 0;
+      for (let idx = 0; idx < mealSlots.length; idx++) {
+        const owner = slotSession[idx] ?? null;
+        const veg1 = primary[idx]!;
+        const availInv = invVegEntries
+          .filter((e) => (remaining.get(e.id) ?? 0) > 0 && e.id !== veg1)
+          .sort((a, b) => {
+            const aPerish = a.rank <= 2 ? 0 : 1;
+            const bPerish = b.rank <= 2 ? 0 : 1;
+            if (aPerish !== bPerish) return aPerish - bPerish;
+            if (owner && a.batchable !== b.batchable) return a.batchable ? -1 : 1;
+            return a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id);
+          });
+        let veg2: string | undefined;
+        if (availInv.length > 0) {
+          veg2 = availInv[0]!.id;
+          remaining.set(veg2, (remaining.get(veg2) ?? 1) - 1);
+        } else {
+          const pool = [...new Set([...hintedVegs, ...(owner ? batchVegPool : []), ...freshVegPool])].filter((id) =>
+            allowFallbackVeg(id, veg1),
+          );
+          if (pool.length > 0) {
+            veg2 = pool[fallbackSecondaryIdx++ % pool.length];
+          }
+        }
+        secondary.push(veg2);
+      }
+
+      // Deep-color guard: if a day has < 50% deep-colored veg slots from inventory alone, swap one secondary slot per meal
+      // to a deep-colored fallback veg so the day clears the >= 50% deep-colored requirement.
+      const deepFallback = [...new Set([...hintedVegs, ...freshVegPool])].filter(
+        (id) => foodById(id)?.deepColor && !lib.foodBlocked(id),
+      );
+      for (let day = 1; day <= days; day++) {
+        const dayIdxs = mealSlots.flatMap((m, i) => (m.day === day ? [i] : []));
+        const slotPairs = dayIdxs.flatMap((i) => [primary[i]!, ...(secondary[i] ? [secondary[i]!] : [])]);
+        const deepCount = slotPairs.filter((id) => foodById(id)?.deepColor).length;
+        if (deepCount * 2 >= slotPairs.length) continue;
+        for (const i of dayIdxs) {
+          const veg1 = primary[i]!;
+          const veg2 = secondary[i];
+          if (foodById(veg1)?.deepColor || (veg2 && foodById(veg2)?.deepColor)) continue;
+          const pick = deepFallback.find((id) => allowFallbackVeg(id, veg1));
+          if (pick) secondary[i] = pick;
+        }
+      }
+
+      mealSlots.forEach((m, idx) => {
+        const owner = slotSession[idx] ?? null;
+        const list: ComponentRef[] = [{ food: primary[idx]! }];
+        const veg2 = secondary[idx];
+        if (veg2 && veg2 !== primary[idx]) list.push({ food: veg2 });
+        mealVegs.set(`${m.day}:${m.slot}`, list);
+        if (!owner) return;
+        for (const ref of list) {
+          if (isBatchRef(ref) || !canBatchFood(ref.food, "veg").ok) continue;
+          const key = `${owner.id}:${ref.food}`;
+          const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: ref.food, meals: [] };
+          cur.meals.push(m);
+          vMealsBySessionFood.set(key, cur);
+        }
+      });
+    } else {
+      mealSlots.forEach((m, idx) => {
+        const owner = slotSession[idx] ?? null;
+        const freshV = chosenFreshVegs[idx % Math.max(1, chosenFreshVegs.length)] ?? "frozen_broccoli";
+        const batchV = chosenBatchVegs.length && owner ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
+        const list: ComponentRef[] = [{ food: freshV }];
+        if (batchV && batchV !== freshV && owner) {
+          list.push({ food: batchV });
+          const key = `${owner.id}:${batchV}`;
+          const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: batchV, meals: [] };
+          cur.meals.push(m);
+          vMealsBySessionFood.set(key, cur);
+        } else if (chosenFreshVegs.length > 1) {
+          const second = chosenFreshVegs[(idx + 1) % chosenFreshVegs.length]!;
+          if (second !== freshV) list.push({ food: second });
+        }
+        mealVegs.set(`${m.day}:${m.slot}`, list);
+      });
+    }
     for (const { sessionId, food, meals } of vMealsBySessionFood.values()) {
       if (!canBatchFood(food, "veg").ok || meals.length < 2) continue;
       const bid = `v${bNum++}`;

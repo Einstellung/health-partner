@@ -84,6 +84,25 @@ export function unusedInventoryRawWarnings(
         ? `库存${name}约 ${leftoverGrams}g 未排入本次正餐主蛋白（冷藏保质期短，建议作加餐/配菜或浸水冷藏尽快食用）。`
         : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
       out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    } else if (
+      food.roles.includes("veg") &&
+      food.category === "produce" &&
+      (food.keeps === "d1-2" || food.keeps === "d3-5" || food.keeps === "w1")
+    ) {
+      if (leftoverGrams < 80) continue;
+      const message =
+        food.keeps === "d1-2"
+          ? zh
+            ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（绿叶菜保质期短，建议第 2 天前吃完或焯水冷冻）。`
+            : `Inventory ${name} (~${leftoverGrams}g left unused; leafy greens spoil quickly—eat by Day 2 or blanch and freeze).`
+          : food.keeps === "d3-5"
+            ? zh
+              ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生鲜蔬菜建议第 4–5 天前吃完）。`
+              : `Inventory ${name} (~${leftoverGrams}g left unused; fresh produce—eat by Day 4–5).`
+            : zh
+              ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（建议 1 周内放蔬果抽屉用完）。`
+              : `Inventory ${name} (~${leftoverGrams}g left unused; keep in crisper and use within 1 week).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
     }
   }
   return out;

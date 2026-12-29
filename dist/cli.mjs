@@ -4180,14 +4180,27 @@ function inventoryToHaveMap(inv) {
   }
   return have;
 }
+var VEG_SHELF_RANK = {
+  "d1-2": 0,
+  "d3-5": 1,
+  w1: 2,
+  w2plus: 3,
+  pantry: 4
+};
+function vegShelfRank(food) {
+  if (food.category === "frozen" || food.keeps === "pantry")
+    return 4;
+  return VEG_SHELF_RANK[food.keeps] ?? 4;
+}
 function inventoryToAutoHints(inv, lib) {
   const preferProteins = [];
   const requireProteins = [];
   const supplementProteins = [];
   const raw = {};
   const inventoryProteins = {};
+  const inventoryVegs = {};
   const staples = [];
-  const vegs = [];
+  const vegCandidates = [];
   const haveIds = new Set;
   for (const item of Object.values(inv.items)) {
     if (item.grams <= 0)
@@ -4221,11 +4234,15 @@ function inventoryToAutoHints(inv, lib) {
       if (!staples.includes(id))
         staples.push(id);
     }
-    if (isCatalogFood(id, "veg") && item.grams >= 150) {
-      if (!vegs.includes(id))
-        vegs.push(id);
+    if (isCatalogFood(id, "veg") && item.grams >= 60) {
+      inventoryVegs[id] = item.grams;
+      if (!vegCandidates.some((v) => v.id === id)) {
+        vegCandidates.push({ id, rank: vegShelfRank(food), grams: item.grams });
+      }
     }
   }
+  vegCandidates.sort((a, b) => a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id));
+  const vegs = vegCandidates.map((v) => v.id);
   const allSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
   const customSauces = allSauces.filter((s) => s.custom === true).map((s) => s.id);
   const scoredBuiltIn = allSauces.filter((s) => !s.custom).map((s) => {
@@ -4240,7 +4257,7 @@ function inventoryToAutoHints(inv, lib) {
     return { id: s.id, matchedInv, missing, sodium: sauceTotals(s).sodium };
   }).filter((x) => x.matchedInv > 0 && x.missing <= 1).sort((a, b) => a.missing - b.missing || b.matchedInv - a.matchedInv || a.sodium - b.sodium).map((x) => x.id);
   const preferSauces = [...new Set([...customSauces, ...scoredBuiltIn])];
-  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, staples, vegs, preferSauces };
+  return { preferProteins, requireProteins, supplementProteins, raw, inventoryProteins, inventoryVegs, staples, vegs, preferSauces };
 }
 function carryoverFromStorage(inv, storage, shoppingItems, now) {
   const items = { ...inv.items };
@@ -9485,6 +9502,11 @@ function unusedInventoryRawWarnings(inventoryGrams, shopping) {
         continue;
       const message = zh2 ? `库存${name}约 ${leftoverGrams}g 未排入本次正餐主蛋白（冷藏保质期短，建议作加餐/配菜或浸水冷藏尽快食用）。` : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
       out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+    } else if (food.roles.includes("veg") && food.category === "produce" && (food.keeps === "d1-2" || food.keeps === "d3-5" || food.keeps === "w1")) {
+      if (leftoverGrams < 80)
+        continue;
+      const message = food.keeps === "d1-2" ? zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（绿叶菜保质期短，建议第 2 天前吃完或焯水冷冻）。` : `Inventory ${name} (~${leftoverGrams}g left unused; leafy greens spoil quickly—eat by Day 2 or blanch and freeze).` : food.keeps === "d3-5" ? zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生鲜蔬菜建议第 4–5 天前吃完）。` : `Inventory ${name} (~${leftoverGrams}g left unused; fresh produce—eat by Day 4–5).` : zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（建议 1 周内放蔬果抽屉用完）。` : `Inventory ${name} (~${leftoverGrams}g left unused; keep in crisper and use within 1 week).`;
+      out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
     }
   }
   return out;
@@ -10777,6 +10799,23 @@ var LOW_SODIUM_VEG_TOPUPS = [
   "green_pepper",
   "frozen_cauliflower"
 ];
+var LEAFY_GREEN_IDS = new Set([
+  "bok_choy",
+  "pak_choi_white",
+  "spinach",
+  "frozen_spinach",
+  "choy_sum",
+  "gai_lan",
+  "romaine"
+]);
+var VEG_SHELF_RANK2 = {
+  "d1-2": 0,
+  "d3-5": 1,
+  w1: 2,
+  w2plus: 3,
+  pantry: 4
+};
+var vegShelfRank2 = (food) => food.category === "frozen" || food.keeps === "pantry" ? 4 : VEG_SHELF_RANK2[food.keeps] ?? 4;
 function cloneDraft2(d) {
   return JSON.parse(JSON.stringify(d));
 }
@@ -11156,7 +11195,11 @@ function fillComponentDraft(picks, ctx, opts = {}) {
         const slot = d.lunch.vegs.length <= d.dinner.vegs.length ? "lunch" : "dinner";
         if (d[slot].vegs.length < 3) {
           const used = new Set(d[slot].vegs.map((v) => isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food));
-          const topup = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !used.has(fid));
+          const hasLeafy = draft.days.some((dy) => [...dy.lunch.vegs, ...dy.dinner.vegs].some((v) => {
+            const fid = isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food;
+            return LEAFY_GREEN_IDS.has(fid);
+          }));
+          const topup = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !used.has(fid) && !(hasLeafy && fid === "frozen_spinach"));
           if (topup) {
             d[slot].vegs.push({ food: topup });
             changed = true;
@@ -11166,7 +11209,8 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       }
       if (p.rule === "veg_variety") {
         const allUsed = new Set(draft.days.flatMap((d) => [...d.lunch.vegs, ...d.dinner.vegs]).map((v) => isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food));
-        const addFood = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !allUsed.has(fid));
+        const hasLeafy = [...allUsed].some((fid) => LEAFY_GREEN_IDS.has(fid));
+        const addFood = LOW_SODIUM_VEG_TOPUPS.find((fid) => !lib.foodBlocked(fid) && !allUsed.has(fid) && !(hasLeafy && fid === "frozen_spinach"));
         const preferredDay = p.day ? draft.days[p.day - 1] : undefined;
         const targetDay = preferredDay && (preferredDay.lunch.vegs.length < 3 || preferredDay.dinner.vegs.length < 3) ? preferredDay : draft.days.find((d) => d.lunch.vegs.length < 3 || d.dinner.vegs.length < 3);
         if (addFood && targetDay) {
@@ -11819,6 +11863,19 @@ function autoGenerateComponentDraft(opts, ctx) {
     ...hintedVegs.filter((v) => !canBatchFood(v, "veg").ok),
     ...freshVegPool.filter((v) => !hintedVegs.includes(v))
   ].slice(0, days >= 5 ? 5 : 4);
+  const invVegMap = new Map;
+  for (const [k, g3] of Object.entries(opts.inventoryVegs ?? {})) {
+    const fid = resolveFoodHint(k, "veg", lib);
+    if (fid && Number.isFinite(g3) && g3 >= 60) {
+      invVegMap.set(fid, (invVegMap.get(fid) ?? 0) + g3);
+    }
+  }
+  const invVegEntries = [...invVegMap.entries()].flatMap(([id, grams]) => {
+    const food = foodById(id);
+    if (!food || lib.foodBlocked(id) || !isCatalogFood(id, "veg"))
+      return [];
+    return [{ id, grams, rank: vegShelfRank2(food), batchable: canBatchFood(id, "veg").ok }];
+  }).sort((a, b) => a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id));
   const unblockedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null);
   const resolvedPreferSauces = (opts.preferSauces ?? []).map((q) => resolveSauceHint(q, lib)).filter((x) => !!x);
   const prioritizedSauces = DEFAULT_SAUCE_PRIORITY.map((id) => unblockedSauces.find((s) => s.id === id)).filter((s) => !!s);
@@ -12235,24 +12292,130 @@ function autoGenerateComponentDraft(opts, ctx) {
     }
     const mealVegs = new Map;
     const vMealsBySessionFood = new Map;
-    mealSlots.forEach((m, idx) => {
-      const owner = slotSession[idx] ?? null;
-      const freshV = chosenFreshVegs[idx % Math.max(1, chosenFreshVegs.length)] ?? "frozen_broccoli";
-      const batchV = chosenBatchVegs.length && owner ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
-      const list4 = [{ food: freshV }];
-      if (batchV && batchV !== freshV && owner) {
-        list4.push({ food: batchV });
-        const key = `${owner.id}:${batchV}`;
-        const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: batchV, meals: [] };
-        cur.meals.push(m);
-        vMealsBySessionFood.set(key, cur);
-      } else if (chosenFreshVegs.length > 1) {
-        const second = chosenFreshVegs[(idx + 1) % chosenFreshVegs.length];
-        if (second !== freshV)
-          list4.push({ food: second });
+    if (invVegEntries.length > 0) {
+      const totalVegMealSlots = mealSlots.length;
+      const remaining = new Map(invVegEntries.map((e) => [e.id, Math.max(1, Math.min(totalVegMealSlots, Math.round(e.grams / 85)))]));
+      const hintedSet = new Set(hintedVegs);
+      const primary = [];
+      const secondary = [];
+      const hasFreshLeafyInPlan = () => {
+        for (const id of primary) {
+          if (LEAFY_GREEN_IDS.has(id) && foodById(id)?.category !== "frozen")
+            return true;
+        }
+        for (const id of secondary) {
+          if (id && LEAFY_GREEN_IDS.has(id) && foodById(id)?.category !== "frozen")
+            return true;
+        }
+        return false;
+      };
+      const allowFallbackVeg = (id, excludeId) => {
+        if (excludeId && id === excludeId)
+          return false;
+        if (hasFreshLeafyInPlan() && LEAFY_GREEN_IDS.has(id) && !hintedSet.has(id))
+          return false;
+        return true;
+      };
+      const extraHints = hintedVegs.filter((id) => !remaining.has(id));
+      let extraHintIdx = 0;
+      let fallbackPrimaryIdx = 0;
+      for (let idx = 0;idx < mealSlots.length; idx++) {
+        let picked;
+        if (extraHintIdx < extraHints.length) {
+          picked = extraHints[extraHintIdx++];
+        } else {
+          const nextInv = invVegEntries.find((e) => (remaining.get(e.id) ?? 0) > 0);
+          if (nextInv) {
+            picked = nextInv.id;
+            remaining.set(nextInv.id, (remaining.get(nextInv.id) ?? 1) - 1);
+          }
+        }
+        if (!picked) {
+          const pool = [...new Set([...hintedVegs, ...freshVegPool])].filter((id) => allowFallbackVeg(id));
+          picked = pool[fallbackPrimaryIdx++ % Math.max(1, pool.length)] ?? "frozen_broccoli";
+        }
+        primary.push(picked);
       }
-      mealVegs.set(`${m.day}:${m.slot}`, list4);
-    });
+      let fallbackSecondaryIdx = 0;
+      for (let idx = 0;idx < mealSlots.length; idx++) {
+        const owner = slotSession[idx] ?? null;
+        const veg1 = primary[idx];
+        const availInv = invVegEntries.filter((e) => (remaining.get(e.id) ?? 0) > 0 && e.id !== veg1).sort((a, b) => {
+          const aPerish = a.rank <= 2 ? 0 : 1;
+          const bPerish = b.rank <= 2 ? 0 : 1;
+          if (aPerish !== bPerish)
+            return aPerish - bPerish;
+          if (owner && a.batchable !== b.batchable)
+            return a.batchable ? -1 : 1;
+          return a.rank - b.rank || b.grams - a.grams || a.id.localeCompare(b.id);
+        });
+        let veg2;
+        if (availInv.length > 0) {
+          veg2 = availInv[0].id;
+          remaining.set(veg2, (remaining.get(veg2) ?? 1) - 1);
+        } else {
+          const pool = [...new Set([...hintedVegs, ...owner ? batchVegPool : [], ...freshVegPool])].filter((id) => allowFallbackVeg(id, veg1));
+          if (pool.length > 0) {
+            veg2 = pool[fallbackSecondaryIdx++ % pool.length];
+          }
+        }
+        secondary.push(veg2);
+      }
+      const deepFallback = [...new Set([...hintedVegs, ...freshVegPool])].filter((id) => foodById(id)?.deepColor && !lib.foodBlocked(id));
+      for (let day = 1;day <= days; day++) {
+        const dayIdxs = mealSlots.flatMap((m, i) => m.day === day ? [i] : []);
+        const slotPairs = dayIdxs.flatMap((i) => [primary[i], ...secondary[i] ? [secondary[i]] : []]);
+        const deepCount = slotPairs.filter((id) => foodById(id)?.deepColor).length;
+        if (deepCount * 2 >= slotPairs.length)
+          continue;
+        for (const i of dayIdxs) {
+          const veg1 = primary[i];
+          const veg2 = secondary[i];
+          if (foodById(veg1)?.deepColor || veg2 && foodById(veg2)?.deepColor)
+            continue;
+          const pick = deepFallback.find((id) => allowFallbackVeg(id, veg1));
+          if (pick)
+            secondary[i] = pick;
+        }
+      }
+      mealSlots.forEach((m, idx) => {
+        const owner = slotSession[idx] ?? null;
+        const list4 = [{ food: primary[idx] }];
+        const veg2 = secondary[idx];
+        if (veg2 && veg2 !== primary[idx])
+          list4.push({ food: veg2 });
+        mealVegs.set(`${m.day}:${m.slot}`, list4);
+        if (!owner)
+          return;
+        for (const ref of list4) {
+          if (isBatchRef(ref) || !canBatchFood(ref.food, "veg").ok)
+            continue;
+          const key = `${owner.id}:${ref.food}`;
+          const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: ref.food, meals: [] };
+          cur.meals.push(m);
+          vMealsBySessionFood.set(key, cur);
+        }
+      });
+    } else {
+      mealSlots.forEach((m, idx) => {
+        const owner = slotSession[idx] ?? null;
+        const freshV = chosenFreshVegs[idx % Math.max(1, chosenFreshVegs.length)] ?? "frozen_broccoli";
+        const batchV = chosenBatchVegs.length && owner ? chosenBatchVegs[idx % chosenBatchVegs.length] : undefined;
+        const list4 = [{ food: freshV }];
+        if (batchV && batchV !== freshV && owner) {
+          list4.push({ food: batchV });
+          const key = `${owner.id}:${batchV}`;
+          const cur = vMealsBySessionFood.get(key) ?? { sessionId: owner.id, food: batchV, meals: [] };
+          cur.meals.push(m);
+          vMealsBySessionFood.set(key, cur);
+        } else if (chosenFreshVegs.length > 1) {
+          const second = chosenFreshVegs[(idx + 1) % chosenFreshVegs.length];
+          if (second !== freshV)
+            list4.push({ food: second });
+        }
+        mealVegs.set(`${m.day}:${m.slot}`, list4);
+      });
+    }
     for (const { sessionId, food, meals } of vMealsBySessionFood.values()) {
       if (!canBatchFood(food, "veg").ok || meals.length < 2)
         continue;
@@ -16679,7 +16842,7 @@ function formatComponentDraftText(draftFile, result, lib, extra) {
     lines2.push(zh4 ? `参考警告：${advisoryWarnings.join("；")}` : `Advisory warnings: ${advisoryWarnings.join("; ")}`);
   }
   if (extra?.rawWarnings?.length) {
-    lines2.push(zh4 ? `库存生肉提醒：${extra.rawWarnings.map((w) => w.message).join("；")}` : `Inventory raw meat warnings: ${extra.rawWarnings.map((w) => w.message).join("; ")}`);
+    lines2.push(zh4 ? `库存保鲜提醒：${extra.rawWarnings.map((w) => w.message).join("；")}` : `Perishable inventory reminders: ${extra.rawWarnings.map((w) => w.message).join("; ")}`);
   }
   if (extra?.estimatedNote) {
     lines2.push(extra.estimatedNote);
@@ -17077,6 +17240,17 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     for (const [k, g3] of Object.entries(opts.inventoryProteins))
       mergedInventoryProteins[k] = g3;
   }
+  const mergedInventoryVegs = {};
+  if (hints) {
+    for (const [id, g3] of Object.entries(hints.inventoryVegs)) {
+      if (hintAllowedOther(id))
+        mergedInventoryVegs[id] = g3;
+    }
+  }
+  if (opts.inventoryVegs) {
+    for (const [k, g3] of Object.entries(opts.inventoryVegs))
+      mergedInventoryVegs[k] = g3;
+  }
   const hintStaples = hints ? hints.staples.filter(hintAllowedOther) : [];
   const effectiveStaples = opts.staples?.length ? opts.staples : ctx.prefs.preferredStaples?.length ? ctx.prefs.preferredStaples : hintStaples.length ? hintStaples : undefined;
   const mergedPreferSauces = hints?.preferSauces.length ? [...new Set([...opts.preferSauces ?? [], ...hints.preferSauces])] : opts.preferSauces;
@@ -17088,6 +17262,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     ...opts.raw && Object.keys(opts.raw).length ? { raw: opts.raw } : {},
     ...Object.keys(inventoryRaw).length ? { softRaw: inventoryRaw } : {},
     ...Object.keys(mergedInventoryProteins).length ? { inventoryProteins: mergedInventoryProteins } : {},
+    ...Object.keys(mergedInventoryVegs).length ? { inventoryVegs: mergedInventoryVegs } : {},
     ...effectiveStaples ? { staples: effectiveStaples } : {},
     ...mergedPreferSauces?.length ? { preferSauces: mergedPreferSauces } : {},
     days,
@@ -17291,13 +17466,13 @@ ${hard.map((p) => `- ${p.message}`).join(`
       `采买清单已生成：待采买 ${toBuy2.length} 项${freeze2 ? `（${freeze2} 项买回当天分装冷冻）` : ""}。`,
       ...result2.notes.length ? [`提示：${result2.notes.join("；")}`] : [],
       ...warnings2.length ? [`参考警告：${warnings2.join("；")}`] : [],
-      ...rawWarnings.length ? [`库存生肉提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []
+      ...rawWarnings.length ? [`库存保鲜提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []
     ] : [
       `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
       `Shopping list ready: ${toBuy2.length} item(s) to buy${freeze2 ? ` (${freeze2} freeze on arrival)` : ""}.`,
       ...result2.notes.length ? [`Notes: ${result2.notes.join("; ")}`] : [],
       ...warnings2.length ? [`Advisory warnings: ${warnings2.join("; ")}`] : [],
-      ...rawWarnings.length ? [`Inventory raw meat warnings: ${rawWarnings.map((w) => w.message).join("; ")}`] : []
+      ...rawWarnings.length ? [`Perishable inventory reminders: ${rawWarnings.map((w) => w.message).join("; ")}`] : []
     ];
     return ok({
       mode: "component",
@@ -17813,7 +17988,7 @@ async function showShopping(root = dataDir()) {
     if (checked) {
       rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), checked.result.shopping);
       if (rawWarnings.length) {
-        lines2.push(zh4 ? "库存生肉提醒：" : "Inventory raw meat warnings:");
+        lines2.push(zh4 ? "库存保鲜提醒：" : "Perishable inventory reminders:");
         for (const w of rawWarnings)
           lines2.push(`  - ${w.message}`);
       }
@@ -18365,7 +18540,7 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
       ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`)
     ]),
     ...prep.rawWarnings?.length ? [
-      "库存生肉提醒：",
+      "库存保鲜提醒：",
       ...prep.rawWarnings.map((w) => `  - ${w.message}`)
     ] : [],
     ...view ? ["并行时间线：", ...formatTimelineLines(view)] : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]
@@ -18391,7 +18566,7 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
       ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`)
     ]),
     ...prep.rawWarnings?.length ? [
-      "Inventory raw meat warnings:",
+      "Perishable inventory reminders:",
       ...prep.rawWarnings.map((w) => `  - ${w.message}`)
     ] : [],
     ...view ? ["Timeline:", ...formatTimelineLines(view)] : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]
