@@ -1,19 +1,23 @@
 import { readFileSync } from "node:fs";
 import { failOutput, printOutput } from "../shared/format";
 import { dataDir } from "../shared/store";
+import { ALL_COMPONENT_MEALS, type ComponentMealSlot } from "./component/types";
 import {
   addComponentSauce,
   addShoppingItem,
   addUserDish,
   applyDraft,
   autoComponentDraft,
+  clearFoodOverride,
   clearInventory,
   finishPrep,
   listComponentFoods,
   listComponentSauces,
   listDishes,
+  listFoodOverrides,
   logWeight,
   markShoppingDone,
+  overrideFoodNutrition,
   prepEvent,
   prepStatus,
   proposeComponentDraft,
@@ -305,6 +309,9 @@ export const PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`
 export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \`--lang zh|en\`):
   profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --staples ... --boxes true|false --burners N --cook-slots "7:evening"]
   foods search <query>
+  foods override <food> [--kcal <n>] [--kj <n>] [--protein <g>] [--fat <g>] [--carbs <g>] [--sodium <mg>] [--note <text>]
+  foods overrides
+  foods override-clear <food>
   dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
   dishes add --file <dish.json> | -
@@ -313,7 +320,7 @@ export const COOKING_HELP = `Cooking commands (under \`health-partner cooking\`,
   draft propose --file <draft.json> | -
   draft show
   draft apply [--draft-id <id>]
-  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--no-inventory] [--apply]
+  component auto [--days 1..7 (default 7, twice-a-week)] [--meals breakfast,lunch,dinner,snack] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--proteins ... (strict whitelist alias for --only-proteins)] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--no-inventory] [--apply]
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
@@ -353,7 +360,7 @@ const PROFILE_SET_FLAGS = [
 ] as const;
 
 const COMPONENT_AUTO_FLAGS = [
-  "days", "start", "sessions", "prep-day", "prepDay", "prep-part", "prepPart",
+  "days", "meals", "start", "sessions", "prep-day", "prepDay", "prep-part", "prepPart",
   "prep-day-2", "prepDay2", "prep-part-2", "prepPart2",
   "proteins", "exclude", "only-proteins", "onlyProteins", "prefer-proteins", "preferProteins",
   "require-proteins", "requireProteins", "max-consecutive", "maxConsecutive",
@@ -444,7 +451,54 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
         if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods search")) return;
         return emit(await searchFoods(rest.join(" "), args.dir), args.json);
       }
-      return failOutput(args.json, `Unknown foods subcommand "${sub}". Use: search <query>.`);
+      if (sub === "override") {
+        if (
+          rejectUnknownFlags(
+            args.flags,
+            ["kcal", "kj", "protein", "fat", "carbs", "sodium", "note", "help"],
+            args.json,
+            "cooking foods override",
+          )
+        ) {
+          return;
+        }
+        const foodQuery = rest.join(" ").trim();
+        if (!foodQuery) {
+          return failOutput(
+            args.json,
+            "Usage: cooking foods override <food> [--kcal <n>] [--kj <n>] [--protein <g>] [--fat <g>] [--carbs <g>] [--sodium <mg>] [--note <text>]",
+          );
+        }
+        return emit(
+          await overrideFoodNutrition(
+            foodQuery,
+            {
+              kcal: numFlag(args.flags, "kcal"),
+              kj: numFlag(args.flags, "kj"),
+              protein: numFlag(args.flags, "protein"),
+              fat: numFlag(args.flags, "fat"),
+              carbs: numFlag(args.flags, "carbs"),
+              sodium: numFlag(args.flags, "sodium"),
+              note: strFlag(args.flags, "note"),
+            },
+            args.dir,
+          ),
+          args.json,
+        );
+      }
+      if (sub === "overrides") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods overrides")) return;
+        return emit(await listFoodOverrides(args.dir), args.json);
+      }
+      if (sub === "override-clear") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods override-clear")) return;
+        const foodQuery = rest.join(" ").trim();
+        if (!foodQuery) {
+          return failOutput(args.json, "Usage: cooking foods override-clear <food>");
+        }
+        return emit(await clearFoodOverride(foodQuery, args.dir), args.json);
+      }
+      return failOutput(args.json, `Unknown foods subcommand "${sub}". Use: search, override, overrides, override-clear.`);
     }
 
     case "dishes": {
@@ -820,21 +874,40 @@ async function runCookingCommandInner(args: ParsedArgs): Promise<void> {
           const g = Number(gStr);
           if (food?.trim() && Number.isFinite(g) && g > 0) raw[food.trim()] = g;
         }
+        const rawMeals = listFlag(args.flags, "meals");
+        let meals: ComponentMealSlot[] | undefined;
+        if (rawMeals !== undefined) {
+          const validSet = new Set<string>(ALL_COMPONENT_MEALS);
+          const invalid = rawMeals.filter((m) => !validSet.has(m));
+          if (rawMeals.length === 0 || invalid.length > 0) {
+            return failOutput(
+              args.json,
+              `Invalid --meals value${invalid.length ? ` (${invalid.join(", ")})` : ""}. Allowed: ${ALL_COMPONENT_MEALS.join(", ")}.`,
+            );
+          }
+          meals = [...new Set(rawMeals)] as ComponentMealSlot[];
+        }
+        const proteinsFlag = listFlag(args.flags, "proteins");
+        const onlyProteinsFlag = listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins");
+        const mergedOnlyProteins =
+          proteinsFlag || onlyProteinsFlag
+            ? [...new Set([...(onlyProteinsFlag ?? []), ...(proteinsFlag ?? [])])]
+            : undefined;
         const prepPart = strFlag(args.flags, "prep-part") ?? strFlag(args.flags, "prepPart");
         const prepPart2 = strFlag(args.flags, "prep-part-2") ?? strFlag(args.flags, "prepPart2");
         return emit(
           await autoComponentDraft(
             {
               days: numFlag(args.flags, "days"),
+              ...(meals ? { meals } : {}),
               start: numFlag(args.flags, "start"),
               sessions: numFlag(args.flags, "sessions"),
               prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
               ...(prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {}),
               prepDay2: numFlag(args.flags, "prep-day-2") ?? numFlag(args.flags, "prepDay2"),
               ...(prepPart2 === "morning" || prepPart2 === "afternoon" || prepPart2 === "evening" ? { prepPart2 } : {}),
-              proteins: listFlag(args.flags, "proteins"),
               exclude: listFlag(args.flags, "exclude"),
-              onlyProteins: listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins"),
+              ...(mergedOnlyProteins ? { onlyProteins: mergedOnlyProteins } : {}),
               preferProteins: listFlag(args.flags, "prefer-proteins") ?? listFlag(args.flags, "preferProteins"),
               requireProteins: listFlag(args.flags, "require-proteins") ?? listFlag(args.flags, "requireProteins"),
               maxConsecutive: numFlag(args.flags, "max-consecutive") ?? numFlag(args.flags, "maxConsecutive"),

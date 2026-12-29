@@ -83,6 +83,149 @@ async function popLastSnapshot(root = dataDir()) {
   return { file: latest, payload };
 }
 
+// src/cooking/component/types.ts
+var ALL_COMPONENT_MEALS = ["breakfast", "lunch", "dinner", "snack"];
+function draftIncludesMeal(draft, slot) {
+  return !draft.meals?.length || draft.meals.includes(slot);
+}
+function isBatchRef(ref) {
+  return "batch" in ref && typeof ref.batch === "string";
+}
+var str = (v) => typeof v === "string" ? v.trim() : "";
+var int = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
+var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
+var obj = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+var list = (v) => Array.isArray(v) ? v : [];
+var VALID_METHODS = new Set([
+  "steam",
+  "simmer",
+  "pressure_cook",
+  "roast",
+  "air_fryer",
+  "pan_sear",
+  "microwave",
+  "boil",
+  "raw"
+]);
+function toMethod(v) {
+  const s = str(v);
+  return VALID_METHODS.has(s) ? s : undefined;
+}
+function toRef(raw) {
+  if (typeof raw === "string") {
+    const s = raw.trim();
+    return s ? { food: s } : null;
+  }
+  const r = obj(raw);
+  const batch = str(r.batch);
+  if (batch)
+    return { batch };
+  const food = str(r.food);
+  if (!food)
+    return null;
+  const method = toMethod(r.method);
+  return method ? { food, method } : { food };
+}
+function toPlate(raw) {
+  const p = obj(raw);
+  const rawProteins = Array.isArray(p.proteins) ? p.proteins : p.protein !== undefined ? [p.protein] : [];
+  const proteins = rawProteins.map(toRef).filter((x) => x !== null);
+  const staple = p.staple === null || p.staple === undefined || p.staple === "" ? null : toRef(p.staple);
+  const rawVegs = Array.isArray(p.vegs) ? p.vegs : p.veg !== undefined ? [p.veg] : [];
+  const vegs = rawVegs.map(toRef).filter((x) => x !== null);
+  const sauce = str(p.sauce);
+  const oil = str(p.oil);
+  return {
+    proteins,
+    staple,
+    vegs,
+    sauce,
+    ...oil ? { oil } : {}
+  };
+}
+function collectBatchMeals(days, batchId) {
+  const out = [];
+  days.forEach((d, idx) => {
+    const day = idx + 1;
+    for (const slot of ["lunch", "dinner"]) {
+      const plate = d[slot];
+      const refs = [...plate.proteins, ...plate.staple ? [plate.staple] : [], ...plate.vegs];
+      if (refs.some((ref) => isBatchRef(ref) && ref.batch === batchId)) {
+        out.push({ day, slot });
+      }
+    }
+  });
+  return out;
+}
+function parseComponentDraft(raw) {
+  const r = obj(raw);
+  const askedObj = obj(r.asked);
+  const asked = {
+    ...str(askedObj.breakfast) ? { breakfast: str(askedObj.breakfast) } : {},
+    ...str(askedObj.staple) ? { staple: str(askedObj.staple) } : {}
+  };
+  let sessions = list(r.sessions).map((s, idx) => {
+    const so = obj(s);
+    return {
+      id: str(so.id) || `s${idx + 1}`,
+      day: int(so.day),
+      part: str(so.part)
+    };
+  });
+  if (!sessions.length && r.session && typeof r.session === "object") {
+    const so = obj(r.session);
+    sessions = [
+      {
+        id: str(so.id) || "s1",
+        day: int(so.day),
+        part: str(so.part)
+      }
+    ];
+  }
+  const days = list(r.days).map((d) => {
+    const day = obj(d);
+    return {
+      breakfast: str(day.breakfast),
+      lunch: toPlate(day.lunch),
+      dinner: toPlate(day.dinner),
+      fruit: list(day.fruit).map(str).filter(Boolean)
+    };
+  });
+  const defaultSessionId = sessions[0]?.id ?? "s1";
+  const batches = list(r.batches).map((b) => {
+    const bo = obj(b);
+    const id = str(bo.id);
+    const kindRaw = str(bo.kind);
+    const kind = kindRaw === "staple" || kindRaw === "veg" || kindRaw === "protein" ? kindRaw : "protein";
+    const method = toMethod(bo.method);
+    const explicitMeals = list(bo.meals).map((m) => ({
+      day: int(obj(m).day),
+      slot: str(obj(m).slot)
+    }));
+    const meals = explicitMeals.length > 0 ? explicitMeals : id ? collectBatchMeals(days, id) : [];
+    return {
+      id,
+      kind,
+      food: str(bo.food),
+      ...method ? { method } : {},
+      session: str(bo.session) || defaultSessionId,
+      meals,
+      ...bo.rawG !== undefined && bo.rawG !== null ? { rawG: num(bo.rawG) } : {}
+    };
+  });
+  const validMeals = new Set(ALL_COMPONENT_MEALS);
+  const parsedMeals = [
+    ...new Set(list(r.meals).map(str).filter((s) => validMeals.has(s)))
+  ];
+  return {
+    days,
+    batches,
+    sessions,
+    ...Object.keys(asked).length ? { asked } : {},
+    ...parsedMeals.length ? { meals: parsedMeals } : {}
+  };
+}
+
 // src/cooking/ops.ts
 import { createHash as createHash2 } from "node:crypto";
 
@@ -936,8 +1079,8 @@ var NUTRIENT_OVERRIDES = {
   }
 };
 var EXTRA_ALIASES = {
-  chicken_thigh: ["鸡腿", "鸡腿块", "带骨鸡腿"],
-  chicken_breast: ["鸡胸肉", "鸡胸脯", "鸡胸脯肉"],
+  chicken_thigh: ["鸡腿", "鸡腿块", "带骨鸡腿", "鸡腿肉丁"],
+  chicken_breast: ["鸡胸肉", "鸡胸脯", "鸡胸脯肉", "鸡胸肉丁", "鸡肉丁", "鸡丁"],
   beef_shank_raw: ["牛腱子", "生牛腱", "牛展"],
   spiced_dried_tofu: ["卤豆干"],
   frozen_shrimp: ["冷冻虾仁", "大虾仁", "鲜虾仁"],
@@ -945,7 +1088,11 @@ var EXTRA_ALIASES = {
   cod: ["鳕鱼块", "鳕鱼排"],
   brown_rice_cooked: ["糙米"],
   rice_cooked: ["大米", "白米"],
-  quinoa_cooked: ["藜麦"]
+  quinoa_cooked: ["藜麦"],
+  red_bell_pepper: ["红菜椒"],
+  black_soybean_dry: ["干黑豆", "黑豆干", "黑豆（干）", "生黑豆"],
+  soybean_dry: ["干黄豆", "黄豆（干）", "生黄豆"],
+  wood_ear: ["干木耳", "水发木耳"]
 };
 
 // src/cooking/nutrition/swap-groups.ts
@@ -1299,9 +1446,16 @@ var FOODS = [...FOOD_TABLE, ...COMPOUND_SEASONINGS, ...ADDED_FOODS].map(withColu
 var BY_ID2 = new Map(FOODS.map((f) => [f.id, f]));
 var userFoodsList = [];
 var userFoodById = new Map;
+var foodOverrideById = new Map;
 function holdUserFoods(foods) {
   userFoodsList = [...foods];
   userFoodById = new Map(userFoodsList.map((f) => [f.id, f]));
+}
+function holdFoodOverrides(overrides) {
+  foodOverrideById = new Map(overrides);
+}
+function builtInFoodById(id) {
+  return BY_ID2.get(id);
 }
 var norm = (s) => s.trim().replace(/\s+/g, "").replace(/\(/g, "（").replace(/\)/g, "）").toLowerCase();
 var stripNote = (s) => s.replace(/（[^）]*）$/, "");
@@ -1322,7 +1476,7 @@ var BY_NAME = (() => {
   return m;
 })();
 function foodById(id) {
-  return BY_ID2.get(id) ?? userFoodById.get(id);
+  return foodOverrideById.get(id) ?? BY_ID2.get(id) ?? userFoodById.get(id);
 }
 var GENERIC_CATEGORY_ALIASES = {
   酱油: ["reduced_salt_soy_sauce", "light_soy_sauce"],
@@ -1345,7 +1499,14 @@ var GENERIC_CATEGORY_ALIASES = {
   tuna: ["canned_tuna_water"],
   鸡里脊: ["chicken_tender"],
   鸡里脊肉: ["chicken_tender"],
-  鸡小胸: ["chicken_tender"]
+  鸡小胸: ["chicken_tender"],
+  鸡肉丁: ["chicken_breast", "chicken_thigh"],
+  鸡丁: ["chicken_breast", "chicken_thigh"],
+  干黑豆: ["black_soybean_dry"],
+  "黑豆（干）": ["black_soybean_dry"],
+  干黄豆: ["soybean_dry"],
+  红菜椒: ["red_bell_pepper"],
+  红甜椒: ["red_bell_pepper"]
 };
 function isGenericCategoryQuery(query) {
   const ids = GENERIC_CATEGORY_ALIASES[norm(query)];
@@ -1415,10 +1576,10 @@ var ALL_BY_NAME = (() => {
     const k = norm(key);
     if (!k)
       return;
-    const list = m.get(k) ?? [];
-    if (!list.includes(f))
-      list.push(f);
-    m.set(k, list);
+    const list2 = m.get(k) ?? [];
+    if (!list2.includes(f))
+      list2.push(f);
+    m.set(k, list2);
   };
   for (const f of FOODS) {
     add(f.zh, f);
@@ -2319,50 +2480,50 @@ function draftMeals(draft) {
     ...draft.days.flatMap((d, i) => MAIN_SLOTS.map((slot) => ({ day: i + 1, slot, meal: d[slot] })))
   ];
 }
-var str = (v) => typeof v === "string" ? v.trim() : "";
-var int = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
-var num = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
-var obj = (v) => v && typeof v === "object" ? v : {};
-var list = (v) => Array.isArray(v) ? v : [];
+var str2 = (v) => typeof v === "string" ? v.trim() : "";
+var int2 = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
+var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
+var obj2 = (v) => v && typeof v === "object" ? v : {};
+var list2 = (v) => Array.isArray(v) ? v : [];
 function toMain(raw) {
-  const m = obj(raw);
-  if (str(m.batch))
-    return { batch: str(m.batch), way: int(m.way) };
-  const staple = str(m.staple);
-  return staple ? { dish: str(m.dish), staple } : { dish: str(m.dish) };
+  const m = obj2(raw);
+  if (str2(m.batch))
+    return { batch: str2(m.batch), way: int2(m.way) };
+  const staple = str2(m.staple);
+  return staple ? { dish: str2(m.dish), staple } : { dish: str2(m.dish) };
 }
 function toMeal(raw) {
-  const m = obj(raw);
-  return { main: toMain(m.main), sides: list(m.sides).map(str).filter(Boolean) };
+  const m = obj2(raw);
+  return { main: toMain(m.main), sides: list2(m.sides).map(str2).filter(Boolean) };
 }
 function parseDraft(raw) {
-  const r = obj(raw);
-  const asked = { breakfast: str(obj(r.asked).breakfast), staple: str(obj(r.asked).staple) };
+  const r = obj2(raw);
+  const asked = { breakfast: str2(obj2(r.asked).breakfast), staple: str2(obj2(r.asked).staple) };
   return {
     ...r.prepDinner && typeof r.prepDinner === "object" ? { prepDinner: toMeal(r.prepDinner) } : {},
     ...asked.breakfast || asked.staple ? { asked: { ...asked.breakfast ? { breakfast: asked.breakfast } : {}, ...asked.staple ? { staple: asked.staple } : {} } } : {},
-    days: list(r.days).map((d) => {
-      const day = obj(d);
+    days: list2(r.days).map((d) => {
+      const day = obj2(d);
       return {
-        breakfast: str(day.breakfast),
+        breakfast: str2(day.breakfast),
         lunch: toMeal(day.lunch),
         dinner: toMeal(day.dinner),
-        fruit: list(day.fruit).map(str).filter(Boolean)
+        fruit: list2(day.fruit).map(str2).filter(Boolean)
       };
     }),
-    batches: list(r.batches).map((b) => {
-      const batch = obj(b);
+    batches: list2(r.batches).map((b) => {
+      const batch = obj2(b);
       return {
-        id: str(batch.id),
-        dish: str(batch.dish),
-        session: str(batch.session),
-        meals: list(batch.meals).map((m) => ({ day: int(obj(m).day), slot: str(obj(m).slot) })),
-        ...batch.rawG !== undefined && batch.rawG !== null ? { rawG: num(batch.rawG) } : {}
+        id: str2(batch.id),
+        dish: str2(batch.dish),
+        session: str2(batch.session),
+        meals: list2(batch.meals).map((m) => ({ day: int2(obj2(m).day), slot: str2(obj2(m).slot) })),
+        ...batch.rawG !== undefined && batch.rawG !== null ? { rawG: num2(batch.rawG) } : {}
       };
     }),
-    sessions: list(r.sessions).map((s) => {
-      const session = obj(s);
-      return { id: str(session.id), day: int(session.day), part: str(session.part) };
+    sessions: list2(r.sessions).map((s) => {
+      const session = obj2(s);
+      return { id: str2(session.id), day: int2(session.day), part: str2(session.part) };
     })
   };
 }
@@ -6725,10 +6886,10 @@ function addOnsOf(draft, lib, day, slot) {
 function usesByFood(draft, plan, rices) {
   const out = new Map;
   const add = (food, at) => {
-    const list2 = out.get(food) ?? [];
-    if (!list2.some((x) => sameTime(x, at)))
-      list2.push(at);
-    out.set(food, list2);
+    const list3 = out.get(food) ?? [];
+    if (!list3.some((x) => sameTime(x, at)))
+      list3.push(at);
+    out.set(food, list3);
   };
   const riceFor = (day, slot) => rices.find((rb) => rb.meals.some((m) => m.day === day && m.slot === slot)) ?? null;
   for (const d of plan.days) {
@@ -6758,8 +6919,8 @@ function usesByFood(draft, plan, rices) {
         add(l.food, pot && l.source === "main" ? { day: pot.day, slot: "prep" } : at);
     }
   }
-  for (const list2 of out.values())
-    list2.sort(byTime);
+  for (const list3 of out.values())
+    list3.sort(byTime);
   return out;
 }
 var isFish = (f) => f.proteinCategory === "seafood";
@@ -6965,7 +7126,7 @@ function refName(lib, id) {
   const d = lib.dish(id);
   return d ? dishName(d, id) : foodName(id);
 }
-var list2 = (names) => names.join(t("meals.listJoin"));
+var list3 = (names) => names.join(t("meals.listJoin"));
 function timeText(p) {
   if (p.day === PREP_DAY) {
     if (!p.slot)
@@ -6996,14 +7157,14 @@ function rowText(row, lib) {
       return {
         name: t("meals.store.raw.name", { food: foodName(row.food) }),
         detail: t("meals.store.raw.do"),
-        until: t("meals.store.useOn", { when: list2(row.meals.map(timeText)) })
+        until: t("meals.store.useOn", { when: list3(row.meals.map(timeText)) })
       };
     case "opened":
       return { name: foodName(row.food), detail: t(`meals.store.opened.${row.how}`), until: t("meals.store.useBy", { day: row.useBy }) };
     case "chilled":
-      return { name: list2(row.foods.map(foodName)), detail: t(row.produce ? "meals.store.chilled.produce" : "meals.store.chilled.other"), until: "" };
+      return { name: list3(row.foods.map(foodName)), detail: t(row.produce ? "meals.store.chilled.produce" : "meals.store.chilled.other"), until: "" };
     case "jars":
-      return { name: t("meals.store.jars.name", { foods: list2(row.foods.map(foodName)) }), detail: t("meals.store.jars.do"), until: "" };
+      return { name: t("meals.store.jars.name", { foods: list3(row.foods.map(foodName)) }), detail: t("meals.store.jars.do"), until: "" };
     case "rawLeftover":
       return {
         name: t("meals.store.leftover.name", { food: foodName(row.food), grams: Math.max(10, Math.round(row.grams / 10) * 10) }),
@@ -7012,22 +7173,22 @@ function rowText(row, lib) {
       };
     case "frozenForMeal": {
       const food = foodName(row.food);
-      const when = list2(row.meals.map(timeText));
+      const when = list3(row.meals.map(timeText));
       const f = foodById(row.food);
       const detail = !row.boughtFrozen ? t("meals.store.frozen.portion", { meals: when }) : f && isFish(f) ? t("meals.store.frozen.fish") : t("meals.store.frozen.keep");
       return { name: row.boughtFrozen ? food : t("meals.store.raw.name", { food }), detail, until: t("meals.store.useOn", { when }) };
     }
     case "frozenOther":
-      return { name: list2(row.foods.map(foodName)), detail: t("meals.store.frozen.other"), until: "" };
+      return { name: list3(row.foods.map(foodName)), detail: t("meals.store.frozen.other"), until: "" };
     case "room":
-      return { name: list2(row.foods.map(foodName)), detail: t("meals.store.room.do"), until: "" };
+      return { name: list3(row.foods.map(foodName)), detail: t("meals.store.room.do"), until: "" };
     case "pantry":
-      return { name: list2(row.foods.map(keptName)), detail: t("meals.store.pantry.do"), until: "" };
+      return { name: list3(row.foods.map(keptName)), detail: t("meals.store.pantry.do"), until: "" };
   }
 }
 function nightText(item) {
   if (item.kind === "soyMilk")
-    return t("meals.store.night.soyMilk", { foods: list2(item.foods.map(foodName)), meal: timeText(item.meal) });
+    return t("meals.store.night.soyMilk", { foods: list3(item.foods.map(foodName)), meal: timeText(item.meal) });
   return t(item.fromFrozen ? "meals.store.night.thawFish" : "meals.store.night.thaw", { food: foodName(item.food), meal: timeText(item.meal) });
 }
 function storageText(sp, lib) {
@@ -7045,11 +7206,11 @@ function storageText(sp, lib) {
     if (c.kind === "riceContainer") {
       return {
         name: t("meals.store.riceBox.name"),
-        detail: t("meals.store.riceBox.detail", { rice: refName(lib, c.staple), meals: list2(c.meals.map(timeText)) }),
+        detail: t("meals.store.riceBox.detail", { rice: refName(lib, c.staple), meals: list3(c.meals.map(timeText)) }),
         count: t("meals.store.count", { count: c.count })
       };
     }
-    return { name: t("meals.store.bag.name"), detail: t("meals.store.bag.detail", { foods: list2(c.foods.map(foodName)) }), count: t("meals.store.count", { count: c.count }) };
+    return { name: t("meals.store.bag.name"), detail: t("meals.store.bag.detail", { foods: list3(c.foods.map(foodName)) }), count: t("meals.store.count", { count: c.count }) };
   });
   const boxes = sp.boxes.map((b) => {
     const fresh = [...b.staple ? [refName(lib, b.staple)] : [], ...b.addOns.map(foodName), ...b.sides.map((s) => refName(lib, s))];
@@ -7057,7 +7218,7 @@ function storageText(sp, lib) {
     return {
       meal: timeText(b.meal),
       what: b.rice ? t("meals.store.box.whatRice", { dish: dish2, count: b.count, rice: refName(lib, b.rice) }) : t("meals.store.box.what", { dish: dish2, count: b.count }),
-      with: fresh.length ? t("meals.store.box.with", { items: list2(fresh) }) : "",
+      with: fresh.length ? t("meals.store.box.with", { items: list3(fresh) }) : "",
       keep: t("meals.store.box.keep", { meal: timeText(b.eatBy) })
     };
   });
@@ -7070,7 +7231,7 @@ function storageText(sp, lib) {
   const rices = allRices.map((rb) => ({
     ...rb.sessionId ? { sessionId: rb.sessionId } : {},
     name: t("meals.store.rice.cook", { rice: refName(lib, rb.staple), count: rb.portions }),
-    detail: t("meals.store.rice.cookDo", { when: timeText(rb.cookedAt), meals: list2(rb.meals.map(timeText)) })
+    detail: t("meals.store.rice.cookDo", { when: timeText(rb.cookedAt), meals: list3(rb.meals.map(timeText)) })
   }));
   const rice = rices[0] ? { name: rices[0].name, detail: rices[0].detail } : null;
   return { rice, rices, containers, boxes, fridgeLede: t("meals.store.fridgeLede"), places, nights };
@@ -7713,7 +7874,8 @@ var BATCH_VEG_IDS = [
   "button_mushroom",
   "zucchini",
   "cauliflower",
-  "kelp_knot"
+  "kelp_knot",
+  "wood_ear"
 ];
 var FRESH_VEG_IDS = [
   "frozen_broccoli",
@@ -7904,6 +8066,12 @@ function routesForFood(foodId, kind, grams) {
   if (foodId === "kelp_knot") {
     return [
       { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" }
+    ];
+  }
+  if (foodId === "wood_ear") {
+    return [
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "干木耳提前泡发洗净去蒂，沸水焯烫 2–3 分钟捞出沥干", en: "soak dried wood ear, wash, blanch 2–3 min in boiling water and drain" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "泡发木耳洗净加一勺水盖盖微波 2 分钟", en: "microwave soaked wood ear covered with a splash of water 2 min" }
     ];
   }
   if (READY_TO_EAT.has(foodId)) {
@@ -8288,140 +8456,6 @@ function isSalinityLine(line2) {
   return (foodById(line2.food)?.sodium ?? 0) >= 1000;
 }
 
-// src/cooking/component/types.ts
-function isBatchRef(ref) {
-  return "batch" in ref && typeof ref.batch === "string";
-}
-var str2 = (v) => typeof v === "string" ? v.trim() : "";
-var int2 = (v) => typeof v === "number" && Number.isFinite(v) ? Math.round(v) : Number.NaN;
-var num2 = (v) => typeof v === "number" && Number.isFinite(v) ? v : Number.NaN;
-var obj2 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-var list3 = (v) => Array.isArray(v) ? v : [];
-var VALID_METHODS = new Set([
-  "steam",
-  "simmer",
-  "pressure_cook",
-  "roast",
-  "air_fryer",
-  "pan_sear",
-  "microwave",
-  "boil",
-  "raw"
-]);
-function toMethod(v) {
-  const s = str2(v);
-  return VALID_METHODS.has(s) ? s : undefined;
-}
-function toRef(raw) {
-  if (typeof raw === "string") {
-    const s = raw.trim();
-    return s ? { food: s } : null;
-  }
-  const r = obj2(raw);
-  const batch = str2(r.batch);
-  if (batch)
-    return { batch };
-  const food = str2(r.food);
-  if (!food)
-    return null;
-  const method = toMethod(r.method);
-  return method ? { food, method } : { food };
-}
-function toPlate(raw) {
-  const p = obj2(raw);
-  const rawProteins = Array.isArray(p.proteins) ? p.proteins : p.protein !== undefined ? [p.protein] : [];
-  const proteins = rawProteins.map(toRef).filter((x) => x !== null);
-  const staple = p.staple === null || p.staple === undefined || p.staple === "" ? null : toRef(p.staple);
-  const rawVegs = Array.isArray(p.vegs) ? p.vegs : p.veg !== undefined ? [p.veg] : [];
-  const vegs = rawVegs.map(toRef).filter((x) => x !== null);
-  const sauce = str2(p.sauce);
-  const oil = str2(p.oil);
-  return {
-    proteins,
-    staple,
-    vegs,
-    sauce,
-    ...oil ? { oil } : {}
-  };
-}
-function collectBatchMeals(days, batchId) {
-  const out = [];
-  days.forEach((d, idx) => {
-    const day = idx + 1;
-    for (const slot of ["lunch", "dinner"]) {
-      const plate = d[slot];
-      const refs = [...plate.proteins, ...plate.staple ? [plate.staple] : [], ...plate.vegs];
-      if (refs.some((ref) => isBatchRef(ref) && ref.batch === batchId)) {
-        out.push({ day, slot });
-      }
-    }
-  });
-  return out;
-}
-function parseComponentDraft(raw) {
-  const r = obj2(raw);
-  const askedObj = obj2(r.asked);
-  const asked = {
-    ...str2(askedObj.breakfast) ? { breakfast: str2(askedObj.breakfast) } : {},
-    ...str2(askedObj.staple) ? { staple: str2(askedObj.staple) } : {}
-  };
-  let sessions = list3(r.sessions).map((s, idx) => {
-    const so = obj2(s);
-    return {
-      id: str2(so.id) || `s${idx + 1}`,
-      day: int2(so.day),
-      part: str2(so.part)
-    };
-  });
-  if (!sessions.length && r.session && typeof r.session === "object") {
-    const so = obj2(r.session);
-    sessions = [
-      {
-        id: str2(so.id) || "s1",
-        day: int2(so.day),
-        part: str2(so.part)
-      }
-    ];
-  }
-  const days = list3(r.days).map((d) => {
-    const day = obj2(d);
-    return {
-      breakfast: str2(day.breakfast),
-      lunch: toPlate(day.lunch),
-      dinner: toPlate(day.dinner),
-      fruit: list3(day.fruit).map(str2).filter(Boolean)
-    };
-  });
-  const defaultSessionId = sessions[0]?.id ?? "s1";
-  const batches = list3(r.batches).map((b) => {
-    const bo = obj2(b);
-    const id = str2(bo.id);
-    const kindRaw = str2(bo.kind);
-    const kind = kindRaw === "staple" || kindRaw === "veg" || kindRaw === "protein" ? kindRaw : "protein";
-    const method = toMethod(bo.method);
-    const explicitMeals = list3(bo.meals).map((m) => ({
-      day: int2(obj2(m).day),
-      slot: str2(obj2(m).slot)
-    }));
-    const meals = explicitMeals.length > 0 ? explicitMeals : id ? collectBatchMeals(days, id) : [];
-    return {
-      id,
-      kind,
-      food: str2(bo.food),
-      ...method ? { method } : {},
-      session: str2(bo.session) || defaultSessionId,
-      meals,
-      ...bo.rawG !== undefined && bo.rawG !== null ? { rawG: num2(bo.rawG) } : {}
-    };
-  });
-  return {
-    days,
-    batches,
-    sessions,
-    ...Object.keys(asked).length ? { asked } : {}
-  };
-}
-
 // src/cooking/component/solve.ts
 var FAT_BUMP_STEP2 = 5;
 var MAX_FAT_ROUNDS2 = 4;
@@ -8612,22 +8646,29 @@ function computeComponentPackFit(days, draft, people, heldFoods) {
 }
 function solveComponentDraft(draft, lib, targets, people = 1) {
   let fit = NO_FIT2;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  const fullDayMeals = includeBreakfast && includeSnack;
   const fixed = draft.days.map((d, i) => {
-    const breakfast = needBreakfast(lib, d.breakfast);
-    const bfLines = growBreakfast(breakfast.ingredients, targets[i]).map((l) => ({
+    const template = includeBreakfast ? needBreakfast(lib, d.breakfast) : null;
+    const bfLines = template ? growBreakfast(template.ingredients, targets[i]).map((l) => ({
       ...l,
       source: "breakfast",
-      dish: breakfast.id
-    }));
-    const fruit = d.fruit.flatMap((id) => {
+      dish: template.id
+    })) : [];
+    const fruit = includeSnack ? d.fruit.flatMap((id) => {
       const f = foodById(id);
       return f ? [{ food: id, grams: fruitPortionG(f), role: "fruit", source: "fruit" }] : [];
-    });
-    return { template: breakfast, breakfast: bfLines, fruit };
+    }) : [];
+    return { template, breakfast: bfLines, fruit };
   });
   const mainProteinTarget = fixed.map((f, i) => {
+    const t2 = targets[i];
+    if (!fullDayMeals) {
+      return Math.max(18, (t2.meals.lunch.protein + t2.meals.dinner.protein - 10) / 2);
+    }
     const around = totals([...f.breakfast, ...f.fruit]).protein;
-    return Math.max(18, (targets[i].protein - around - 14) / 2);
+    return Math.max(18, (t2.protein - around - 14) / 2);
   });
   const heldBatch = new Set;
   const heldFoods = new Set;
@@ -8814,9 +8855,10 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
       const target = targets[idx];
       const f = fixed[idx];
       const solveDay2 = (bump2, boost2) => {
-        const bf = fitLines2(fit, f.breakfast, day, "breakfast");
-        const left = target.kcal - totals([...bf, ...f.fruit]).kcal;
-        const share = target.meals.lunch.kcal / Math.max(1, target.meals.lunch.kcal + target.meals.dinner.kcal);
+        const bf = includeBreakfast ? fitLines2(fit, f.breakfast, day, "breakfast") : [];
+        const mainKcal = target.meals.lunch.kcal + target.meals.dinner.kcal;
+        const left = fullDayMeals ? target.kcal - totals([...bf, ...f.fruit]).kcal : mainKcal;
+        const share = target.meals.lunch.kcal / Math.max(1, mainKcal);
         const parts = ["lunch", "dinner"].map((slot) => {
           const rm = rawMeals[idx][slot];
           const sauceOil = solveMealSauceAndOil(day, rm.plate, bump2);
@@ -8860,10 +8902,10 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
         const sum = totals([...bf, ...rest]);
         const maxProteinForDay = Math.max(target.protein * 1.3, (target.proteinCap ?? target.protein * 1.3) + 2);
         const proteinRoom = Math.max(0, maxProteinForDay - sum.protein);
-        const snack = componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium, proteinRoom);
+        const snack = includeSnack ? componentSnackLines(lib, target.kcal - sum.kcal, sum.sodium, proteinRoom) : [];
         let bfLines = bf;
         const now = totals([...bf, ...rest, ...snack]);
-        if (now.kcal < target.kcal) {
+        if (includeBreakfast && f.template && now.kcal < target.kcal) {
           const grown = fitLines2(fit, growBreakfast(f.template.ingredients, target, target.kcal - now.kcal).map((l) => ({
             ...l,
             source: "breakfast",
@@ -8878,18 +8920,24 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
         const dayTotals = quantizedTotals([...bfLines, ...rest, ...snack]);
         return { meals: { breakfast, ...meals }, snack, totals: dayTotals };
       };
+      const mainKcalTarget = target.meals.lunch.kcal + target.meals.dinner.kcal;
+      const expectedKcal = fullDayMeals ? target.kcal : (includeBreakfast ? totals(f.breakfast).kcal : 0) + mainKcalTarget + (includeSnack ? totals(f.fruit).kcal : 0);
+      const expectedShare = fullDayMeals ? 1 : expectedKcal / Math.max(1, target.kcal);
+      const targetFatFloor = fullDayMeals ? target.fatFloor : target.fatFloor * expectedShare;
+      const targetCarbFloor = fullDayMeals ? target.carbFloor : target.carbFloor * expectedShare;
+      const targetFatCap = fullDayMeals ? target.fatCap : target.fatCap * expectedShare;
       let bump = 0;
       let boost = 1;
       let out = solveDay2(bump, boost);
-      for (let round = 1;round < MAX_FAT_ROUNDS2 && out.totals.fat < target.fatFloor; round++) {
+      for (let round = 1;round < MAX_FAT_ROUNDS2 && out.totals.fat < targetFatFloor; round++) {
         bump += FAT_BUMP_STEP2;
         out = solveDay2(bump, boost);
       }
-      for (let step = 0;step < 10 && out.totals.carbs < target.carbFloor; step++) {
+      for (let step = 0;step < 10 && out.totals.carbs < targetCarbFloor; step++) {
         boost += 0.1;
         out = solveDay2(bump, boost);
       }
-      for (let step = 0;step < 3 && out.totals.kcal < DAY_KCAL_FLOOR * target.kcal && out.totals.fat + 10 <= target.fatCap; step++) {
+      for (let step = 0;step < 5 && out.totals.kcal < DAY_KCAL_FLOOR * expectedKcal && out.totals.fat + 10 <= targetFatCap; step++) {
         bump += FAT_BUMP_STEP2;
         out = solveDay2(bump, boost);
       }
@@ -8905,16 +8953,26 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
     });
     return days2;
   };
+  const expectedDayMacros = (d) => {
+    if (fullDayMeals) {
+      return { kcal: d.target.kcal, protein: d.target.protein, fatFloor: d.target.fatFloor };
+    }
+    const kcal = (includeBreakfast ? totals(d.meals.breakfast.lines).kcal : 0) + d.target.meals.lunch.kcal + d.target.meals.dinner.kcal + (includeSnack ? totals(d.fruit).kcal : 0);
+    const protein = (includeBreakfast ? totals(d.meals.breakfast.lines).protein : 0) + d.target.meals.lunch.protein + d.target.meals.dinner.protein + (includeSnack ? totals(d.fruit).protein : 0);
+    const share = kcal / Math.max(1, d.target.kcal);
+    return { kcal, protein, fatFloor: d.target.fatFloor * share };
+  };
   let days = solveAll();
   for (let pass = 0;pass < 4; pass++) {
     let anyAdjusted = false;
     for (let i = 0;i < days.length; i++) {
       const d = days[i];
-      const delta = d.target.protein - d.totals.protein;
+      const exp = expectedDayMacros(d);
+      const delta = exp.protein - d.totals.protein;
       if (Math.abs(delta) <= 2.5)
         continue;
       const cur = mainProteinTarget[i];
-      const next = clamp2(cur + delta / 2 * 0.65, 14, d.target.protein * 0.7);
+      const next = clamp2(cur + delta / 2 * 0.65, 14, exp.protein * 0.7);
       if (Math.abs(next - cur) >= 0.4) {
         mainProteinTarget[i] = next;
         anyAdjusted = true;
@@ -8927,7 +8985,7 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
   for (const d of days) {
     if (d.totals.sodium <= DAY_SODIUM_MG)
       continue;
-    for (const scale of [0.85, 0.7, 0.55, 0.45]) {
+    for (const scale of [0.85, 0.7, 0.55, 0.45, 0.35, 0.25]) {
       sauceSeasonScale.set(d.day, scale);
       days = solveAll();
       if ((days[d.day - 1]?.totals.sodium ?? 0) <= DAY_SODIUM_MG)
@@ -8948,7 +9006,8 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
         const okAllDays = b.meals.every((m) => {
           const prevDay = days[m.day - 1];
           const td = trial[m.day - 1];
-          return td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein && td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * td.target.kcal, prevDay.totals.kcal);
+          const exp = expectedDayMacros(td);
+          return td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein && td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * exp.kcal, prevDay.totals.kcal);
         });
         if (okAllDays) {
           days = trial;
@@ -8969,7 +9028,8 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
         freshProteinScale.set(key, Math.max(0.65, r13(cur - 0.1)));
         const trial = solveAll();
         const td = trial[d.day - 1];
-        if (td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein && td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * td.target.kcal, d.totals.kcal)) {
+        const exp = expectedDayMacros(td);
+        if (td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein && td.totals.kcal >= Math.min(DAY_KCAL_FLOOR * exp.kcal, d.totals.kcal)) {
           days = trial;
           moved = true;
         } else {
@@ -8983,19 +9043,23 @@ function solveComponentDraft(draft, lib, targets, people = 1) {
   for (const d of days) {
     if (d.totals.sodium <= SOFT_SODIUM_TARGET_MG || d.totals.sodium > DAY_SODIUM_MG)
       continue;
-    const prevScale = sauceSeasonScale.get(d.day) ?? 1;
-    for (const scale of [0.85, 0.75]) {
-      if (scale >= prevScale)
+    let curScale = sauceSeasonScale.get(d.day) ?? 1;
+    let curSodium = d.totals.sodium;
+    for (const scale of [0.85, 0.75, 0.65, 0.55, 0.45, 0.35, 0.25]) {
+      if (scale >= curScale)
         continue;
       sauceSeasonScale.set(d.day, scale);
       const trial = solveAll();
       const td = trial[d.day - 1];
-      if (td.totals.sodium < d.totals.sodium && td.totals.protein >= DAY_PROTEIN_FLOOR * td.target.protein && td.totals.kcal >= DAY_KCAL_FLOOR * td.target.kcal && td.totals.fat >= td.target.fatFloor - 1) {
+      const exp = expectedDayMacros(td);
+      if (td.totals.sodium < curSodium && td.totals.protein >= DAY_PROTEIN_FLOOR * exp.protein && td.totals.kcal >= DAY_KCAL_FLOOR * exp.kcal && td.totals.fat >= exp.fatFloor - 1) {
         days = trial;
+        curScale = scale;
+        curSodium = td.totals.sodium;
         if (td.totals.sodium <= SOFT_SODIUM_TARGET_MG)
           break;
       } else {
-        sauceSeasonScale.set(d.day, prevScale);
+        sauceSeasonScale.set(d.day, curScale);
       }
     }
   }
@@ -9121,6 +9185,31 @@ function prepMealForSession(draft, sessionId) {
     return null;
   const slot = ["lunch", "dinner"].find((m) => SLOT_AT4[m] > (PART_AT3[s.part] ?? 9));
   return slot ? { day: s.day, slot } : null;
+}
+function unusedInventoryRawWarnings(inventoryGrams, shopping) {
+  if (!inventoryGrams)
+    return [];
+  const zh2 = getLocale() === "zh-CN";
+  const plannedByFood = new Map;
+  for (const line2 of shopping) {
+    plannedByFood.set(line2.food, (plannedByFood.get(line2.food) ?? 0) + line2.grams);
+  }
+  const out = [];
+  for (const [foodId, invG] of Object.entries(inventoryGrams)) {
+    if (!Number.isFinite(invG) || invG <= 0)
+      continue;
+    const food = foodById(foodId);
+    if (!food || !isRawFlesh(food))
+      continue;
+    const usedGrams = Math.round(plannedByFood.get(foodId) ?? 0);
+    const leftoverGrams = Math.round(invG - usedGrams);
+    if (leftoverGrams < 30)
+      continue;
+    const name = shownName(food);
+    const message = zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。` : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
+    out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
+  }
+  return out;
 }
 function planComponentStorage(input) {
   const { draft, plan, shopping, profile, library: lib } = input;
@@ -9303,6 +9392,18 @@ function planComponentStorage(input) {
   if (jars.length)
     fridge.push({ kind: "jars", foods: jars });
   freezer.push(...leftovers, ...frozenMeals);
+  for (const warn of unusedInventoryRawWarnings(input.inventoryGrams, shopping)) {
+    const existingIdx = freezer.findIndex((r) => r.kind === "rawLeftover" && r.food === warn.foodId);
+    if (existingIdx >= 0) {
+      const existing = freezer[existingIdx];
+      if (warn.leftoverGrams > existing.grams) {
+        freezer[existingIdx] = { ...existing, grams: warn.leftoverGrams };
+      }
+    } else {
+      freezer.push({ kind: "rawLeftover", food: warn.foodId, grams: warn.leftoverGrams, weeks: RAW_FREEZER_WEEKS });
+      bagFoods.push(warn.foodId);
+    }
+  }
   if (frozenOther.length)
     freezer.push({ kind: "frozenOther", foods: frozenOther });
   if (room.length)
@@ -9320,13 +9421,16 @@ function planComponentStorage(input) {
     containers.push({ kind: "potContainer", count: leftContainers.length, batches: leftContainers });
   if (bagFoods.length)
     containers.push({ kind: "freezerBag", count: bagFoods.length, foods: [...new Set(bagFoods)] });
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
   const nights = [];
   for (let day = shop + 1;day <= n; day++) {
     const items = [];
-    const breakfast = lib.dish(draft.days[day - 1]?.breakfast ?? "");
-    if (breakfast?.equipment.includes("soy_milk_maker")) {
-      const foods = [...new Set(breakfast.ingredients.map((l) => l.food).filter((id) => foodById(id)?.keeps === "pantry"))];
-      items.push({ kind: "soyMilk", meal: { day, slot: "breakfast" }, dish: breakfast.id, foods });
+    if (includeBreakfast) {
+      const breakfast = lib.dish(draft.days[day - 1]?.breakfast ?? "");
+      if (breakfast?.equipment.includes("soy_milk_maker")) {
+        const foods = [...new Set(breakfast.ingredients.map((l) => l.food).filter((id) => foodById(id)?.keeps === "pantry"))];
+        items.push({ kind: "soyMilk", meal: { day, slot: "breakfast" }, dish: breakfast.id, foods });
+      }
     }
     for (const x of thaw.filter((x2) => x2.meal.day === day).sort((a, b) => byTime2(a.meal, b.meal))) {
       items.push({ kind: "thaw", food: x.food, meal: x.meal, fromFrozen: x.fromFrozen });
@@ -9999,25 +10103,31 @@ function structureProblems2(draft, lib, ctx) {
       }
     }
   };
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
   draft.days.forEach((d, idx) => {
     const day = idx + 1;
-    const bf = lib.dish(d.breakfast);
-    if (!bf || bf.role !== "breakfast") {
-      const block = lib.blocked(d.breakfast);
-      out.push({
-        rule: block ? "dish_blocked" : "dish",
-        day,
-        slot: "breakfast",
-        ...block ? { food: block.food } : {},
-        message: block ? `Day ${day} breakfast (${d.breakfast}) is blocked by ${block.food}.` : `Day ${day}: invalid or missing breakfast "${d.breakfast}".`
-      });
+    if (includeBreakfast) {
+      const bf = lib.dish(d.breakfast);
+      if (!bf || bf.role !== "breakfast") {
+        const block = lib.blocked(d.breakfast);
+        out.push({
+          rule: block ? "dish_blocked" : "dish",
+          day,
+          slot: "breakfast",
+          ...block ? { food: block.food } : {},
+          message: block ? `Day ${day} breakfast (${d.breakfast}) is blocked by ${block.food}.` : `Day ${day}: invalid or missing breakfast "${d.breakfast}".`
+        });
+      }
     }
-    for (const fId of d.fruit) {
-      const f = foodById(fId);
-      if (!f?.roles.includes("fruit")) {
-        out.push({ rule: "fruit_food", day, food: fId, message: `Day ${day}: "${fId}" is not a valid fruit.` });
-      } else if (lib.foodBlocked(fId)) {
-        out.push({ rule: "dish_blocked", day, food: fId, message: `Day ${day}: fruit ${fId} is blocked.` });
+    if (includeSnack) {
+      for (const fId of d.fruit) {
+        const f = foodById(fId);
+        if (!f?.roles.includes("fruit")) {
+          out.push({ rule: "fruit_food", day, food: fId, message: `Day ${day}: "${fId}" is not a valid fruit.` });
+        } else if (lib.foodBlocked(fId)) {
+          out.push({ rule: "dish_blocked", day, food: fId, message: `Day ${day}: fruit ${fId} is blocked.` });
+        }
       }
     }
     checkPlate(day, "lunch", d.lunch);
@@ -10045,15 +10155,20 @@ function structureProblems2(draft, lib, ctx) {
 }
 var mainLines2 = (d) => [...d.meals.lunch.lines, ...d.meals.dinner.lines];
 var dayLines2 = (d) => [...d.meals.breakfast.lines, ...mainLines2(d), ...d.fruit, ...d.snack];
-function solvedProblems2(plan, lib, shopping) {
+var SOFT_SODIUM_TARGET_MG2 = 1800;
+function solvedProblems2(plan, draft, lib, shopping) {
   const out = [];
   const n = plan.days.length;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  const isPartialMeals = !includeBreakfast || !includeSnack;
   const meals = plan.days.flatMap((d) => ["breakfast", "lunch", "dinner"].map((slot) => ({ day: d.day, slot, lines: d.meals[slot].lines })));
   const mainMeals = meals.filter((m) => m.slot !== "breakfast");
   const red = mainMeals.filter((m) => m.lines.some((l) => l.source === "main" && l.role === "protein" && foodById(l.food)?.proteinCategory === "meat"));
   if (red.length > redMeatCap(n)) {
     out.push({
       rule: "red_meat",
+      severity: "warning",
       message: `Red meat appears in ${red.length} main meals; a ${n}-day plan allows at most ${redMeatCap(n)}.`,
       over: red.length - redMeatCap(n)
     });
@@ -10064,6 +10179,7 @@ function solvedProblems2(plan, lib, shopping) {
     if (!legumeDay.slice(start, start + span).some(Boolean)) {
       out.push({
         rule: "legumes",
+        severity: "warning",
         day: start + 1,
         over: 1,
         message: `No beans, tofu, or soy milk in ${span === n ? "the plan" : `Days ${start + 1}..${start + span}`}.`
@@ -10121,15 +10237,18 @@ function solvedProblems2(plan, lib, shopping) {
     for (const k of kinds)
       allVegKinds.add(k);
     if (kinds.size < 2) {
-      out.push({ rule: "veg_variety", day: d.day, over: 2 - kinds.size, message: `Day ${d.day} has only ${kinds.size} vegetable kind; needs >= 2.` });
+      out.push({ rule: "veg_variety", severity: "warning", day: d.day, over: 2 - kinds.size, message: `Day ${d.day} has only ${kinds.size} vegetable kind; needs >= 2.` });
     }
-    const fruit = d.fruit.length + d.meals.breakfast.lines.filter((l) => l.role === "fruit").length;
-    if (fruit < FRUIT_PORTIONS.min || fruit > FRUIT_PORTIONS.max) {
-      out.push({ rule: "fruit", day: d.day, over: Math.abs(fruit - 2), message: `Day ${d.day} has ${fruit} fruit portions (needs ${FRUIT_PORTIONS.min}..${FRUIT_PORTIONS.max}).` });
+    if (includeSnack) {
+      const fruit = d.fruit.length + d.meals.breakfast.lines.filter((l) => l.role === "fruit").length;
+      if (fruit < FRUIT_PORTIONS.min || fruit > FRUIT_PORTIONS.max) {
+        out.push({ rule: "fruit", severity: "warning", day: d.day, over: Math.abs(fruit - 2), message: `Day ${d.day} has ${fruit} fruit portions (needs ${FRUIT_PORTIONS.min}..${FRUIT_PORTIONS.max}).` });
+      }
     }
     if (!hasCalciumSource(dayLines2(d))) {
       out.push({
         rule: "calcium",
+        severity: "warning",
         day: d.day,
         over: 1 - calciumSources(dayLines2(d)),
         message: `Day ${d.day} lacks a full calcium source (milk, yogurt, firm/dried tofu, sesame paste, sardines, or bok choy/gai lan).`
@@ -10142,27 +10261,39 @@ function solvedProblems2(plan, lib, shopping) {
         over: d.totals.sodium - DAY_SODIUM_MG,
         message: `Day ${d.day} sodium is ${g2(d.totals.sodium)}mg (max ${DAY_SODIUM_MG}mg).`
       });
+    } else if (d.totals.sodium > SOFT_SODIUM_TARGET_MG2) {
+      out.push({
+        rule: "sodium",
+        severity: "warning",
+        day: d.day,
+        over: d.totals.sodium - SOFT_SODIUM_TARGET_MG2,
+        message: `Day ${d.day} sodium is ${g2(d.totals.sodium)}mg (approaching ${DAY_SODIUM_MG}mg limit; soft target ${SOFT_SODIUM_TARGET_MG2}mg).`
+      });
     }
     if (d.totals.protein < DAY_PROTEIN_FLOOR * d.target.protein) {
       out.push({
         rule: "protein",
+        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: DAY_PROTEIN_FLOOR * d.target.protein - d.totals.protein,
         message: `Day ${d.day} protein ${g2(d.totals.protein)}g is below 90% of ${g2(d.target.protein)}g.`
       });
     }
-    const maxProtein = Math.max(d.target.protein * 1.32, (d.target.proteinCap ?? d.target.protein * 1.32) + 5);
-    if (d.totals.protein > maxProtein) {
+    const highProteinThreshold = Math.round(d.target.protein * 1.15);
+    if (d.totals.protein > highProteinThreshold) {
+      const excess = Math.round(d.totals.protein - d.target.protein);
       out.push({
         rule: "protein_high",
+        severity: "warning",
         day: d.day,
-        over: d.totals.protein - maxProtein,
-        message: `Day ${d.day} protein ${g2(d.totals.protein)}g exceeds upper limit ${g2(maxProtein)}g (target ${g2(d.target.protein)}g).`
+        over: excess,
+        message: `Day ${d.day} protein ${g2(d.totals.protein)}g is +${excess}g over target ${g2(d.target.protein)}g (>115% threshold ${highProteinThreshold}g).`
       });
     }
     if (d.totals.kcal < DAY_KCAL_FLOOR * d.target.kcal) {
       out.push({
         rule: "kcal",
+        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: DAY_KCAL_FLOOR * d.target.kcal - d.totals.kcal,
         message: `Day ${d.day} calories ${g2(d.totals.kcal)} kcal are below 90% of ${g2(d.target.kcal)} kcal.`
@@ -10171,6 +10302,7 @@ function solvedProblems2(plan, lib, shopping) {
     if (d.totals.fat < d.target.fatFloor - 1) {
       out.push({
         rule: "fat",
+        ...isPartialMeals ? { severity: "warning" } : {},
         day: d.day,
         over: d.target.fatFloor - d.totals.fat,
         message: `Day ${d.day} fat ${g2(d.totals.fat)}g is below fat floor ${g2(d.target.fatFloor)}g.`
@@ -10180,6 +10312,7 @@ function solvedProblems2(plan, lib, shopping) {
   if (allVegKinds.size < vegKindsMinimum(n)) {
     out.push({
       rule: "veg_variety",
+      severity: "warning",
       over: vegKindsMinimum(n) - allVegKinds.size,
       message: `Plan has ${allVegKinds.size} vegetable kinds; needs >= ${vegKindsMinimum(n)}.`
     });
@@ -10189,6 +10322,7 @@ function solvedProblems2(plan, lib, shopping) {
   if (pKinds.size < proteinKindsMinimum(n)) {
     out.push({
       rule: "protein_variety",
+      severity: "warning",
       over: proteinKindsMinimum(n) - pKinds.size,
       message: `Plan uses ${pKinds.size} protein categories; needs >= ${proteinKindsMinimum(n)}.`
     });
@@ -10206,6 +10340,7 @@ function solvedProblems2(plan, lib, shopping) {
     if (at.size > maxPerProtein) {
       out.push({
         rule: "same_protein",
+        severity: "warning",
         food,
         over: at.size - maxPerProtein,
         message: `${food} appears in ${at.size} main meals (max ${maxPerProtein}).`
@@ -10219,7 +10354,7 @@ function solvedProblems2(plan, lib, shopping) {
     return l.role === "protein" && f && isFishOrSeafood(f);
   })).length;
   if (canFish && fishCount < fishWanted) {
-    out.push({ rule: "fish", over: fishWanted - fishCount, message: `Plan needs at least ${fishWanted} fish/seafood meal(s).` });
+    out.push({ rule: "fish", severity: "warning", over: fishWanted - fishCount, message: `Plan needs at least ${fishWanted} fish/seafood meal(s).` });
   }
   for (const line2 of shopping) {
     if (!leftoverMatters(line2) || !line2.leftover)
@@ -10246,6 +10381,21 @@ function checkComponentDraft(input, ctx, opts = {}) {
   const shopping = componentPackList(plan, draft, people);
   const storage = opts.storage === false ? null : planComponentStorage({ draft, plan, shopping, profile: ctx.profile, library: lib, people });
   const notes = [];
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
+  if (!includeBreakfast || !includeSnack) {
+    const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
+    const zh2 = getLocale() === "zh-CN";
+    for (const d of plan.days) {
+      const kcalDiff = Math.round(d.target.kcal - d.totals.kcal);
+      const protDiff = Math.round(d.target.protein - d.totals.protein);
+      const kcalTextZh = kcalDiff >= 0 ? `差 ${kcalDiff} kcal` : `超出 ${-kcalDiff} kcal`;
+      const protTextZh = protDiff >= 0 ? `差 ${protDiff}g 蛋白` : `超出 ${-protDiff}g 蛋白`;
+      const kcalTextEn = kcalDiff >= 0 ? `${kcalDiff} kcal short` : `${-kcalDiff} kcal over`;
+      const protTextEn = protDiff >= 0 ? `${protDiff}g protein short` : `${-protDiff}g protein over`;
+      notes.push(zh2 ? `第 ${d.day} 天仅规划 ${includedLabels.join("、")}：已排 ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g 蛋白（较全天目标${kcalTextZh}，${protTextZh}）。` : `Day ${d.day} covers ${includedLabels.join(", ")} only: planned ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g protein (vs full-day target: ${kcalTextEn}, ${protTextEn}).`);
+    }
+  }
   for (const d of plan.days) {
     if (d.snack.length) {
       const what = d.snack.map((l) => `${foodById(l.food)?.zh ?? l.food} ${g2(l.grams)}g`).join(" + ");
@@ -10253,7 +10403,7 @@ function checkComponentDraft(input, ctx, opts = {}) {
     }
   }
   return {
-    problems: solvedProblems2(plan, lib, shopping),
+    problems: solvedProblems2(plan, draft, lib, shopping),
     notes,
     draft,
     plan,
@@ -10318,9 +10468,7 @@ var PRIMARY_PROTEIN_POOL = [
   "basa_fillet",
   "frozen_tilapia_fillet",
   "canned_tuna_water",
-  "canned_salmon",
-  "spiced_dried_tofu",
-  "dried_tofu"
+  "canned_salmon"
 ];
 var PRIMARY_PROTEIN_SET = new Set(PRIMARY_PROTEIN_POOL);
 var SECONDARY_PROTEIN_POOL = [...new Set([...BATCH_PROTEIN_IDS, ...FRESH_PROTEIN_IDS])].filter((id) => !PRIMARY_PROTEIN_SET.has(id));
@@ -10506,6 +10654,8 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   const lib = ctx.library ?? planLibrary(ctx.profile);
   const draft = cloneDraft2(picks);
   const n = draft.days.length;
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
   const proteinAllowedOnPlate = (fid) => !lib.foodBlocked(fid) && (!opts.allowedMainProteins || opts.allowedMainProteins.has(fid));
   if (draft.batches.length > 0 && draft.sessions.length === 0) {
     draft.sessions.push(defaultSessionFor(ctx, n, opts.startOffset ?? 0));
@@ -10539,10 +10689,10 @@ function fillComponentDraft(picks, ctx, opts = {}) {
     return hit;
   };
   const syncFruit = (dayIdx) => {
-    if (!fruits.length)
+    if (!includeSnack || !fruits.length)
       return;
     const d = draft.days[dayIdx];
-    const bfDish = lib.dish(d.breakfast);
+    const bfDish = includeBreakfast ? lib.dish(d.breakfast) : undefined;
     const own = bfDish?.ingredients.filter((l) => l.role === "fruit").length ?? 0;
     const want = Math.max(0, FRUIT_PORTIONS.min - own);
     while (d.fruit.length < want) {
@@ -10550,7 +10700,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
     }
   };
   const bfPool = [];
-  if (breakfasts.length) {
+  if (includeBreakfast && breakfasts.length) {
     const ranked1 = [...breakfasts].sort((a, b) => {
       const loDiff = (bfHasLeftoverRisk(a) ? 1 : 0) - (bfHasLeftoverRisk(b) ? 1 : 0);
       if (loDiff !== 0)
@@ -10583,14 +10733,17 @@ function fillComponentDraft(picks, ctx, opts = {}) {
   }
   let unpinnedIdx = 0;
   draft.days.forEach((d, idx) => {
-    if (!d.breakfast && bfPool.length) {
+    if (includeBreakfast && !d.breakfast && bfPool.length) {
       d.breakfast = bfPool[unpinnedIdx % bfPool.length].id;
       unpinnedIdx++;
     }
-    if (!d.fruit.length && fruits.length) {
+    if (includeSnack && !d.fruit.length && fruits.length) {
       syncFruit(idx);
     }
   });
+  if (opts.keepUserPlates) {
+    return checkComponentDraft(draft, ctx, { storage: true });
+  }
   let res = checkComponentDraft(draft, ctx, { storage: false });
   const allowedSauces = allDippingSauces().filter((s) => sauceBlocked(s, lib) === null).sort((a, b) => sauceTotals(a).sodium - sauceTotals(b).sodium);
   const dayHasLegume = (dayNum) => {
@@ -10637,7 +10790,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           changed = true;
           break;
         }
-        if (!pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || canDropDayLegume(p.day))) {
+        if (includeBreakfast && !pinnedBf.has(p.day) && (!bfHasLegume(d.breakfast) || canDropDayLegume(p.day))) {
           const caBf = preferredBreakfasts.find((b) => breakfastCalcium(b) >= 1 && b.id !== d.breakfast) ?? CALCIUM_BREAKFAST_PRIORITY.map((id) => preferredBreakfasts.find((b) => b.id === id)).find(Boolean);
           if (caBf && caBf.id !== d.breakfast) {
             d.breakfast = caBf.id;
@@ -10667,7 +10820,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
       if (p.rule === "legumes" && p.day) {
         const targetDay = Math.min(n, p.day + Math.min(3, n) - 1);
         const d = draft.days[targetDay - 1];
-        const soyBf = preferredBreakfasts.find((b) => !pinnedBf.has(targetDay) && b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) && b.id !== d.breakfast);
+        const soyBf = includeBreakfast ? preferredBreakfasts.find((b) => !pinnedBf.has(targetDay) && b.ingredients.some((l) => ["soy", "legume"].includes(foodById(l.food)?.proteinCategory ?? "")) && b.id !== d.breakfast) : undefined;
         if (soyBf) {
           d.breakfast = soyBf.id;
           syncFruit(targetDay - 1);
@@ -10746,7 +10899,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           changed = true;
           break;
         }
-        if (!pinnedBf.has(p.day)) {
+        if (includeBreakfast && !pinnedBf.has(p.day)) {
           const lowerBf = [...preferredBreakfasts].sort((a, b) => bfSodium(a, p.day) - bfSodium(b, p.day))[0];
           if (lowerBf && lowerBf.id !== d.breakfast) {
             d.breakfast = lowerBf.id;
@@ -10756,7 +10909,7 @@ function fillComponentDraft(picks, ctx, opts = {}) {
           }
         }
       }
-      if (p.rule === "leftover" && p.food) {
+      if (p.rule === "leftover" && p.food && includeBreakfast) {
         for (let idx = 0;idx < draft.days.length; idx++) {
           const dayNum = idx + 1;
           if (pinnedBf.has(dayNum))
@@ -10774,47 +10927,6 @@ function fillComponentDraft(picks, ctx, opts = {}) {
         }
         if (changed)
           break;
-      }
-      if (p.rule === "whole_grain" && !opts.respectStaples) {
-        const wgFood = ["quinoa_cooked", "whole_wheat_pita", "whole_wheat_tortilla", "brown_rice_cooked"].find((id) => !lib.foodBlocked(id));
-        if (wgFood) {
-          for (const d of draft.days) {
-            for (const slot of ["lunch", "dinner"]) {
-              const st2 = d[slot].staple;
-              if (st2 && !isBatchRef(st2) && !foodById(st2.food)?.wholeGrain) {
-                d[slot].staple = { food: wgFood };
-                changed = true;
-                break;
-              }
-            }
-            if (changed)
-              break;
-          }
-          if (!changed) {
-            for (let idx = 0;idx < draft.days.length; idx++) {
-              const dayNum = idx + 1;
-              for (const slot of ["lunch", "dinner"]) {
-                const st2 = draft.days[idx][slot].staple;
-                if (!st2 || !isBatchRef(st2))
-                  continue;
-                const batch = draft.batches.find((b) => b.id === st2.batch);
-                if (!batch || foodById(batch.food)?.wholeGrain)
-                  continue;
-                draft.days[idx][slot].staple = { food: wgFood };
-                batch.meals = batch.meals.filter((m) => !(m.day === dayNum && m.slot === slot));
-                if (batch.meals.length === 0) {
-                  draft.batches = draft.batches.filter((b) => b.id !== batch.id);
-                }
-                changed = true;
-                break;
-              }
-              if (changed)
-                break;
-            }
-          }
-          if (changed)
-            break;
-        }
       }
       if (p.rule === "kcal" && p.day) {
         const d = draft.days[p.day - 1];
@@ -11100,10 +11212,12 @@ function autoGenerateComponentDraft(opts, ctx) {
     rawReqs.push(req);
     rawReqByFood.set(fid, req);
   });
-  const baseCatalogPool = [
-    ...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent),
-    ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)
-  ];
+  const animalCategories = new Set(["meat", "poultry", "seafood"]);
+  const userRequestedNonMeat = [...onlyRes.ids, ...reqRes.ids].some((id) => {
+    const cat = foodById(id)?.proteinCategory;
+    return !!cat && !animalCategories.has(cat);
+  });
+  const baseCatalogPool = userRequestedNonMeat ? [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent), ...rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)] : [...rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)];
   const seedProteins = [...new Set([...reqRes.ids, ...preferProteins, ...rawOverrides.keys()])];
   const seenFamilies = new Set(seedProteins.map(proteinFamily));
   const dedupBase = [];
@@ -11130,12 +11244,43 @@ function autoGenerateComponentDraft(opts, ctx) {
   const fishWanted = seafoodIdsInLib.length > 0 ? fishMinimum(days) : 0;
   const maxRed = redMeatCap(days);
   const totalSlots = days * 2;
-  const maxConsecutive = Math.min(3, Math.max(1, Math.round(opts.maxConsecutive ?? 1)));
   const planMaxProtein = sameProteinMaxMeals(days);
+  if (!onlySet) {
+    const estPerCap = Math.min(planMaxProtein, days <= 3 ? 2 : 3);
+    const poolCap = (ids) => {
+      const nonRed = ids.filter((id) => foodById(id)?.proteinCategory !== "meat").length * estPerCap;
+      const hasRed = ids.some((id) => foodById(id)?.proteinCategory === "meat");
+      return nonRed + (hasRed ? maxRed : 0);
+    };
+    if (poolCap(proteinPool) < totalSlots) {
+      for (const id of rotatePick(PRIMARY_PROTEIN_POOL, lib, recent)) {
+        if (!proteinPool.includes(id))
+          proteinPool.push(id);
+        if (poolCap(proteinPool) >= totalSlots)
+          break;
+      }
+    }
+    if (poolCap(proteinPool) < totalSlots) {
+      for (const id of rotatePick(SECONDARY_PROTEIN_POOL, lib, recent)) {
+        if (!proteinPool.includes(id))
+          proteinPool.push(id);
+        if (poolCap(proteinPool) >= totalSlots)
+          break;
+      }
+    }
+  }
+  const maxConsecutive = Math.min(3, Math.max(1, Math.round(opts.maxConsecutive ?? (proteinPool.length >= 2 ? 1 : 2))));
   const rawMaxNeeded = rawReqs.reduce((m, r) => Math.max(m, r.safeMinMeals), 0);
-  const maxPerProtein = Math.min(planMaxProtein, Math.max(1, rawMaxNeeded, Math.round(opts.maxPerProtein ?? (days <= 3 ? proteinPool.length >= 3 ? 2 : planMaxProtein : proteinPool.length >= 4 ? 3 : planMaxProtein))));
+  const baseMaxPerProtein = Math.min(planMaxProtein, Math.max(1, Math.round(opts.maxPerProtein ?? (days <= 3 ? proteinPool.length >= 3 ? 2 : planMaxProtein : proteinPool.length >= 4 ? 3 : planMaxProtein))));
+  const capForProtein = (fid) => {
+    const req = rawReqByFood.get(fid);
+    return req ? Math.min(planMaxProtein, Math.max(baseMaxPerProtein, req.safeMinMeals)) : baseMaxPerProtein;
+  };
+  const maxPerProtein = Math.min(planMaxProtein, Math.max(baseMaxPerProtein, rawMaxNeeded));
   const maxBatchProteins = Math.min(3, Math.max(1, Math.round(opts.maxBatchProteins ?? 2)));
   const minKinds = proteinKindsMinimum(days);
+  const normalizedMeals = opts.meals?.length ? [...new Set(opts.meals)].filter((m) => ALL_COMPONENT_MEALS.includes(m)) : undefined;
+  const includeBreakfast = draftIncludesMeal({ meals: normalizedMeals }, "breakfast");
   if (!conflicts.length && onlySet) {
     const capacity = onlyRes.ids.reduce((sum, id) => {
       const cat = foodById(id)?.proteinCategory;
@@ -11164,7 +11309,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       });
     }
     const kindsInOnly = new Set(onlyRes.ids.map((id) => foodById(id)?.proteinCategory).filter(Boolean));
-    const bfHasExtraKind = usableBreakfasts(lib).some((b) => b.ingredients.some((l) => {
+    const bfHasExtraKind = includeBreakfast && usableBreakfasts(lib).some((b) => b.ingredients.some((l) => {
       const cat = foodById(l.food)?.proteinCategory;
       return !!cat && !kindsInOnly.has(cat);
     }));
@@ -11257,163 +11402,201 @@ function autoGenerateComponentDraft(opts, ctx) {
   }
   const preferSet = new Set(preferProteins);
   const candidatePool = proteinPool.slice(0, 16);
-  let beam = [{ picks: [], counts: {}, sessionCounts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
-  const BEAM_WIDTH = rawReqs.length ? 28 : 18;
-  for (let slotIdx = 0;slotIdx < mealSlots.length; slotIdx++) {
-    const owner = slotSession[slotIdx] ?? null;
-    const day = mealSlots[slotIdx].day;
-    let remainingInSession = 0;
-    if (owner) {
-      for (let k = slotIdx + 1;k < mealSlots.length; k++) {
-        if (slotSession[k]?.id === owner.id)
-          remainingInSession++;
-      }
-    }
-    const nextBeam = [];
-    for (const node of beam) {
-      const openBatches = owner ? node.batchesUsedBySession[owner.id] ?? [] : [];
-      for (const p of candidatePool) {
-        const pf = foodById(p);
-        if (!pf)
-          continue;
-        const pCount = node.counts[p] ?? 0;
-        if (pCount >= maxPerProtein)
-          continue;
-        const isRed = pf.proteinCategory === "meat";
-        if (isRed && node.redUsed >= maxRed)
-          continue;
-        if (consecutiveRunCount(node.picks, p) >= maxConsecutive)
-          continue;
-        const rawReq = rawReqByFood.get(p);
-        if (rawReq) {
-          if (owner?.id !== rawReq.sessionId)
-            continue;
-          if ((node.sessionCounts[`${owner.id}:${p}`] ?? 0) >= rawReq.absMax)
-            continue;
-          const hasOtherRawOnDay = node.picks.some((picked, k) => mealSlots[k].day === day && picked.some((f) => f !== p && rawOverrides.has(f)));
-          if (hasOtherRawOnDay)
-            continue;
+  const runBeam = (cfg) => {
+    let curBeam = [{ picks: [], counts: {}, sessionCounts: {}, redUsed: 0, fishUsed: 0, batchesUsedBySession: {}, cost: 0 }];
+    const BEAM_WIDTH = rawReqs.length ? 28 : 18;
+    for (let slotIdx = 0;slotIdx < mealSlots.length; slotIdx++) {
+      const owner = slotSession[slotIdx] ?? null;
+      const day = mealSlots[slotIdx].day;
+      let remainingInSession = 0;
+      if (owner) {
+        for (let k = slotIdx + 1;k < mealSlots.length; k++) {
+          if (slotSession[k]?.id === owner.id)
+            remainingInSession++;
         }
-        const batchable = !!owner && canBatchFood(p, "protein").ok;
-        const nextBatchesBySession = { ...node.batchesUsedBySession };
-        if (owner && batchable && !openBatches.includes(p)) {
-          if (openBatches.length < maxBatchProteins) {
-            nextBatchesBySession[owner.id] = [...openBatches, p];
-          } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
-            continue;
-          }
-        }
-        const pushChoice = (foods, comboBonus = 0) => {
-          const nextCounts = { ...node.counts };
-          const nextSessionCounts = owner ? { ...node.sessionCounts } : node.sessionCounts;
-          let addRed = 0;
-          let addFish = 0;
-          for (const fid of foods) {
-            nextCounts[fid] = (nextCounts[fid] ?? 0) + 1;
-            if (owner) {
-              const sk = `${owner.id}:${fid}`;
-              nextSessionCounts[sk] = (nextSessionCounts[sk] ?? 0) + 1;
-            }
-            const ff = foodById(fid);
-            if (ff?.proteinCategory === "meat")
-              addRed++;
-            if (ff?.proteinCategory === "seafood")
-              addFish++;
-          }
-          let stepCost = 0;
-          const distinctSoFar = Object.keys(node.counts).length;
-          for (const fid of foods) {
-            const cnt = node.counts[fid] ?? 0;
-            const isBatchOpen = openBatches.includes(fid);
-            const cntInSession = owner ? node.sessionCounts[`${owner.id}:${fid}`] ?? 0 : 0;
-            const fidRawReq = rawReqByFood.get(fid);
-            const invG = inventoryProteins.get(fid);
-            const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
-            if (fidRawReq && cntInSession < fidRawReq.safeMinMeals)
-              stepCost -= 16;
-            else if (invTargetMeals > 0 && cnt < invTargetMeals)
-              stepCost -= 10;
-            else if (cnt === 0 && requireSet.has(fid))
-              stepCost -= 14;
-            else if (cnt === 0 && preferSet.has(fid))
-              stepCost -= 10;
-            else if (cnt === 1 && preferSet.has(fid))
-              stepCost -= 5;
-            else if (isBatchOpen && cntInSession === 1)
-              stepCost -= 8;
-            else if (isBatchOpen && cntInSession === 2)
-              stepCost -= 3;
-            else if (cnt === 0)
-              stepCost += distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
-            else
-              stepCost += cnt * 8;
-            if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
-              stepCost += 6;
-            }
-            if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
-              const f = foodById(fid);
-              if (foods.length === 1 && (f?.protein ?? 0) < 14)
-                stepCost += 14;
-              if (cnt === 0 && f && leftoverChecked(f))
-                stepCost += 12;
-            }
-            if (recent.has(fid))
-              stepCost += 4;
-          }
-          nextBeam.push({
-            picks: [...node.picks, foods],
-            counts: nextCounts,
-            sessionCounts: nextSessionCounts,
-            redUsed: node.redUsed + addRed,
-            fishUsed: node.fishUsed + (addFish > 0 ? 1 : 0),
-            batchesUsedBySession: nextBatchesBySession,
-            cost: node.cost + stepCost + comboBonus
-          });
-        };
-        pushChoice([p], 0);
       }
-    }
-    nextBeam.sort((a, b) => a.cost - b.cost);
-    const kept = [];
-    const seenSig = new Set;
-    for (const n of nextBeam) {
-      const sig = n.picks.map((x) => x.join("+")).join("|");
-      if (seenSig.has(sig))
-        continue;
-      seenSig.add(sig);
-      kept.push(n);
-      if (kept.length >= BEAM_WIDTH)
+      const nextBeam = [];
+      for (const node of curBeam) {
+        const openBatches = owner ? node.batchesUsedBySession[owner.id] ?? [] : [];
+        for (const p of candidatePool) {
+          const pf = foodById(p);
+          if (!pf)
+            continue;
+          const pCount = node.counts[p] ?? 0;
+          const pCap = cfg.maxPerProteinOverride ?? capForProtein(p);
+          if (pCount >= pCap)
+            continue;
+          const isRed = pf.proteinCategory === "meat";
+          if (isRed && node.redUsed >= cfg.maxRed)
+            continue;
+          if (consecutiveRunCount(node.picks, p) >= cfg.maxConsecutive)
+            continue;
+          let rawDayPenalty = 0;
+          const rawReq = rawReqByFood.get(p);
+          if (rawReq) {
+            if (owner?.id !== rawReq.sessionId)
+              continue;
+            if ((node.sessionCounts[`${owner.id}:${p}`] ?? 0) >= rawReq.absMax)
+              continue;
+            const hasOtherRawOnDay = node.picks.some((picked, k) => mealSlots[k].day === day && picked.some((f) => f !== p && rawOverrides.has(f)));
+            if (hasOtherRawOnDay) {
+              if (sessions.length === 1 || rawReqs.length >= sessions.length) {
+                rawDayPenalty = 10;
+              } else {
+                continue;
+              }
+            }
+          }
+          const batchable = !!owner && canBatchFood(p, "protein").ok;
+          const nextBatchesBySession = { ...node.batchesUsedBySession };
+          if (owner && batchable && !openBatches.includes(p)) {
+            if (openBatches.length < maxBatchProteins) {
+              nextBatchesBySession[owner.id] = [...openBatches, p];
+            } else if (onlySet && !canUseComponentFood(p, "protein", "fresh").ok) {
+              continue;
+            }
+          }
+          const pushChoice = (foods, comboBonus = 0) => {
+            const nextCounts = { ...node.counts };
+            const nextSessionCounts = owner ? { ...node.sessionCounts } : node.sessionCounts;
+            let addRed = 0;
+            let addFish = 0;
+            for (const fid of foods) {
+              nextCounts[fid] = (nextCounts[fid] ?? 0) + 1;
+              if (owner) {
+                const sk = `${owner.id}:${fid}`;
+                nextSessionCounts[sk] = (nextSessionCounts[sk] ?? 0) + 1;
+              }
+              const ff = foodById(fid);
+              if (ff?.proteinCategory === "meat")
+                addRed++;
+              if (ff?.proteinCategory === "seafood")
+                addFish++;
+            }
+            let stepCost = 0;
+            const distinctSoFar = Object.keys(node.counts).length;
+            for (const fid of foods) {
+              const cnt = node.counts[fid] ?? 0;
+              const isBatchOpen = openBatches.includes(fid);
+              const cntInSession = owner ? node.sessionCounts[`${owner.id}:${fid}`] ?? 0 : 0;
+              const fidRawReq = rawReqByFood.get(fid);
+              const invG = inventoryProteins.get(fid);
+              const invTargetMeals = invG ? Math.max(1, Math.min(3, Math.ceil(invG / 150))) : 0;
+              if (fidRawReq && cntInSession < fidRawReq.safeMinMeals)
+                stepCost -= 16;
+              else if (invTargetMeals > 0 && cnt < invTargetMeals)
+                stepCost -= 10;
+              else if (cnt === 0 && requireSet.has(fid))
+                stepCost -= 14;
+              else if (cnt === 0 && preferSet.has(fid))
+                stepCost -= 10;
+              else if (cnt === 1 && preferSet.has(fid))
+                stepCost -= 5;
+              else if (isBatchOpen && cntInSession === 1)
+                stepCost -= 8;
+              else if (isBatchOpen && cntInSession === 2)
+                stepCost -= 3;
+              else if (cnt === 0)
+                stepCost += distinctSoFar >= (days >= 5 ? 5 : 3) ? 18 : distinctSoFar >= (days >= 5 ? 4 : 3) ? 8 : 1;
+              else
+                stepCost += cnt * 8;
+              if (!isBatchOpen && batchable && owner && remainingInSession < 1 && days > 1) {
+                stepCost += 6;
+              }
+              if (!preferSet.has(fid) && !requireSet.has(fid) && !onlySet?.has(fid)) {
+                const f = foodById(fid);
+                if (foods.length === 1 && (f?.protein ?? 0) < 14)
+                  stepCost += 14;
+                if (cnt === 0 && f && leftoverChecked(f))
+                  stepCost += 12;
+              }
+              if (recent.has(fid))
+                stepCost += 4;
+            }
+            nextBeam.push({
+              picks: [...node.picks, foods],
+              counts: nextCounts,
+              sessionCounts: nextSessionCounts,
+              redUsed: node.redUsed + addRed,
+              fishUsed: node.fishUsed + (addFish > 0 ? 1 : 0),
+              batchesUsedBySession: nextBatchesBySession,
+              cost: node.cost + stepCost + comboBonus
+            });
+          };
+          pushChoice([p], rawDayPenalty);
+        }
+      }
+      nextBeam.sort((a, b) => a.cost - b.cost);
+      const kept = [];
+      const seenSig = new Set;
+      for (const n of nextBeam) {
+        const sig = n.picks.map((x) => x.join("+")).join("|");
+        if (seenSig.has(sig))
+          continue;
+        seenSig.add(sig);
+        kept.push(n);
+        if (kept.length >= BEAM_WIDTH)
+          break;
+      }
+      curBeam = kept;
+      if (!curBeam.length)
         break;
     }
-    beam = kept;
-    if (!beam.length)
-      break;
-  }
-  const validSchedules = beam.filter((n) => {
-    for (const req of requireSet) {
-      if ((n.counts[req] ?? 0) < 1)
+    const filtered = curBeam.filter((n) => {
+      for (const req of requireSet) {
+        if ((n.counts[req] ?? 0) < 1)
+          return false;
+      }
+      if (cfg.fishWanted > 0 && n.fishUsed < cfg.fishWanted)
         return false;
-    }
-    if (fishWanted > 0 && n.fishUsed < fishWanted)
-      return false;
-    for (const fid of rawOverrides.keys()) {
-      if ((n.counts[fid] ?? 0) < 1)
-        return false;
-    }
-    for (const r of rawReqs) {
-      const cnt = n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0;
-      if (cnt < r.absMin || cnt > r.absMax)
-        return false;
-    }
-    return true;
-  });
-  validSchedules.sort((a, b) => {
-    const safeGap = (n) => rawReqs.reduce((gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)), 0);
-    return safeGap(a) - safeGap(b) || a.cost - b.cost;
-  });
+      for (const fid of rawOverrides.keys()) {
+        if ((n.counts[fid] ?? 0) < 1)
+          return false;
+      }
+      for (const r of rawReqs) {
+        const cnt = n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0;
+        if (cnt < r.absMin || cnt > r.absMax)
+          return false;
+      }
+      return true;
+    });
+    filtered.sort((a, b) => {
+      const safeGap = (n) => rawReqs.reduce((gap, r) => gap + Math.max(0, r.safeMinMeals - (n.sessionCounts[`${r.sessionId}:${r.food}`] ?? 0)), 0);
+      return safeGap(a) - safeGap(b) || a.cost - b.cost;
+    });
+    return filtered;
+  };
+  const validSchedules = runBeam({ maxConsecutive, fishWanted, maxRed });
   if (!validSchedules.length) {
+    const diagReasons = [];
+    const diagSuggestions = [];
+    if (maxConsecutive < 2 && runBeam({ maxConsecutive: 2, fishWanted, maxRed }).length > 0) {
+      diagReasons.push(`maxConsecutive=${maxConsecutive} blocks valid schedules (relaxing to 2 succeeds).`);
+      diagSuggestions.push("Pass --max-consecutive 2 if repeating a protein back-to-back is acceptable.");
+    }
+    if (fishWanted > 0 && runBeam({ maxConsecutive, fishWanted: 0, maxRed }).length > 0) {
+      diagReasons.push(`fish>=${fishWanted} requirement blocks valid schedules (relaxing to 0 succeeds).`);
+      diagSuggestions.push("Add seafood (frozen_shrimp/salmon) or pass --exclude seafood for a seafood-free plan.");
+    }
+    if (maxRed < totalSlots && runBeam({ maxConsecutive, fishWanted, maxRed: totalSlots }).length > 0) {
+      diagReasons.push(`redMeatCap=${maxRed} blocks valid schedules (relaxing to ${totalSlots} succeeds).`);
+      diagSuggestions.push("Add poultry/seafood options or reduce red meat entries in --only-proteins / --require-proteins.");
+    }
+    if (!diagReasons.length && runBeam({ maxConsecutive: 2, fishWanted: 0, maxRed: totalSlots, maxPerProteinOverride: totalSlots }).length > 0) {
+      diagReasons.push("Combined constraints (maxConsecutive, fish minimum, redMeatCap, and maxPerProtein) leave no valid schedule.");
+      diagSuggestions.push("Relax --only-proteins to --prefer-proteins, pass --max-consecutive 2, or increase --days.");
+    }
+    if (!diagReasons.length && rawReqs.length > 0) {
+      diagReasons.push(`Raw pack constraints (${rawReqs.map((r) => `${r.food}=${r.rawG}g needs ${r.absMin}-${r.absMax} meals`).join(", ")}) cannot fit in the available session(s).`);
+      diagSuggestions.push("Increase --days, add a 2nd prep session (--sessions 2), or reduce --raw grams.");
+    }
     const failReasons = [
-      `Could not find a ${days}-day schedule satisfying all constraints (redMeatCap=${maxRed}, maxConsecutive=${maxConsecutive}, maxPerProtein=${maxPerProtein}${fishWanted > 0 ? `, fish>=${fishWanted}` : ""}).`
+      `Could not find a ${days}-day schedule satisfying all constraints (redMeatCap=${maxRed}, maxConsecutive=${maxConsecutive}, maxPerProtein=${maxPerProtein}${fishWanted > 0 ? `, fish>=${fishWanted}` : ""}).`,
+      ...diagReasons
+    ];
+    const suggestions = diagSuggestions.length ? diagSuggestions : [
+      "Relax --only-proteins to --prefer-proteins or include more protein options.",
+      ...maxConsecutive === 1 ? ["Try --max-consecutive 2 if adjacent same-protein meals are acceptable."] : []
     ];
     return {
       ok: false,
@@ -11421,10 +11604,7 @@ function autoGenerateComponentDraft(opts, ctx) {
       draft: emptyDraft,
       candidates: [],
       conflicts: failReasons.map((m) => ({ code: "schedule_infeasible", message: m })),
-      suggestions: [
-        "Relax --only-proteins to --prefer-proteins or include more protein options.",
-        ...maxConsecutive === 1 ? ["Try --max-consecutive 2 if adjacent same-protein meals are acceptable."] : []
-      ],
+      suggestions,
       notes
     };
   }
@@ -11530,6 +11710,7 @@ function autoGenerateComponentDraft(opts, ctx) {
     return {
       sessions: batches.length > 0 ? sessions : [],
       batches,
+      ...normalizedMeals && normalizedMeals.length < ALL_COMPONENT_MEALS.length ? { meals: normalizedMeals } : {},
       days: Array.from({ length: days }, (_, idx) => {
         const day = idx + 1;
         const lunchKey = `${day}:lunch`;
@@ -11994,11 +12175,13 @@ function plateSummary(draft, day, slot, plate, lib, isZh) {
 }
 function dayPlansFromComponentSolved(plan, draft, lib, start) {
   const isZh = zh2();
+  const includeBreakfast = draftIncludesMeal(draft, "breakfast");
+  const includeSnack = draftIncludesMeal(draft, "snack");
   return plan.days.map((solved, idx) => {
     const d = draft.days[idx];
-    const bfDish = lib.dish(d.breakfast);
-    const bfItems = items(solved.meals.breakfast.lines);
-    const breakfast = {
+    const bfDish = includeBreakfast ? lib.dish(d.breakfast) : undefined;
+    const bfItems = includeBreakfast ? items(solved.meals.breakfast.lines) : [];
+    const breakfast = !includeBreakfast || !d.breakfast && bfItems.length === 0 ? { mode: "skip" } : {
       mode: "make",
       name: bfDish ? isZh ? bfDish.name : bfDish.nameEn : d.breakfast,
       searchName: (bfDish?.nameEn ?? d.breakfast).toLowerCase(),
@@ -12021,7 +12204,7 @@ function dayPlansFromComponentSolved(plan, draft, lib, start) {
         solved: solvedItems
       };
     };
-    const extra = [...solved.fruit, ...solved.snack];
+    const extra = includeSnack ? [...solved.fruit, ...solved.snack] : [];
     const extraNames = [...new Set(extra.map((l) => foodById(l.food)).flatMap((f) => f ? [shownName(f)] : []))];
     const snackItems = items(extra);
     const snack = extra.length ? {
@@ -12790,6 +12973,10 @@ function markShoppingDone(state, date) {
 
 // src/cooking/inventory.ts
 var INVENTORY_PLACES = new Set(["fridge", "freezer", "pantry"]);
+var INVENTORY_SOURCES = new Set(["measured", "estimated", "sufficient"]);
+function isCondimentOrOil(food) {
+  return food.roles.includes("sauce") || food.roles.includes("fat") || !!food.assumedHome || food.category === "pantry" && !food.boughtDry && !food.roles.includes("protein") && !food.roles.includes("staple");
+}
 function emptyInventory(now = Date.now()) {
   return {
     items: {},
@@ -12821,10 +13008,12 @@ function parseInventory(raw) {
         continue;
       const food = foodById(foodId);
       const where = typeof value.where === "string" && INVENTORY_PLACES.has(value.where) ? value.where : food ? defaultPlaceForFood(food) : "pantry";
+      const source = typeof value.source === "string" && INVENTORY_SOURCES.has(value.source) ? value.source : undefined;
       const item = {
         foodId,
         grams,
         where,
+        ...source ? { source } : {},
         updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : updatedAt,
         ...typeof value.note === "string" && value.note.trim() ? { note: value.note } : {}
       };
@@ -12838,6 +13027,11 @@ function inventoryToHaveMap(inv) {
   for (const item of Object.values(inv.items)) {
     if (item.grams <= 0)
       continue;
+    const food = foodById(item.foodId);
+    if (item.source === "sufficient" || food && isCondimentOrOil(food)) {
+      have[item.foodId] = Math.max(item.grams, 5000);
+      continue;
+    }
     have[item.foodId] = dryToPlannedGrams(item.foodId, item.grams);
   }
   return have;
@@ -12944,6 +13138,146 @@ function carryoverFromStorage(inv, storage, shoppingItems, now) {
     },
     added
   };
+}
+
+// src/cooking/nutrition/food-overrides.ts
+import { join as join5 } from "node:path";
+var OVERRIDES_VERSION = 1;
+var NUTRIENT_KEYS = ["kcal", "protein", "fat", "carbs", "sodium"];
+function foodOverridesPath(root = dataDir()) {
+  return join5(cookingDir(root), "food-overrides.json");
+}
+function kjToKcal(kj) {
+  return Math.round(kj / 4.184 * 10) / 10;
+}
+function finiteNonNeg2(v) {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+}
+function round1(v) {
+  return Math.round(v * 10) / 10;
+}
+function parseFoodOverridesFile(raw) {
+  if (!isObject(raw))
+    return null;
+  const overrides = {};
+  if (isObject(raw.overrides)) {
+    for (const [key, item] of Object.entries(raw.overrides)) {
+      if (!isObject(item))
+        continue;
+      const foodId = typeof item.foodId === "string" && item.foodId.trim() ? item.foodId.trim() : key;
+      if (foodId !== key || !builtInFoodById(foodId))
+        continue;
+      if (typeof item.updatedAt !== "string")
+        continue;
+      const parsed = {
+        foodId,
+        updatedAt: item.updatedAt,
+        ...typeof item.note === "string" && item.note.trim() ? { note: item.note.trim() } : {}
+      };
+      let valid = true;
+      for (const k of NUTRIENT_KEYS) {
+        if (item[k] === undefined)
+          continue;
+        const n = finiteNonNeg2(item[k]);
+        if (n === null) {
+          valid = false;
+          break;
+        }
+        parsed[k] = n;
+      }
+      if (!valid)
+        continue;
+      overrides[foodId] = parsed;
+    }
+  }
+  return { version: OVERRIDES_VERSION, overrides };
+}
+function applyOverrides(overrides) {
+  const map = new Map;
+  for (const [id, ov] of Object.entries(overrides)) {
+    const base = builtInFoodById(id);
+    if (!base)
+      continue;
+    const merged = {
+      ...base,
+      ...ov.kcal !== undefined ? { kcal: ov.kcal } : {},
+      ...ov.protein !== undefined ? { protein: ov.protein } : {},
+      ...ov.fat !== undefined ? { fat: ov.fat } : {},
+      ...ov.carbs !== undefined ? { carbs: ov.carbs } : {},
+      ...ov.sodium !== undefined ? { sodium: ov.sodium } : {},
+      source: { kind: "label", note: ov.note || "User package label override" }
+    };
+    if (ov.sodium !== undefined) {
+      delete merged.sodiumSource;
+    }
+    map.set(id, merged);
+  }
+  holdFoodOverrides(map);
+}
+var heldOverrides = {};
+function holdFoodLabelOverrides(record) {
+  heldOverrides = { ...record };
+  applyOverrides(heldOverrides);
+}
+async function loadFoodOverrides(root = dataDir()) {
+  const raw = await readJsonFile(foodOverridesPath(root));
+  const parsed = parseFoodOverridesFile(raw) ?? { version: OVERRIDES_VERSION, overrides: {} };
+  holdFoodLabelOverrides(parsed.overrides);
+  return parsed;
+}
+async function saveFoodOverride(foodId, patch, root = dataDir(), now = Date.now()) {
+  const id = foodId.trim();
+  if (!id || !builtInFoodById(id)) {
+    return { ok: false, problems: [`Unknown built-in food "${foodId}".`] };
+  }
+  const problems = [];
+  const nutrientPatch = {};
+  for (const k of NUTRIENT_KEYS) {
+    const val = patch[k];
+    if (val === undefined)
+      continue;
+    if (finiteNonNeg2(val) === null) {
+      problems.push(`${k} must be a non-negative finite number.`);
+    } else {
+      nutrientPatch[k] = round1(val);
+    }
+  }
+  if (problems.length)
+    return { ok: false, problems };
+  const current = await loadFoodOverrides(root);
+  const prev = current.overrides[id];
+  const note = patch.note !== undefined ? patch.note.trim() || undefined : prev?.note;
+  const override = {
+    foodId: id,
+    ...prev ? {
+      ...prev.kcal !== undefined ? { kcal: prev.kcal } : {},
+      ...prev.protein !== undefined ? { protein: prev.protein } : {},
+      ...prev.fat !== undefined ? { fat: prev.fat } : {},
+      ...prev.carbs !== undefined ? { carbs: prev.carbs } : {},
+      ...prev.sodium !== undefined ? { sodium: prev.sodium } : {}
+    } : {},
+    ...nutrientPatch,
+    ...note ? { note } : {},
+    updatedAt: new Date(now).toISOString()
+  };
+  const next = { ...current.overrides, [id]: override };
+  await writeJsonAtomic(foodOverridesPath(root), { version: OVERRIDES_VERSION, overrides: next });
+  holdFoodLabelOverrides(next);
+  return { ok: true, overrides: next, override };
+}
+async function deleteFoodOverride(foodId, root = dataDir()) {
+  const id = foodId.trim();
+  if (!id)
+    return { ok: false, problems: ["Provide a food id."] };
+  const current = await loadFoodOverrides(root);
+  const removed = current.overrides[id];
+  if (!removed) {
+    return { ok: false, problems: [`No food label override for "${id}".`] };
+  }
+  const { [id]: _gone, ...rest } = current.overrides;
+  await writeJsonAtomic(foodOverridesPath(root), { version: OVERRIDES_VERSION, overrides: rest });
+  holdFoodLabelOverrides(rest);
+  return { ok: true, overrides: rest, removed };
 }
 
 // src/cooking/planner/portions.ts
@@ -14197,7 +14531,7 @@ function redraft(draft, asked, ctx, before) {
 }
 
 // src/cooking/state.ts
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 
 // src/cooking/region.ts
 var CN_ZONES = new Set([
@@ -14224,19 +14558,19 @@ function hostRegion() {
 
 // src/cooking/state.ts
 function prefsPath(root = dataDir()) {
-  return join5(cookingDir(root), "prefs.json");
+  return join6(cookingDir(root), "prefs.json");
 }
 function planPath(root = dataDir()) {
-  return join5(cookingDir(root), "plan.json");
+  return join6(cookingDir(root), "plan.json");
 }
 function draftPath(root = dataDir()) {
-  return join5(cookingDir(root), "draft.json");
+  return join6(cookingDir(root), "draft.json");
 }
 function historyPath(root = dataDir()) {
-  return join5(cookingDir(root), "history.json");
+  return join6(cookingDir(root), "history.json");
 }
 function inventoryPath(root = dataDir()) {
-  return join5(cookingDir(root), "inventory.json");
+  return join6(cookingDir(root), "inventory.json");
 }
 function defaultPrefs() {
   return {
@@ -14515,6 +14849,7 @@ function applyRegionLocale(region) {
 async function loadContext(root = dataDir(), now = Date.now()) {
   await loadUserDishes(root);
   await loadUserSauces(root);
+  await loadFoodOverrides(root);
   const [health, prefs, planFile, draft, history, inventory] = await Promise.all([
     loadHealthProfile(root),
     loadCookingPrefs(root),
@@ -15601,6 +15936,23 @@ async function logWeight(kg, note, root = dataDir(), now = Date.now()) {
   return ok({ ...res.data, trend }, `Logged weight: ${trend ?? `${kg} kg`}.
 ${res.text}`);
 }
+function inventoryGramsMap(inv) {
+  const out = {};
+  for (const item of Object.values(inv.items)) {
+    if (item.grams > 0)
+      out[item.foodId] = item.grams;
+  }
+  return out;
+}
+function estimatedInventoryNote(inv, foodIds) {
+  const est = Object.values(inv.items).filter((item) => item.grams > 0 && item.source === "estimated" && (!foodIds || foodIds.has(item.foodId)));
+  if (!est.length)
+    return null;
+  const zh4 = isZh();
+  const names = est.map((i) => `${foodLabel(i.foodId)}（~${i.grams}g）`);
+  const namesEn = est.map((i) => `${foodLabel(i.foodId)} (~${i.grams}g)`);
+  return zh4 ? `估算库存提示：以下食材克数为估算值（建议按实称重更新）：${names.join("、")}。` : `Estimated inventory note: quantities below are estimated (update with measured grams if known): ${namesEn.join(", ")}.`;
+}
 async function searchFoods(query, root = dataDir()) {
   const ctx = await loadContext(root);
   const q = query.trim().toLowerCase();
@@ -15618,6 +15970,112 @@ async function searchFoods(query, root = dataDir()) {
   });
   return ok({ count: matches.length, foods: matches }, matches.length ? lines2.join(`
 `) : `No built-in foods matched "${query}". Try \`cooking usda search "${query}"\` for the full USDA corpus.`);
+}
+function resolveBuiltInFood(query) {
+  const q = query.trim();
+  if (!q)
+    return null;
+  const exact = builtInFoodById(q) ?? builtInFoodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+  if (exact)
+    return exact;
+  const candidates2 = findFoodCandidates(q).filter((c) => Boolean(builtInFoodById(c.id)));
+  return candidates2[0] ? builtInFoodById(candidates2[0].id) ?? null : null;
+}
+async function overrideFoodNutrition(query, patch, root = dataDir(), now = Date.now()) {
+  await loadContext(root, now);
+  const zh4 = isZh();
+  const food = resolveBuiltInFood(query);
+  if (!food) {
+    return fail({ error: "unknown_food" }, zh4 ? `无法将“${query}”匹配到内置食材。` : `Could not match "${query}" to a built-in food.`);
+  }
+  const numericChecks = [
+    ["kcal", patch.kcal],
+    ["kj", patch.kj],
+    ["protein", patch.protein],
+    ["fat", patch.fat],
+    ["carbs", patch.carbs],
+    ["sodium", patch.sodium]
+  ];
+  for (const [field, val] of numericChecks) {
+    if (val !== undefined && (!Number.isFinite(val) || val < 0)) {
+      return fail({ error: "invalid_nutrition", field }, zh4 ? `${field} 必须是非负数字。` : `${field} must be a non-negative number.`);
+    }
+  }
+  const convertedFromKj = patch.kcal === undefined && patch.kj !== undefined;
+  const resolvedKcal = convertedFromKj ? kjToKcal(patch.kj) : patch.kcal;
+  const savePatch = {
+    ...resolvedKcal !== undefined ? { kcal: resolvedKcal } : {},
+    ...patch.protein !== undefined ? { protein: patch.protein } : {},
+    ...patch.fat !== undefined ? { fat: patch.fat } : {},
+    ...patch.carbs !== undefined ? { carbs: patch.carbs } : {},
+    ...patch.sodium !== undefined ? { sodium: patch.sodium } : {},
+    ...patch.note !== undefined ? { note: patch.note } : {}
+  };
+  if (Object.keys(savePatch).length === 0) {
+    return fail({ error: "empty_patch" }, zh4 ? "请至少提供一项营养参数（--kcal/--kj/--protein/--fat/--carbs/--sodium/--note）。" : "Provide at least one nutrition field (--kcal/--kj/--protein/--fat/--carbs/--sodium/--note).");
+  }
+  const res = await saveFoodOverride(food.id, savePatch, root, now);
+  if (!res.ok) {
+    return fail({ error: "save_failed", problems: res.problems }, res.problems.join(`
+`));
+  }
+  const ov = res.override;
+  const parts = [];
+  if (ov.kcal !== undefined)
+    parts.push(`${ov.kcal} kcal${convertedFromKj ? ` (from ${patch.kj} kJ)` : ""}`);
+  if (ov.protein !== undefined)
+    parts.push(`P ${ov.protein}g`);
+  if (ov.fat !== undefined)
+    parts.push(`F ${ov.fat}g`);
+  if (ov.carbs !== undefined)
+    parts.push(`C ${ov.carbs}g`);
+  if (ov.sodium !== undefined)
+    parts.push(`Na ${ov.sodium}mg`);
+  if (ov.note)
+    parts.push(ov.note);
+  const label = shownName(food);
+  const text = zh4 ? `已覆盖食材营养标签（每 100g）：${label} (${food.id}) — ${parts.join("，")}` : `Saved food label override (per 100g): ${label} (${food.id}) — ${parts.join(", ")}`;
+  return ok({ foodId: food.id, override: ov, convertedFromKj }, text);
+}
+async function listFoodOverrides(root = dataDir()) {
+  await loadContext(root);
+  const zh4 = isZh();
+  const file = await loadFoodOverrides(root);
+  const entries = Object.values(file.overrides).sort((a, b) => a.foodId.localeCompare(b.foodId));
+  if (!entries.length) {
+    return ok({ count: 0, overrides: file.overrides }, zh4 ? "当前没有自定义食材营养标签覆盖。" : "No food label overrides on file.");
+  }
+  const lines2 = entries.map((ov) => {
+    const food = builtInFoodById(ov.foodId);
+    const label = food ? shownName(food) : ov.foodId;
+    const parts = [];
+    if (ov.kcal !== undefined)
+      parts.push(`${ov.kcal} kcal`);
+    if (ov.protein !== undefined)
+      parts.push(`P ${ov.protein}g`);
+    if (ov.fat !== undefined)
+      parts.push(`F ${ov.fat}g`);
+    if (ov.carbs !== undefined)
+      parts.push(`C ${ov.carbs}g`);
+    if (ov.sodium !== undefined)
+      parts.push(`Na ${ov.sodium}mg`);
+    const note = ov.note ? ` [${ov.note}]` : "";
+    return `- ${ov.foodId} (${label}): ${parts.join(", ") || "(note only)"}${note}`;
+  });
+  return ok({ count: entries.length, overrides: file.overrides }, lines2.join(`
+`));
+}
+async function clearFoodOverride(query, root = dataDir()) {
+  await loadContext(root);
+  const zh4 = isZh();
+  const resolved = resolveBuiltInFood(query);
+  const foodId = resolved?.id ?? query.trim();
+  const res = await deleteFoodOverride(foodId, root);
+  if (!res.ok) {
+    return fail({ error: "not_found", problems: res.problems }, res.problems.join(`
+`));
+  }
+  return ok({ foodId, removed: res.removed }, zh4 ? `已清除食材营养标签覆盖：${foodLabel(foodId)} (${foodId})。` : `Cleared food label override: ${foodLabel(foodId)} (${foodId}).`);
 }
 function historyBadge(dishId, history, today) {
   const badges = [];
@@ -15843,13 +16301,22 @@ ${filled.unfilled.map((u) => `- ${u}`).join(`
     totals: filled.result.plan.days.map((d) => d.totals)
   }, formatDraftText(file, filled.result, lib, filled.changed));
 }
-function formatComponentDraftText(draftFile, result, lib) {
+function formatComponentDraftText(draftFile, result, lib, extra) {
   const zh4 = isZh();
   const d = draftFile.draft;
+  const includeBreakfast = draftIncludesMeal(d, "breakfast");
+  const includeLunch = draftIncludesMeal(d, "lunch");
+  const includeDinner = draftIncludesMeal(d, "dinner");
+  const includeSnack = draftIncludesMeal(d, "snack");
+  const isPartial = !includeBreakfast || !includeLunch || !includeDinner || !includeSnack;
   const kindLabel = (k) => k === "protein" ? "蛋白" : k === "staple" ? "主食" : "蔬菜";
   const lines2 = [
     zh4 ? `组件草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${d.days.length} 天）：` : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`
   ];
+  if (isPartial) {
+    const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(d, m));
+    lines2.push(zh4 ? `餐次范围：仅规划 ${includedLabels.join("、")}（不含未选餐次）` : `Meal scope: ${includedLabels.join(", ")} only (excluded slots omitted)`);
+  }
   if (d.sessions.length) {
     for (const s of d.sessions) {
       const date = addDays(draftFile.startDate, s.day - 1);
@@ -15882,14 +16349,32 @@ function formatComponentDraftText(draftFile, result, lib) {
     const solvedDay = result.plan?.days[idx];
     const totals2 = solvedDay ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)` : "";
     lines2.push(zh4 ? `第 ${idx + 1} 天（${date}）${totals2}：` : `Day ${idx + 1} (${date})${totals2}:`);
-    lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
-    lines2.push(zh4 ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
-    lines2.push(zh4 ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
-    if (fruit)
+    if (includeBreakfast && day.breakfast) {
+      lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    }
+    if (includeLunch) {
+      lines2.push(zh4 ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
+    }
+    if (includeDinner) {
+      lines2.push(zh4 ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
+    }
+    if (includeSnack && fruit) {
       lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
+    }
   });
-  if (result.notes.length)
-    lines2.push(zh4 ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
+  if (result.notes.length) {
+    lines2.push(zh4 ? `${isPartial ? "营养缺口/提示" : "备注"}：${result.notes.join("；")}` : `${isPartial ? "Gap / Notes" : "Notes"}: ${result.notes.join("; ")}`);
+  }
+  const advisoryWarnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+  if (advisoryWarnings.length) {
+    lines2.push(zh4 ? `参考警告：${advisoryWarnings.join("；")}` : `Advisory warnings: ${advisoryWarnings.join("; ")}`);
+  }
+  if (extra?.rawWarnings?.length) {
+    lines2.push(zh4 ? `库存生肉提醒：${extra.rawWarnings.map((w) => w.message).join("；")}` : `Inventory raw meat warnings: ${extra.rawWarnings.map((w) => w.message).join("; ")}`);
+  }
+  if (extra?.estimatedNote) {
+    lines2.push(extra.estimatedNote);
+  }
   return lines2.join(`
 `);
 }
@@ -16100,7 +16585,7 @@ async function proposeComponentDraft(raw, root = dataDir(), now = Date.now()) {
     startWeekday: isoWeekday(startDate),
     people: profile.people,
     library: lib
-  }, { startOffset: offset });
+  }, { startOffset: offset, respectStaples: true, keepUserPlates: true });
   const hard = hardComponentProblems(filled.problems);
   if (hard.length || !filled.plan) {
     const stale = staleDraftNote(ctx.draft);
@@ -16125,13 +16610,19 @@ ${stale}` : ""}`);
     phase: "proposed"
   };
   await saveDraftFile(file, root);
+  const warnings = filled.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+  const rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), filled.shopping);
+  const planFoodIds = new Set(filled.shopping.map((l) => l.food));
+  const estimatedNote = estimatedInventoryNote(ctx.inventory, planFoodIds);
   return ok({
     mode: "component",
     draftId: file.draftId,
     draft: file,
     notes: filled.notes,
+    warnings,
+    rawWarnings,
     totals: filled.plan.days.map((d) => d.totals)
-  }, formatComponentDraftText(file, filled, lib));
+  }, formatComponentDraftText(file, filled, lib, { rawWarnings, estimatedNote }));
 }
 async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
@@ -16224,6 +16715,24 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
         continue;
       mergedRaw[id] = g3;
     }
+    for (const item of Object.values(ctx.inventory.items)) {
+      if (item.grams < 180)
+        continue;
+      if (item.where !== "fridge" && item.where !== "freezer")
+        continue;
+      const id = item.foodId;
+      if (id in mergedRaw || explicitRawIds.has(id) || !hintAllowedProtein(id))
+        continue;
+      const f = foodById(id);
+      if (!f || f.unit || lib.foodBlocked(id))
+        continue;
+      if (!canBatchFood(id, "protein").ok)
+        continue;
+      const range = componentBatchRawRange(id, 3, people, false);
+      if (range && item.grams > range.max)
+        continue;
+      mergedRaw[id] = item.grams;
+    }
   }
   if (opts.raw) {
     for (const [k, g3] of Object.entries(opts.raw))
@@ -16313,7 +16822,10 @@ ${stale}` : ""}`);
     phase: "proposed"
   };
   await saveDraftFile(file, root);
-  const summary = formatComponentDraftText(file, generated.result, lib);
+  const rawWarnings = opts.useInventory !== false ? unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), generated.result.shopping) : [];
+  const planFoodIds = new Set(generated.result.shopping.map((l) => l.food));
+  const estimatedNote = opts.useInventory !== false ? estimatedInventoryNote(ctx.inventory, planFoodIds) : null;
+  const summary = formatComponentDraftText(file, generated.result, lib, { rawWarnings, estimatedNote });
   if (opts.apply) {
     const applied = await applyDraft(root, now, { expectedMode: "component", draftId: file.draftId });
     if (!applied.ok)
@@ -16324,6 +16836,7 @@ ${stale}` : ""}`);
       draft: file,
       applied: applied.data,
       score: generated.candidates[0]?.score,
+      rawWarnings,
       totals: generated.result.plan.days.map((d) => d.totals)
     }, `${summary}
 
@@ -16335,6 +16848,7 @@ ${applied.text}`);
     draft: file,
     score: generated.candidates[0]?.score,
     notes: [...generated.notes, ...generated.result.notes],
+    rawWarnings,
     totals: generated.result.plan.days.map((d) => d.totals)
   }, summary);
 }
@@ -16429,18 +16943,30 @@ ${hard.map((p) => `- ${p.message}`).join(`
     const toBuy2 = currentList(shopping2).filter((i) => !isOnHand(i));
     const freeze2 = toBuy2.filter((i) => i.freezeOnArrival).length;
     const warnings2 = result2.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+    const rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), result2.shopping);
     const lines3 = isZh() ? [
       `已应用 ${ctx.draft.draft.days.length} 天组件计划（${ctx.draft.startDate} 起）。`,
       `采买清单已生成：待采买 ${toBuy2.length} 项${freeze2 ? `（${freeze2} 项买回当天分装冷冻）` : ""}。`,
       ...result2.notes.length ? [`提示：${result2.notes.join("；")}`] : [],
-      ...warnings2.length ? [`参考警告：${warnings2.join("；")}`] : []
+      ...warnings2.length ? [`参考警告：${warnings2.join("；")}`] : [],
+      ...rawWarnings.length ? [`库存生肉提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []
     ] : [
       `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
       `Shopping list ready: ${toBuy2.length} item(s) to buy${freeze2 ? ` (${freeze2} freeze on arrival)` : ""}.`,
       ...result2.notes.length ? [`Notes: ${result2.notes.join("; ")}`] : [],
-      ...warnings2.length ? [`Advisory warnings: ${warnings2.join("; ")}`] : []
+      ...warnings2.length ? [`Advisory warnings: ${warnings2.join("; ")}`] : [],
+      ...rawWarnings.length ? [`Inventory raw meat warnings: ${rawWarnings.map((w) => w.message).join("; ")}`] : []
     ];
-    return ok({ mode: "component", draftId: ctx.draft.draftId, plan: plan2, shoppingCount: toBuy2.length, freezeCount: freeze2, warnings: warnings2 }, lines3.join(`
+    return ok({
+      mode: "component",
+      draftId: ctx.draft.draftId,
+      plan: plan2,
+      shoppingCount: toBuy2.length,
+      freezeCount: freeze2,
+      notes: result2.notes,
+      warnings: warnings2,
+      rawWarnings
+    }, lines3.join(`
 `));
   }
   const result = checkDraft(ctx.draft.draft, {
@@ -16800,7 +17326,15 @@ async function showInventory(root = dataDir()) {
       const f = foodById(r.foodId);
       const label = f ? shownName(f) : r.foodId;
       const note = r.note ? zh4 ? `（${r.note}）` : ` (${r.note})` : "";
-      lines2.push(zh4 ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+      if (r.source === "sufficient") {
+        lines2.push(zh4 ? `    - ${label}：够用（按每餐用量与钠核算）${note}` : `    - ${label}: sufficient (tracked per meal for sodium & oil)${note}`);
+      } else if (r.source === "estimated") {
+        lines2.push(zh4 ? `    - ${label}：约 ${r.grams}g（估算）${note}` : `    - ${label}: ~${r.grams}g (estimated)${note}`);
+      } else if (r.source === "measured") {
+        lines2.push(zh4 ? `    - ${label}：${r.grams}g（实测）${note}` : `    - ${label}: ${r.grams}g (measured)${note}`);
+      } else {
+        lines2.push(zh4 ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+      }
     }
   }
   return ok({ inventory: ctx.inventory, count: entries.length, places }, lines2.join(`
@@ -16833,19 +17367,29 @@ async function setInventoryItem(query, grams, opts = {}, root = dataDir(), now =
   for (const f of targets) {
     const amount = grams === undefined ? defaultGramsForFood(f) : Math.round(grams);
     const where = opts.where ?? defaultPlaceForFood(f);
+    const source = grams !== undefined ? "measured" : isCondimentOrOil(f) ? "sufficient" : "estimated";
     const note = opts.note?.trim();
     nextItems[f.id] = {
       foodId: f.id,
       grams: amount,
       where,
+      source,
       updatedAt,
       ...note ? { note } : {}
     };
-    changed.push({ foodId: f.id, name: shownName(f), grams: amount, where });
+    changed.push({ foodId: f.id, name: shownName(f), grams: amount, where, source });
   }
   const nextInv = { items: nextItems, updatedAt };
   await saveInventory(nextInv, root);
-  const summary = changed.map((c) => zh4 ? `${c.name} ${c.grams}g（${inventoryPlaceLabel(c.where)}）` : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`).join(zh4 ? "、" : ", ");
+  const summary = changed.map((c) => {
+    if (c.source === "sufficient") {
+      return zh4 ? `${c.name} 够用（${inventoryPlaceLabel(c.where)}）` : `${c.name} sufficient (${inventoryPlaceLabel(c.where)})`;
+    }
+    if (c.source === "estimated") {
+      return zh4 ? `${c.name} 约 ${c.grams}g（估算，${inventoryPlaceLabel(c.where)}）` : `${c.name} ~${c.grams}g (estimated, ${inventoryPlaceLabel(c.where)})`;
+    }
+    return zh4 ? `${c.name} ${c.grams}g（${inventoryPlaceLabel(c.where)}）` : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`;
+  }).join(zh4 ? "、" : ", ");
   return ok({ inventory: nextInv, items: changed }, zh4 ? `已记录家庭库存：${summary}。` : `Recorded in home inventory: ${summary}.`);
 }
 async function removeInventoryItem(query, root = dataDir(), now = Date.now()) {
@@ -16919,7 +17463,23 @@ async function showShopping(root = dataDir()) {
       lines2.push(zh4 ? `  - ${label}：${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
     }
   }
-  return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines2.join(`
+  let rawWarnings = [];
+  if (ctx.planFile.plan?.planner?.mode === "component" && ctx.charter && ctx.targets) {
+    const checked = checkComponentRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
+    if (checked) {
+      rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), checked.result.shopping);
+      if (rawWarnings.length) {
+        lines2.push(zh4 ? "库存生肉提醒：" : "Inventory raw meat warnings:");
+        for (const w of rawWarnings)
+          lines2.push(`  - ${w.message}`);
+      }
+    }
+  }
+  const onHandIds = new Set(onHand.map((i) => i.foodId).filter((x) => Boolean(x)));
+  const estNote = estimatedInventoryNote(ctx.inventory, onHandIds);
+  if (estNote)
+    lines2.push(estNote);
+  return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn, ...rawWarnings.length ? { rawWarnings } : {} }, lines2.join(`
 `));
 }
 async function setHave(foodQuery, grams, root = dataDir(), now = Date.now()) {
@@ -17072,7 +17632,8 @@ async function markShoppingDone2(root = dataDir(), now = Date.now()) {
           shopping: componentPackList(checked.result.plan, checked.draft, people).map((line2) => lessHave(line2, have[line2.food])),
           profile,
           library: checked.lib,
-          people
+          people,
+          inventoryGrams: inventoryGramsMap(ctx.inventory)
         });
       }
     } else {
@@ -17186,14 +17747,18 @@ function resolvePrepContext(ctx, requestedSessionId) {
     const sessionPrepped = isSessionPrepped(plan.planner, session2.id, sel2.isFirst);
     const solved2 = sessionPrepped ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
     const draft2 = sessionPrepped ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
+    const packLines = componentPackList(solved2, draft2, people).map((line2) => lessHave(line2, have[line2.food]));
+    const invGrams = inventoryGramsMap(ctx.inventory);
     const sp2 = planComponentStorage({
       draft: draft2,
       plan: solved2,
-      shopping: componentPackList(solved2, draft2, people).map((line2) => lessHave(line2, have[line2.food])),
+      shopping: packLines,
       profile,
       library: checked2.lib,
-      people
+      people,
+      inventoryGrams: invGrams
     });
+    const rawWarnings = unusedInventoryRawWarnings(invGrams, packLines);
     const sessionBatches2 = draft2.batches.filter((b) => b.session === session2.id);
     const measuredById = new Map(sessionBatches2.map((b) => {
       const sb = solved2.batches.find((x) => x.id === b.id);
@@ -17298,7 +17863,8 @@ function resolvePrepContext(ctx, requestedSessionId) {
         burners,
         key: computeComponentPrepKey(solved2, draft2, session2.id, devices, burners, people),
         storage: formatComponentStorageText(scopedSp, draft2, checked2.lib),
-        ...defaultSteps ? { defaultSteps } : {}
+        ...defaultSteps ? { defaultSteps } : {},
+        ...rawWarnings.length ? { rawWarnings } : {}
       }
     };
   }
@@ -17454,6 +18020,10 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
       `  [${pl.label}]`,
       ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`)
     ]),
+    ...prep.rawWarnings?.length ? [
+      "库存生肉提醒：",
+      ...prep.rawWarnings.map((w) => `  - ${w.message}`)
+    ] : [],
     ...view ? ["并行时间线：", ...formatTimelineLines(view)] : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]
   ] : [
     sessionHeader,
@@ -17476,6 +18046,10 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
       `  [${pl.label}]`,
       ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`)
     ]),
+    ...prep.rawWarnings?.length ? [
+      "Inventory raw meat warnings:",
+      ...prep.rawWarnings.map((w) => `  - ${w.message}`)
+    ] : [],
     ...view ? ["Timeline:", ...formatTimelineLines(view)] : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]
   ];
   return ok({
@@ -17487,6 +18061,7 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     pots,
     ...prep.flavors?.length ? { flavors: prep.flavors } : {},
     storage: prep.storage,
+    ...prep.rawWarnings?.length ? { rawWarnings: prep.rawWarnings } : {},
     devices: prep.devices,
     burners: prep.burners,
     steps: steps ?? null,
@@ -17740,7 +18315,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
 // src/cooking/usda.ts
 import { execFileSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { dirname as dirname2, join as join6, resolve as resolve2 } from "node:path";
+import { dirname as dirname2, join as join7, resolve as resolve2 } from "node:path";
 import { fileURLToPath } from "node:url";
 function findScriptPath() {
   const selfPath = (() => {
@@ -17755,7 +18330,7 @@ function findScriptPath() {
   const candidates2 = [
     resolve2(here, "../../skills/cooking/scripts/nutrition.py"),
     resolve2(here, "../skills/cooking/scripts/nutrition.py"),
-    join6(process.cwd(), "skills/cooking/scripts/nutrition.py")
+    join7(process.cwd(), "skills/cooking/scripts/nutrition.py")
   ];
   for (const p of candidates2) {
     if (existsSync(p))
@@ -18064,6 +18639,9 @@ var PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`health-pa
 var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \`--lang zh|en\`):
   profile show | set [--file <json> | --people N --kitchen ... --dislikes ... --unavailable ... --oil ... --staples ... --boxes true|false --burners N --cook-slots "7:evening"]
   foods search <query>
+  foods override <food> [--kcal <n>] [--kj <n>] [--protein <g>] [--fat <g>] [--carbs <g>] [--sodium <mg>] [--note <text>]
+  foods overrides
+  foods override-clear <food>
   dishes list [--role main|breakfast|staple|side] [--cuisine <name>] [--query <text>] [--all]
   dishes show <dishId>
   dishes add --file <dish.json> | -
@@ -18072,7 +18650,7 @@ var COOKING_HELP = `Cooking commands (under \`health-partner cooking\`, global \
   draft propose --file <draft.json> | -
   draft show
   draft apply [--draft-id <id>]
-  component auto [--days 1..7 (default 7, twice-a-week)] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--no-inventory] [--apply]
+  component auto [--days 1..7 (default 7, twice-a-week)] [--meals breakfast,lunch,dinner,snack] [--start 0|1] [--sessions 1|2] [--prep-day N] [--prep-part morning|afternoon|evening] [--prep-day-2 N] [--prep-part-2 morning|afternoon|evening] [--proteins ... (strict whitelist alias for --only-proteins)] [--only-proteins ...] [--prefer-proteins ...] [--require-proteins ...] [--exclude ...] [--max-consecutive N] [--max-per-protein N] [--max-batch-proteins N] [--top 1..5] [--dry-run] [--staples ...] [--vegs ...] [--sauces ...] [--raw "food:grams,..."] [--no-inventory] [--apply]
   component propose --file <component-draft.json> | -
   component apply [--draft-id <id>]
   component sauces
@@ -18142,6 +18720,7 @@ var PROFILE_SET_FLAGS = [
 ];
 var COMPONENT_AUTO_FLAGS = [
   "days",
+  "meals",
   "start",
   "sessions",
   "prep-day",
@@ -18262,7 +18841,39 @@ ${PROFILE_HELP}`);
           return;
         return emit(await searchFoods(rest.join(" "), args.dir), args.json);
       }
-      return failOutput(args.json, `Unknown foods subcommand "${sub}". Use: search <query>.`);
+      if (sub === "override") {
+        if (rejectUnknownFlags(args.flags, ["kcal", "kj", "protein", "fat", "carbs", "sodium", "note", "help"], args.json, "cooking foods override")) {
+          return;
+        }
+        const foodQuery = rest.join(" ").trim();
+        if (!foodQuery) {
+          return failOutput(args.json, "Usage: cooking foods override <food> [--kcal <n>] [--kj <n>] [--protein <g>] [--fat <g>] [--carbs <g>] [--sodium <mg>] [--note <text>]");
+        }
+        return emit(await overrideFoodNutrition(foodQuery, {
+          kcal: numFlag(args.flags, "kcal"),
+          kj: numFlag(args.flags, "kj"),
+          protein: numFlag(args.flags, "protein"),
+          fat: numFlag(args.flags, "fat"),
+          carbs: numFlag(args.flags, "carbs"),
+          sodium: numFlag(args.flags, "sodium"),
+          note: strFlag(args.flags, "note")
+        }, args.dir), args.json);
+      }
+      if (sub === "overrides") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods overrides"))
+          return;
+        return emit(await listFoodOverrides(args.dir), args.json);
+      }
+      if (sub === "override-clear") {
+        if (rejectUnknownFlags(args.flags, ["help"], args.json, "cooking foods override-clear"))
+          return;
+        const foodQuery = rest.join(" ").trim();
+        if (!foodQuery) {
+          return failOutput(args.json, "Usage: cooking foods override-clear <food>");
+        }
+        return emit(await clearFoodOverride(foodQuery, args.dir), args.json);
+      }
+      return failOutput(args.json, `Unknown foods subcommand "${sub}". Use: search, override, overrides, override-clear.`);
     }
     case "dishes": {
       if (!sub || sub === "list") {
@@ -18618,19 +19229,32 @@ ${PROFILE_HELP}`);
           if (food?.trim() && Number.isFinite(g3) && g3 > 0)
             raw[food.trim()] = g3;
         }
+        const rawMeals = listFlag(args.flags, "meals");
+        let meals;
+        if (rawMeals !== undefined) {
+          const validSet = new Set(ALL_COMPONENT_MEALS);
+          const invalid = rawMeals.filter((m) => !validSet.has(m));
+          if (rawMeals.length === 0 || invalid.length > 0) {
+            return failOutput(args.json, `Invalid --meals value${invalid.length ? ` (${invalid.join(", ")})` : ""}. Allowed: ${ALL_COMPONENT_MEALS.join(", ")}.`);
+          }
+          meals = [...new Set(rawMeals)];
+        }
+        const proteinsFlag = listFlag(args.flags, "proteins");
+        const onlyProteinsFlag = listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins");
+        const mergedOnlyProteins = proteinsFlag || onlyProteinsFlag ? [...new Set([...onlyProteinsFlag ?? [], ...proteinsFlag ?? []])] : undefined;
         const prepPart = strFlag(args.flags, "prep-part") ?? strFlag(args.flags, "prepPart");
         const prepPart2 = strFlag(args.flags, "prep-part-2") ?? strFlag(args.flags, "prepPart2");
         return emit(await autoComponentDraft({
           days: numFlag(args.flags, "days"),
+          ...meals ? { meals } : {},
           start: numFlag(args.flags, "start"),
           sessions: numFlag(args.flags, "sessions"),
           prepDay: numFlag(args.flags, "prep-day") ?? numFlag(args.flags, "prepDay"),
           ...prepPart === "morning" || prepPart === "afternoon" || prepPart === "evening" ? { prepPart } : {},
           prepDay2: numFlag(args.flags, "prep-day-2") ?? numFlag(args.flags, "prepDay2"),
           ...prepPart2 === "morning" || prepPart2 === "afternoon" || prepPart2 === "evening" ? { prepPart2 } : {},
-          proteins: listFlag(args.flags, "proteins"),
           exclude: listFlag(args.flags, "exclude"),
-          onlyProteins: listFlag(args.flags, "only-proteins") ?? listFlag(args.flags, "onlyProteins"),
+          ...mergedOnlyProteins ? { onlyProteins: mergedOnlyProteins } : {},
           preferProteins: listFlag(args.flags, "prefer-proteins") ?? listFlag(args.flags, "preferProteins"),
           requireProteins: listFlag(args.flags, "require-proteins") ?? listFlag(args.flags, "requireProteins"),
           maxConsecutive: numFlag(args.flags, "max-consecutive") ?? numFlag(args.flags, "maxConsecutive"),

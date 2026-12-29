@@ -13,7 +13,7 @@ import {
 } from "../shared/profile";
 import { dataDir } from "../shared/store";
 import { autoGenerateComponentDraft, fillComponentDraft, type AutoComponentCandidate, type AutoComponentOptions } from "./component/auto";
-import { listCatalogFoods, pickMethodForFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./component/catalog";
+import { canBatchFood, listCatalogFoods, pickMethodForFood, prepMeasureGrams, resolveSessionComponentRoutes } from "./component/catalog";
 import { checkComponentDraft, hardComponentProblems, type ComponentDraftResult } from "./component/checks";
 import { allDippingSauces, sauceBlocked, sauceById, sauceTotals } from "./component/sauces";
 import { customSauceFoodId, deleteUserSauce, saveUserSauce } from "./component/user-sauces";
@@ -23,6 +23,7 @@ import {
   formatComponentStorageText,
   planComponentStorage,
   scopeComponentStorageToSession,
+  unusedInventoryRawWarnings,
 } from "./component/storage";
 import {
   checkComponentRecord,
@@ -32,7 +33,15 @@ import {
   resolveComponentWeek,
   weekFromComponentDraft,
 } from "./component/to-week";
-import { isBatchRef, parseComponentDraft, type ComponentBatch, type ComponentDraft, type ComponentKind } from "./component/types";
+import {
+  ALL_COMPONENT_MEALS,
+  draftIncludesMeal,
+  isBatchRef,
+  parseComponentDraft,
+  type ComponentBatch,
+  type ComponentDraft,
+  type ComponentKind,
+} from "./component/types";
 import { oilRefused } from "./dishes/house-oil";
 import { DEFAULT_KITCHEN, type Dish, type Equipment } from "./dishes/types";
 import { deleteUserDish, saveUserDish } from "./dishes/user-dishes";
@@ -44,14 +53,23 @@ import {
   defaultPlaceForFood,
   inventoryToAutoHints,
   inventoryToHaveMap,
+  isCondimentOrOil,
   type CookingInventory,
+  type InventoryAmountSource,
   type InventoryItem,
   type InventoryPlace,
 } from "./inventory";
 import { getLocale, translate } from "./messages";
 import {
+  deleteFoodOverride,
+  kjToKcal,
+  loadFoodOverrides,
+  saveFoodOverride,
+} from "./nutrition/food-overrides";
+import {
   FOODS,
   FOOD_TAGS,
+  builtInFoodById,
   dislikeKnown,
   dryToPlannedGrams,
   findFood,
@@ -871,6 +889,30 @@ export async function logWeight(
 
 // --- Foods & Dishes --------------------------------------------------------
 
+function inventoryGramsMap(inv: CookingInventory): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const item of Object.values(inv.items)) {
+    if (item.grams > 0) out[item.foodId] = item.grams;
+  }
+  return out;
+}
+
+function estimatedInventoryNote(
+  inv: CookingInventory,
+  foodIds?: ReadonlySet<string>,
+): string | null {
+  const est = Object.values(inv.items).filter(
+    (item) => item.grams > 0 && item.source === "estimated" && (!foodIds || foodIds.has(item.foodId)),
+  );
+  if (!est.length) return null;
+  const zh = isZh();
+  const names = est.map((i) => `${foodLabel(i.foodId)}（~${i.grams}g）`);
+  const namesEn = est.map((i) => `${foodLabel(i.foodId)} (~${i.grams}g)`);
+  return zh
+    ? `估算库存提示：以下食材克数为估算值（建议按实称重更新）：${names.join("、")}。`
+    : `Estimated inventory note: quantities below are estimated (update with measured grams if known): ${namesEn.join(", ")}.`;
+}
+
 export async function searchFoods(query: string, root = dataDir()): Promise<OpResult> {
   const ctx = await loadContext(root);
   const q = query.trim().toLowerCase();
@@ -897,6 +939,136 @@ export async function searchFoods(query: string, root = dataDir()): Promise<OpRe
     matches.length
       ? lines.join("\n")
       : `No built-in foods matched "${query}". Try \`cooking usda search "${query}"\` for the full USDA corpus.`,
+  );
+}
+
+export interface FoodOverrideInput {
+  kcal?: number;
+  kj?: number;
+  protein?: number;
+  fat?: number;
+  carbs?: number;
+  sodium?: number;
+  note?: string;
+}
+
+function resolveBuiltInFood(query: string) {
+  const q = query.trim();
+  if (!q) return null;
+  const exact = builtInFoodById(q) ?? builtInFoodById(q.toLowerCase().replace(/[\s-]+/g, "_"));
+  if (exact) return exact;
+  const candidates = findFoodCandidates(q).filter((c) => Boolean(builtInFoodById(c.id)));
+  return candidates[0] ? builtInFoodById(candidates[0].id) ?? null : null;
+}
+
+export async function overrideFoodNutrition(
+  query: string,
+  patch: FoodOverrideInput,
+  root = dataDir(),
+  now: number = Date.now(),
+): Promise<OpResult> {
+  await loadContext(root, now);
+  const zh = isZh();
+  const food = resolveBuiltInFood(query);
+  if (!food) {
+    return fail(
+      { error: "unknown_food" },
+      zh ? `无法将“${query}”匹配到内置食材。` : `Could not match "${query}" to a built-in food.`,
+    );
+  }
+  const numericChecks: [string, number | undefined][] = [
+    ["kcal", patch.kcal],
+    ["kj", patch.kj],
+    ["protein", patch.protein],
+    ["fat", patch.fat],
+    ["carbs", patch.carbs],
+    ["sodium", patch.sodium],
+  ];
+  for (const [field, val] of numericChecks) {
+    if (val !== undefined && (!Number.isFinite(val) || val < 0)) {
+      return fail(
+        { error: "invalid_nutrition", field },
+        zh ? `${field} 必须是非负数字。` : `${field} must be a non-negative number.`,
+      );
+    }
+  }
+  const convertedFromKj = patch.kcal === undefined && patch.kj !== undefined;
+  const resolvedKcal = convertedFromKj ? kjToKcal(patch.kj!) : patch.kcal;
+  const savePatch = {
+    ...(resolvedKcal !== undefined ? { kcal: resolvedKcal } : {}),
+    ...(patch.protein !== undefined ? { protein: patch.protein } : {}),
+    ...(patch.fat !== undefined ? { fat: patch.fat } : {}),
+    ...(patch.carbs !== undefined ? { carbs: patch.carbs } : {}),
+    ...(patch.sodium !== undefined ? { sodium: patch.sodium } : {}),
+    ...(patch.note !== undefined ? { note: patch.note } : {}),
+  };
+  if (Object.keys(savePatch).length === 0) {
+    return fail(
+      { error: "empty_patch" },
+      zh
+        ? "请至少提供一项营养参数（--kcal/--kj/--protein/--fat/--carbs/--sodium/--note）。"
+        : "Provide at least one nutrition field (--kcal/--kj/--protein/--fat/--carbs/--sodium/--note).",
+    );
+  }
+  const res = await saveFoodOverride(food.id, savePatch, root, now);
+  if (!res.ok) {
+    return fail({ error: "save_failed", problems: res.problems }, res.problems.join("\n"));
+  }
+  const ov = res.override;
+  const parts: string[] = [];
+  if (ov.kcal !== undefined) parts.push(`${ov.kcal} kcal${convertedFromKj ? ` (from ${patch.kj} kJ)` : ""}`);
+  if (ov.protein !== undefined) parts.push(`P ${ov.protein}g`);
+  if (ov.fat !== undefined) parts.push(`F ${ov.fat}g`);
+  if (ov.carbs !== undefined) parts.push(`C ${ov.carbs}g`);
+  if (ov.sodium !== undefined) parts.push(`Na ${ov.sodium}mg`);
+  if (ov.note) parts.push(ov.note);
+  const label = shownName(food);
+  const text = zh
+    ? `已覆盖食材营养标签（每 100g）：${label} (${food.id}) — ${parts.join("，")}`
+    : `Saved food label override (per 100g): ${label} (${food.id}) — ${parts.join(", ")}`;
+  return ok({ foodId: food.id, override: ov, convertedFromKj }, text);
+}
+
+export async function listFoodOverrides(root = dataDir()): Promise<OpResult> {
+  await loadContext(root);
+  const zh = isZh();
+  const file = await loadFoodOverrides(root);
+  const entries = Object.values(file.overrides).sort((a, b) => a.foodId.localeCompare(b.foodId));
+  if (!entries.length) {
+    return ok(
+      { count: 0, overrides: file.overrides },
+      zh ? "当前没有自定义食材营养标签覆盖。" : "No food label overrides on file.",
+    );
+  }
+  const lines = entries.map((ov) => {
+    const food = builtInFoodById(ov.foodId);
+    const label = food ? shownName(food) : ov.foodId;
+    const parts: string[] = [];
+    if (ov.kcal !== undefined) parts.push(`${ov.kcal} kcal`);
+    if (ov.protein !== undefined) parts.push(`P ${ov.protein}g`);
+    if (ov.fat !== undefined) parts.push(`F ${ov.fat}g`);
+    if (ov.carbs !== undefined) parts.push(`C ${ov.carbs}g`);
+    if (ov.sodium !== undefined) parts.push(`Na ${ov.sodium}mg`);
+    const note = ov.note ? ` [${ov.note}]` : "";
+    return `- ${ov.foodId} (${label}): ${parts.join(", ") || "(note only)"}${note}`;
+  });
+  return ok({ count: entries.length, overrides: file.overrides }, lines.join("\n"));
+}
+
+export async function clearFoodOverride(query: string, root = dataDir()): Promise<OpResult> {
+  await loadContext(root);
+  const zh = isZh();
+  const resolved = resolveBuiltInFood(query);
+  const foodId = resolved?.id ?? query.trim();
+  const res = await deleteFoodOverride(foodId, root);
+  if (!res.ok) {
+    return fail({ error: "not_found", problems: res.problems }, res.problems.join("\n"));
+  }
+  return ok(
+    { foodId, removed: res.removed },
+    zh
+      ? `已清除食材营养标签覆盖：${foodLabel(foodId)} (${foodId})。`
+      : `Cleared food label override: ${foodLabel(foodId)} (${foodId}).`,
   );
 }
 
@@ -1175,15 +1347,32 @@ function formatComponentDraftText(
   draftFile: Extract<DraftFile, { mode: "component" }>,
   result: ComponentDraftResult,
   lib: PlanLibrary,
+  extra?: {
+    rawWarnings?: readonly { foodId: string; leftoverGrams: number; message: string }[];
+    estimatedNote?: string | null;
+  },
 ): string {
   const zh = isZh();
   const d = draftFile.draft;
+  const includeBreakfast = draftIncludesMeal(d, "breakfast");
+  const includeLunch = draftIncludesMeal(d, "lunch");
+  const includeDinner = draftIncludesMeal(d, "dinner");
+  const includeSnack = draftIncludesMeal(d, "snack");
+  const isPartial = !includeBreakfast || !includeLunch || !includeDinner || !includeSnack;
   const kindLabel = (k: ComponentKind) => (k === "protein" ? "蛋白" : k === "staple" ? "主食" : "蔬菜");
   const lines: string[] = [
     zh
       ? `组件草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${d.days.length} 天）：`
       : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`,
   ];
+  if (isPartial) {
+    const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(d, m));
+    lines.push(
+      zh
+        ? `餐次范围：仅规划 ${includedLabels.join("、")}（不含未选餐次）`
+        : `Meal scope: ${includedLabels.join(", ")} only (excluded slots omitted)`,
+    );
+  }
   if (d.sessions.length) {
     for (const s of d.sessions) {
       const date = addDays(draftFile.startDate, s.day - 1);
@@ -1226,12 +1415,40 @@ function formatComponentDraftText(
       ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)`
       : "";
     lines.push(zh ? `第 ${idx + 1} 天（${date}）${totals}：` : `Day ${idx + 1} (${date})${totals}:`);
-    lines.push(zh ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
-    lines.push(zh ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
-    lines.push(zh ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
-    if (fruit) lines.push(zh ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
+    if (includeBreakfast && day.breakfast) {
+      lines.push(zh ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+    }
+    if (includeLunch) {
+      lines.push(zh ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
+    }
+    if (includeDinner) {
+      lines.push(zh ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
+    }
+    if (includeSnack && fruit) {
+      lines.push(zh ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
+    }
   });
-  if (result.notes.length) lines.push(zh ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
+  if (result.notes.length) {
+    lines.push(
+      zh
+        ? `${isPartial ? "营养缺口/提示" : "备注"}：${result.notes.join("；")}`
+        : `${isPartial ? "Gap / Notes" : "Notes"}: ${result.notes.join("; ")}`,
+    );
+  }
+  const advisoryWarnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+  if (advisoryWarnings.length) {
+    lines.push(zh ? `参考警告：${advisoryWarnings.join("；")}` : `Advisory warnings: ${advisoryWarnings.join("; ")}`);
+  }
+  if (extra?.rawWarnings?.length) {
+    lines.push(
+      zh
+        ? `库存生肉提醒：${extra.rawWarnings.map((w) => w.message).join("；")}`
+        : `Inventory raw meat warnings: ${extra.rawWarnings.map((w) => w.message).join("; ")}`,
+    );
+  }
+  if (extra?.estimatedNote) {
+    lines.push(extra.estimatedNote);
+  }
   return lines.join("\n");
 }
 
@@ -1524,7 +1741,7 @@ export async function proposeComponentDraft(
       people: profile.people,
       library: lib,
     },
-    { startOffset: offset },
+    { startOffset: offset, respectStaples: true, keepUserPlates: true },
   );
 
   const hard = hardComponentProblems(filled.problems);
@@ -1552,15 +1769,21 @@ export async function proposeComponentDraft(
     phase: "proposed",
   };
   await saveDraftFile(file, root);
+  const warnings = filled.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+  const rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), filled.shopping);
+  const planFoodIds = new Set(filled.shopping.map((l) => l.food));
+  const estimatedNote = estimatedInventoryNote(ctx.inventory, planFoodIds);
   return ok(
     {
       mode: "component",
       draftId: file.draftId,
       draft: file,
       notes: filled.notes,
+      warnings,
+      rawWarnings,
       totals: filled.plan.days.map((d) => d.totals),
     },
-    formatComponentDraftText(file, filled, lib),
+    formatComponentDraftText(file, filled, lib, { rawWarnings, estimatedNote }),
   );
 }
 
@@ -1657,6 +1880,20 @@ export async function autoComponentDraft(
       const range = componentBatchRawRange(id, 3, people, false);
       if (range && g > range.max) continue;
       mergedRaw[id] = g;
+    }
+    // P0-1: Also include fridge/freezer perishable batchable meats >= 180g (e.g. 360g chicken breast)
+    // so autoComponentDraft consumes them rather than leaving raw meat unused.
+    for (const item of Object.values(ctx.inventory.items)) {
+      if (item.grams < 180) continue;
+      if (item.where !== "fridge" && item.where !== "freezer") continue;
+      const id = item.foodId;
+      if (id in mergedRaw || explicitRawIds.has(id) || !hintAllowedProtein(id)) continue;
+      const f = foodById(id);
+      if (!f || f.unit || lib.foodBlocked(id)) continue;
+      if (!canBatchFood(id, "protein").ok) continue;
+      const range = componentBatchRawRange(id, 3, people, false);
+      if (range && item.grams > range.max) continue;
+      mergedRaw[id] = item.grams;
     }
   }
   if (opts.raw) {
@@ -1762,7 +1999,13 @@ export async function autoComponentDraft(
   };
   await saveDraftFile(file, root);
 
-  const summary = formatComponentDraftText(file, generated.result, lib);
+  const rawWarnings =
+    opts.useInventory !== false
+      ? unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), generated.result.shopping)
+      : [];
+  const planFoodIds = new Set(generated.result.shopping.map((l) => l.food));
+  const estimatedNote = opts.useInventory !== false ? estimatedInventoryNote(ctx.inventory, planFoodIds) : null;
+  const summary = formatComponentDraftText(file, generated.result, lib, { rawWarnings, estimatedNote });
   if (opts.apply) {
     const applied = await applyDraft(root, now, { expectedMode: "component", draftId: file.draftId });
     if (!applied.ok) return applied;
@@ -1773,6 +2016,7 @@ export async function autoComponentDraft(
         draft: file,
         applied: applied.data,
         score: generated.candidates[0]?.score,
+        rawWarnings,
         totals: generated.result.plan.days.map((d) => d.totals),
       },
       `${summary}\n\n${applied.text}`,
@@ -1786,6 +2030,7 @@ export async function autoComponentDraft(
       draft: file,
       score: generated.candidates[0]?.score,
       notes: [...generated.notes, ...generated.result.notes],
+      rawWarnings,
       totals: generated.result.plan.days.map((d) => d.totals),
     },
     summary,
@@ -1907,20 +2152,35 @@ export async function applyDraft(
     const toBuy = currentList(shopping).filter((i) => !isOnHand(i));
     const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
     const warnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
+    const rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), result.shopping);
     const lines = isZh()
       ? [
           `已应用 ${ctx.draft.draft.days.length} 天组件计划（${ctx.draft.startDate} 起）。`,
           `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
           ...(result.notes.length ? [`提示：${result.notes.join("；")}`] : []),
           ...(warnings.length ? [`参考警告：${warnings.join("；")}`] : []),
+          ...(rawWarnings.length ? [`库存生肉提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []),
         ]
       : [
           `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
           `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
           ...(result.notes.length ? [`Notes: ${result.notes.join("; ")}`] : []),
           ...(warnings.length ? [`Advisory warnings: ${warnings.join("; ")}`] : []),
+          ...(rawWarnings.length ? [`Inventory raw meat warnings: ${rawWarnings.map((w) => w.message).join("; ")}`] : []),
         ];
-    return ok({ mode: "component", draftId: ctx.draft.draftId, plan, shoppingCount: toBuy.length, freezeCount: freeze, warnings }, lines.join("\n"));
+    return ok(
+      {
+        mode: "component",
+        draftId: ctx.draft.draftId,
+        plan,
+        shoppingCount: toBuy.length,
+        freezeCount: freeze,
+        notes: result.notes,
+        warnings,
+        rawWarnings,
+      },
+      lines.join("\n"),
+    );
   }
 
   const result = checkDraft(ctx.draft.draft, {
@@ -2390,7 +2650,27 @@ export async function showInventory(root = dataDir()): Promise<OpResult> {
       const f = foodById(r.foodId);
       const label = f ? shownName(f) : r.foodId;
       const note = r.note ? (zh ? `（${r.note}）` : ` (${r.note})`) : "";
-      lines.push(zh ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+      if (r.source === "sufficient") {
+        lines.push(
+          zh
+            ? `    - ${label}：够用（按每餐用量与钠核算）${note}`
+            : `    - ${label}: sufficient (tracked per meal for sodium & oil)${note}`,
+        );
+      } else if (r.source === "estimated") {
+        lines.push(
+          zh
+            ? `    - ${label}：约 ${r.grams}g（估算）${note}`
+            : `    - ${label}: ~${r.grams}g (estimated)${note}`,
+        );
+      } else if (r.source === "measured") {
+        lines.push(
+          zh
+            ? `    - ${label}：${r.grams}g（实测）${note}`
+            : `    - ${label}: ${r.grams}g (measured)${note}`,
+        );
+      } else {
+        lines.push(zh ? `    - ${label}：${r.grams}g${note}` : `    - ${label}: ${r.grams}g${note}`);
+      }
     }
   }
   return ok({ inventory: ctx.inventory, count: entries.length, places }, lines.join("\n"));
@@ -2421,7 +2701,7 @@ export async function setInventoryItem(
   const targets = isGenericCategoryQuery(query) ? candidates : [candidates[0]!];
   const nextItems: Record<string, InventoryItem> = { ...ctx.inventory.items };
   const updatedAt = new Date(now).toISOString();
-  const changed: { foodId: string; name: string; grams: number; where: InventoryPlace }[] = [];
+  const changed: { foodId: string; name: string; grams: number; where: InventoryPlace; source?: InventoryAmountSource }[] = [];
 
   if (grams === 0) {
     for (const f of targets) {
@@ -2440,24 +2720,37 @@ export async function setInventoryItem(
   for (const f of targets) {
     const amount = grams === undefined ? defaultGramsForFood(f) : Math.round(grams);
     const where: InventoryPlace = opts.where ?? defaultPlaceForFood(f);
+    const source: InventoryAmountSource =
+      grams !== undefined ? "measured" : isCondimentOrOil(f) ? "sufficient" : "estimated";
     const note = opts.note?.trim();
     nextItems[f.id] = {
       foodId: f.id,
       grams: amount,
       where,
+      source,
       updatedAt,
       ...(note ? { note } : {}),
     };
-    changed.push({ foodId: f.id, name: shownName(f), grams: amount, where });
+    changed.push({ foodId: f.id, name: shownName(f), grams: amount, where, source });
   }
   const nextInv: CookingInventory = { items: nextItems, updatedAt };
   await saveInventory(nextInv, root);
   const summary = changed
-    .map((c) =>
-      zh
+    .map((c) => {
+      if (c.source === "sufficient") {
+        return zh
+          ? `${c.name} 够用（${inventoryPlaceLabel(c.where)}）`
+          : `${c.name} sufficient (${inventoryPlaceLabel(c.where)})`;
+      }
+      if (c.source === "estimated") {
+        return zh
+          ? `${c.name} 约 ${c.grams}g（估算，${inventoryPlaceLabel(c.where)}）`
+          : `${c.name} ~${c.grams}g (estimated, ${inventoryPlaceLabel(c.where)})`;
+      }
+      return zh
         ? `${c.name} ${c.grams}g（${inventoryPlaceLabel(c.where)}）`
-        : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`,
-    )
+        : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`;
+    })
     .join(zh ? "、" : ", ");
   return ok(
     { inventory: nextInv, items: changed },
@@ -2565,7 +2858,24 @@ export async function showShopping(root = dataDir()): Promise<OpResult> {
       lines.push(zh ? `  - ${label}：${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
     }
   }
-  return ok({ toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn }, lines.join("\n"));
+  let rawWarnings: { foodId: string; invGrams: number; usedGrams: number; leftoverGrams: number; message: string }[] = [];
+  if (ctx.planFile.plan?.planner?.mode === "component" && ctx.charter && ctx.targets) {
+    const checked = checkComponentRecord(ctx.planFile.plan, ctx.charter.profile, ctx.targets);
+    if (checked) {
+      rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), checked.result.shopping);
+      if (rawWarnings.length) {
+        lines.push(zh ? "库存生肉提醒：" : "Inventory raw meat warnings:");
+        for (const w of rawWarnings) lines.push(`  - ${w.message}`);
+      }
+    }
+  }
+  const onHandIds = new Set(onHand.map((i) => i.foodId).filter((x): x is string => Boolean(x)));
+  const estNote = estimatedInventoryNote(ctx.inventory, onHandIds);
+  if (estNote) lines.push(estNote);
+  return ok(
+    { toBuy, onHand, doneOn: ctx.planFile.shopping.doneOn, ...(rawWarnings.length ? { rawWarnings } : {}) },
+    lines.join("\n"),
+  );
 }
 
 export async function setHave(
@@ -2776,6 +3086,7 @@ export async function markShoppingDone(root = dataDir(), now: number = Date.now(
           profile,
           library: checked.lib,
           people,
+          inventoryGrams: inventoryGramsMap(ctx.inventory),
         });
       }
     } else {
@@ -2864,6 +3175,7 @@ interface ResolvedPrepContext {
   key: string;
   storage: StorageText;
   defaultSteps?: PrepStep[];
+  rawWarnings?: { foodId: string; invGrams: number; usedGrams: number; leftoverGrams: number; message: string }[];
 }
 
 type PrepContextResult =
@@ -2988,14 +3300,18 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
     const sessionPrepped = isSessionPrepped(plan.planner, session.id, sel.isFirst);
     const solved = sessionPrepped ? baseSolved : madeOnlyComponentPlan(baseSolved, plan, plan.planner.start);
     const draft = sessionPrepped ? baseDraft : madeOnlyComponentDraft(baseDraft, plan, plan.planner.start);
+    const packLines = componentPackList(solved, draft, people).map((line) => lessHave(line, have[line.food]));
+    const invGrams = inventoryGramsMap(ctx.inventory);
     const sp = planComponentStorage({
       draft,
       plan: solved,
-      shopping: componentPackList(solved, draft, people).map((line) => lessHave(line, have[line.food])),
+      shopping: packLines,
       profile,
       library: checked.lib,
       people,
+      inventoryGrams: invGrams,
     });
+    const rawWarnings = unusedInventoryRawWarnings(invGrams, packLines);
     const sessionBatches = draft.batches.filter((b) => b.session === session.id);
     const measuredById = new Map(
       sessionBatches.map((b) => {
@@ -3112,6 +3428,7 @@ function resolvePrepContext(ctx: LoadedCookingContext, requestedSessionId?: stri
         key: computeComponentPrepKey(solved, draft, session.id, devices, burners, people),
         storage: formatComponentStorageText(scopedSp, draft, checked.lib),
         ...(defaultSteps ? { defaultSteps } : {}),
+        ...(rawWarnings.length ? { rawWarnings } : {}),
       },
     };
   }
@@ -3306,6 +3623,12 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
           `  [${pl.label}]`,
           ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`),
         ]),
+        ...(prep.rawWarnings?.length
+          ? [
+              "库存生肉提醒：",
+              ...prep.rawWarnings.map((w) => `  - ${w.message}`),
+            ]
+          : []),
         ...(view
           ? ["并行时间线：", ...formatTimelineLines(view)]
           : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]),
@@ -3348,6 +3671,12 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
           `  [${pl.label}]`,
           ...pl.rows.map((r) => `    - ${r.name}: ${r.detail} (${r.until})`),
         ]),
+        ...(prep.rawWarnings?.length
+          ? [
+              "Inventory raw meat warnings:",
+              ...prep.rawWarnings.map((w) => `  - ${w.message}`),
+            ]
+          : []),
         ...(view
           ? ["Timeline:", ...formatTimelineLines(view)]
           : ["Timeline: No prep steps uploaded yet. Generate PrepStep[] and call `health-partner cooking prep set-steps` before starting."]),
@@ -3363,6 +3692,7 @@ export async function showPrep(root = dataDir(), now: number = Date.now(), sessi
       pots,
       ...(prep.flavors?.length ? { flavors: prep.flavors } : {}),
       storage: prep.storage,
+      ...(prep.rawWarnings?.length ? { rawWarnings: prep.rawWarnings } : {}),
       devices: prep.devices,
       burners: prep.burners,
       steps: steps ?? null,

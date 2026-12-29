@@ -1084,3 +1084,384 @@ test("custom dipping sauces E2E: sauce-add (per-100g & --per-serving), sauces li
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory warnings, food overrides, sufficient condiments & aliases", () => {
+  const setupBaseProfile = (run: (args: string[], stdin?: string) => { status: number; stdout: string; stderr: string }) => {
+    const prof = run([
+      "profile",
+      "set",
+      "--sex",
+      "m",
+      "--age",
+      "30",
+      "--height",
+      "175",
+      "--weight",
+      "70",
+      "--goal",
+      "maintain",
+      "--work",
+      "sedentary",
+      "--training-days",
+      "1,3,5",
+      "--training-time",
+      "evening",
+      "--people",
+      "1",
+      "--burners",
+      "2",
+      "--boxes",
+      "true",
+      "--kitchen",
+      "stove,microwave,pressure_cooker",
+      "--region",
+      "CN",
+    ]);
+    expect(prof.status).toBe(0);
+  };
+
+  // 1. Inventory 360g chicken breast on 3 days -> uses all 360g (or explicitly warns to freeze leftover)
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-cb-"));
+    const run = (args: string[]) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      expect(run(["cooking", "inventory", "set", "鸡胸肉", "360"]).status).toBe(0);
+      const res = run(["--json", "cooking", "component", "auto", "--days", "3", "--start", "1", "--apply"]);
+      expect(res.status).toBe(0);
+      const json = JSON.parse(res.stdout) as {
+        rawWarnings?: { foodId: string; leftoverGrams: number; message: string }[];
+      };
+      const prep = JSON.parse(run(["--json", "cooking", "prep", "show"]).stdout) as {
+        pots: { dish: string; rows: { food: string; grams: number }[] }[];
+        rawWarnings?: { foodId: string; leftoverGrams: number; message: string }[];
+      };
+      const cbPot = prep.pots.find((p) => p.dish === "chicken_breast");
+      if (cbPot && cbPot.rows[0]?.grams === 360) {
+        expect((json.rawWarnings ?? []).filter((w) => w.foodId === "chicken_breast").length).toBe(0);
+      } else {
+        const warnings = [...(json.rawWarnings ?? []), ...(prep.rawWarnings ?? [])];
+        expect(warnings.some((w) => w.foodId === "chicken_breast" && /冷冻|freeze/i.test(w.message))).toBe(true);
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  // 2. --meals lunch,dinner -> zero breakfast/fruit/snack in plan & shopping list + gap note
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-meals-"));
+    const run = (args: string[]) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      const badMeals = run(["cooking", "component", "auto", "--days", "3", "--meals", "lunch,brunch"]);
+      expect(badMeals.status).not.toBe(0);
+
+      const res = run(["--json", "cooking", "component", "auto", "--days", "3", "--meals", "lunch,dinner", "--start", "1", "--apply"]);
+      expect(res.status).toBe(0);
+      const json = JSON.parse(res.stdout) as { applied: { notes: string[] } };
+      expect(json.applied.notes.length).toBe(3);
+      expect(json.applied.notes.every((n) => n.includes("lunch") && n.includes("dinner"))).toBe(true);
+
+      const plan = JSON.parse(run(["--json", "cooking", "plan", "show"]).stdout) as {
+        days: { meals: { label: string; mode: string }[] }[];
+      };
+      for (const day of plan.days) {
+        const bf = day.meals.find((m) => m.label === "早餐");
+        const sn = day.meals.find((m) => m.label === "加餐");
+        expect(bf?.mode).toBe("skip");
+        expect(sn?.mode).toBe("skip");
+      }
+
+      const shop = JSON.parse(run(["--json", "cooking", "shopping", "show"]).stdout) as {
+        toBuy: { foodId?: string }[];
+      };
+      const fruitIds = new Set(["apple", "banana", "orange", "mandarin", "pear", "kiwi"]);
+      expect(shop.toBuy.some((i) => i.foodId && fruitIds.has(i.foodId))).toBe(false);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  // 3. component propose with rice_cooked -> all 6 meals stay rice_cooked, zero quinoa/pita, no bans needed
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-rice-"));
+    const run = (args: string[], stdin?: string) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          input: stdin,
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      const payload = {
+        start: 1,
+        sessions: [{ id: "s1", day: 0, part: "evening" }],
+        batches: [
+          {
+            id: "b1",
+            kind: "protein",
+            food: "chicken_breast",
+            session: "s1",
+            meals: [
+              { day: 1, slot: "lunch" },
+              { day: 2, slot: "lunch" },
+            ],
+          },
+          {
+            id: "b2",
+            kind: "staple",
+            food: "rice_cooked",
+            session: "s1",
+            meals: [
+              { day: 1, slot: "lunch" },
+              { day: 1, slot: "dinner" },
+              { day: 2, slot: "lunch" },
+              { day: 2, slot: "dinner" },
+              { day: 3, slot: "lunch" },
+              { day: 3, slot: "dinner" },
+            ],
+          },
+        ],
+        days: [
+          {
+            lunch: { proteins: [{ batch: "b1" }], staple: { batch: "b2" }, vegs: [{ food: "frozen_broccoli" }], sauce: "chopped_chili_soy" },
+            dinner: { proteins: [{ food: "frozen_shrimp" }], staple: { batch: "b2" }, vegs: [{ food: "cucumber" }], sauce: "sesame_soy" },
+          },
+          {
+            lunch: { proteins: [{ batch: "b1" }], staple: { batch: "b2" }, vegs: [{ food: "frozen_spinach" }], sauce: "black_pepper_garlic" },
+            dinner: { proteins: [{ food: "egg" }], staple: { batch: "b2" }, vegs: [{ food: "carrot" }], sauce: "chopped_chili_soy" },
+          },
+          {
+            lunch: { proteins: [{ food: "canned_tuna_water" }], staple: { batch: "b2" }, vegs: [{ food: "tomato" }], sauce: "lemon_herb_olive" },
+            dinner: { proteins: [{ food: "pork_tenderloin" }], staple: { batch: "b2" }, vegs: [{ food: "frozen_broccoli" }], sauce: "sesame_soy" },
+          },
+        ],
+      };
+      const res = run(["--json", "cooking", "component", "propose", "--file", "-"], JSON.stringify(payload));
+      expect(res.status).toBe(0);
+      const json = JSON.parse(res.stdout) as {
+        draft: {
+          draft: {
+            batches: { id: string; food: string }[];
+            days: { lunch: { staple: { batch?: string; food?: string } | null }; dinner: { staple: { batch?: string; food?: string } | null } }[];
+          };
+        };
+      };
+      const riceBatch = json.draft.draft.batches.find((b) => b.id === "b2");
+      expect(riceBatch?.food).toBe("rice_cooked");
+      expect(json.draft.draft.batches.some((b) => b.food === "quinoa" || b.food === "pita")).toBe(false);
+      for (const day of json.draft.draft.days) {
+        expect(day.lunch.staple?.batch).toBe("b2");
+        expect(day.dinner.staple?.batch).toBe("b2");
+      }
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  // 4. component propose with same-day lunch+dinner pork_tenderloin (plus 3rd red-meat meal) -> applies cleanly with red_meat warning
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-pork-"));
+    const run = (args: string[], stdin?: string) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          input: stdin,
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      const payload = {
+        start: 1,
+        sessions: [{ id: "s1", day: 0, part: "evening" }],
+        batches: [
+          {
+            id: "b1",
+            kind: "protein",
+            food: "pork_tenderloin",
+            session: "s1",
+            meals: [
+              { day: 1, slot: "lunch" },
+              { day: 1, slot: "dinner" },
+              { day: 2, slot: "lunch" },
+            ],
+          },
+        ],
+        days: [
+          {
+            lunch: { proteins: [{ batch: "b1" }], staple: { food: "rice_cooked" }, vegs: [{ food: "frozen_broccoli" }], sauce: "chopped_chili_soy" },
+            dinner: { proteins: [{ batch: "b1" }], staple: { food: "rice_cooked" }, vegs: [{ food: "cucumber" }], sauce: "sesame_soy" },
+          },
+          {
+            lunch: { proteins: [{ batch: "b1" }], staple: { food: "rice_cooked" }, vegs: [{ food: "frozen_spinach" }], sauce: "black_pepper_garlic" },
+            dinner: { proteins: [{ food: "frozen_shrimp" }], staple: { food: "rice_cooked" }, vegs: [{ food: "carrot" }], sauce: "chopped_chili_soy" },
+          },
+          {
+            lunch: { proteins: [{ food: "chicken_breast" }], staple: { food: "rice_cooked" }, vegs: [{ food: "tomato" }], sauce: "lemon_herb_olive" },
+            dinner: { proteins: [{ food: "egg" }], staple: { food: "rice_cooked" }, vegs: [{ food: "frozen_broccoli" }], sauce: "sesame_soy" },
+          },
+        ],
+      };
+      const prop = run(["--json", "cooking", "component", "propose", "--file", "-"], JSON.stringify(payload));
+      expect(prop.status).toBe(0);
+      const propJson = JSON.parse(prop.stdout) as { warnings: string[] };
+      expect(propJson.warnings.some((w) => /Red meat/i.test(w))).toBe(true);
+
+      const app = run(["cooking", "component", "apply"]);
+      expect(app.status).toBe(0);
+      expect(app.stdout).toContain("参考警告：");
+      expect(app.stdout).toMatch(/Red meat/i);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  // 5. cooking foods override canned_tuna_water --kj 377 --sodium 188 -> persists & affects solved plan
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-ov-"));
+    const run = (args: string[], stdin?: string) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          input: stdin,
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      const draftPayload = {
+        start: 1,
+        sessions: [],
+        batches: [],
+        meals: ["lunch", "dinner"],
+        days: [
+          {
+            lunch: { proteins: [{ food: "canned_tuna_water" }], staple: { food: "rice_cooked" }, vegs: [{ food: "frozen_broccoli" }], sauce: "lemon_herb_olive" },
+            dinner: { proteins: [{ food: "chicken_breast" }], staple: { food: "rice_cooked" }, vegs: [{ food: "cucumber" }], sauce: "lemon_herb_olive" },
+          },
+        ],
+      };
+      const beforeProp = run(["--json", "cooking", "component", "propose", "--file", "-"], JSON.stringify(draftPayload));
+      expect(beforeProp.status).toBe(0);
+      const beforeTotals = (JSON.parse(beforeProp.stdout) as { totals: { kcal: number; sodium: number }[] }).totals[0]!;
+
+      const ovRes = run(["--json", "cooking", "foods", "override", "canned_tuna_water", "--kj", "377", "--sodium", "188"]);
+      expect(ovRes.status).toBe(0);
+      const ovJson = JSON.parse(ovRes.stdout) as { foodId: string; override: { kcal: number; sodium: number }; convertedFromKj: boolean };
+      expect(ovJson.foodId).toBe("canned_tuna_water");
+      expect(ovJson.convertedFromKj).toBe(true);
+      expect(ovJson.override.kcal).toBeCloseTo(90.1, 1);
+      expect(ovJson.override.sodium).toBe(188);
+
+      const listRes = run(["--json", "cooking", "foods", "overrides"]);
+      expect(listRes.status).toBe(0);
+      expect((JSON.parse(listRes.stdout) as { count: number }).count).toBe(1);
+
+      const afterProp = run(["--json", "cooking", "component", "propose", "--file", "-"], JSON.stringify(draftPayload));
+      expect(afterProp.status).toBe(0);
+      const afterTotals = (JSON.parse(afterProp.stdout) as { totals: { kcal: number; sodium: number }[] }).totals[0]!;
+      expect(afterTotals.kcal !== beforeTotals.kcal || afterTotals.sodium !== beforeTotals.sodium).toBe(true);
+
+      const clrRes = run(["--json", "cooking", "foods", "override-clear", "canned_tuna_water"]);
+      expect(clrRes.status).toBe(0);
+      expect((JSON.parse(run(["--json", "cooking", "foods", "overrides"]).stdout) as { count: number }).count).toBe(0);
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  // 6. inventory set 酱油 -> 够用 (sufficient); wood_ear in component foods; CN aliases resolve properly
+  {
+    const d = mkdtempSync(join(tmpdir(), "hp-w2-inv-"));
+    const run = (args: string[]) => {
+      try {
+        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+          encoding: "utf8",
+          env: { ...process.env, HEALTH_PARTNER_DIR: d },
+        });
+        return { status: 0, stdout, stderr: "" };
+      } catch (err) {
+        const e = err as { status?: number; stdout?: string; stderr?: string };
+        return { status: e.status ?? 1, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+      }
+    };
+    try {
+      setupBaseProfile(run);
+      const setSoy = run(["cooking", "inventory", "set", "酱油"]);
+      expect(setSoy.status).toBe(0);
+      expect(setSoy.stdout).toContain("够用");
+
+      const showInv = run(["cooking", "inventory", "show"]);
+      expect(showInv.status).toBe(0);
+      expect(showInv.stdout).toContain("够用");
+      const showInvJson = JSON.parse(run(["--json", "cooking", "inventory", "show"]).stdout) as {
+        inventory: { items: Record<string, { source?: string }> };
+      };
+      expect(showInvJson.inventory.items.reduced_salt_soy_sauce?.source).toBe("sufficient");
+
+      const foodsJson = JSON.parse(run(["--json", "cooking", "component", "foods"]).stdout) as {
+        foods: { id: string }[];
+      };
+      expect(foodsJson.foods.some((f) => f.id === "wood_ear")).toBe(true);
+
+      const pepper = JSON.parse(run(["--json", "cooking", "inventory", "set", "红菜椒", "200"]).stdout) as {
+        items: { foodId: string; source?: string }[];
+      };
+      expect(pepper.items[0]?.foodId).toBe("red_bell_pepper");
+      expect(pepper.items[0]?.source).toBe("measured");
+
+      const chicken = JSON.parse(run(["--json", "cooking", "inventory", "set", "鸡肉丁", "300"]).stdout) as {
+        items: { foodId: string }[];
+      };
+      expect(chicken.items.some((i) => i.foodId === "chicken_breast" || i.foodId === "chicken_thigh")).toBe(true);
+
+      const blackBean = JSON.parse(run(["--json", "cooking", "inventory", "set", "干黑豆", "250"]).stdout) as {
+        items: { foodId: string }[];
+      };
+      expect(blackBean.items[0]?.foodId).toBe("black_soybean_dry");
+    } finally {
+      rmSync(d, { recursive: true, force: true });
+    }
+  }
+});
