@@ -45,6 +45,18 @@ function cookingDir(root = dataDir()) {
 function versionsDir(root = dataDir()) {
   return join(cookingDir(root), "versions");
 }
+function intakeDir(root = dataDir()) {
+  return join(root, "intake");
+}
+function sleepDir(root = dataDir()) {
+  return join(root, "sleep");
+}
+function bodyDir(root = dataDir()) {
+  return join(root, "body");
+}
+function journalDir(root = dataDir()) {
+  return join(root, "journal");
+}
 async function saveSnapshot(tag, payload, root = dataDir()) {
   const dir = versionsDir(root);
   await mkdir(dir, { recursive: true });
@@ -263,7 +275,7 @@ function isoWeekday(date) {
 }
 
 // src/shared/json.ts
-import { mkdir as mkdir2, readFile as readFile2, rename, writeFile as writeFile2 } from "node:fs/promises";
+import { appendFile, mkdir as mkdir2, readFile as readFile2, rename, writeFile as writeFile2 } from "node:fs/promises";
 import { dirname } from "node:path";
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -286,6 +298,32 @@ async function writeJsonAtomic(path, value) {
 `;
   await writeFile2(tmp, body, "utf8");
   await rename(tmp, path);
+}
+async function appendJsonlLine(path, value) {
+  await mkdir2(dirname(path), { recursive: true });
+  await appendFile(path, JSON.stringify(value) + `
+`, "utf8");
+}
+async function readJsonlFile(path) {
+  let raw;
+  try {
+    raw = await readFile2(path, "utf8");
+  } catch (err) {
+    const code = err?.code;
+    if (code === "ENOENT")
+      return [];
+    throw err;
+  }
+  const out = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed)
+      continue;
+    try {
+      out.push(JSON.parse(trimmed));
+    } catch {}
+  }
+  return out;
 }
 
 // src/shared/profile.ts
@@ -19834,22 +19872,1863 @@ ${PROFILE_HELP}`);
   }
 }
 
+// src/partner/cli.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+
+// src/partner/body.ts
+import { join as join8 } from "node:path";
+
+// src/partner/math.ts
+function round12(n) {
+  return Math.round(n * 10) / 10;
+}
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
+function mean(values) {
+  if (values.length === 0)
+    return null;
+  return values.reduce((s, v) => s + v, 0) / values.length;
+}
+function median2(values) {
+  if (values.length === 0)
+    return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1)
+    return sorted[mid];
+  return (sorted[mid - 1] + sorted[mid]) / 2;
+}
+function sampleSd(values) {
+  if (values.length < 2)
+    return 0;
+  const m = mean(values);
+  const variance = values.reduce((s, v) => s + (v - m) ** 2, 0) / (values.length - 1);
+  return Math.sqrt(variance);
+}
+function mad(values) {
+  const med = median2(values);
+  if (med === null)
+    return null;
+  const absDevs = values.map((v) => Math.abs(v - med));
+  return median2(absDevs);
+}
+function robustSd(values) {
+  if (values.length < 2)
+    return 0;
+  const m = mad(values);
+  if (m !== null && m > 0)
+    return 1.4826 * m;
+  return sampleSd(values);
+}
+function computeBaseline(values) {
+  if (values.length === 0)
+    return null;
+  const med = median2(values);
+  return {
+    median: round2(med),
+    robustSd: round2(robustSd(values)),
+    sampleCount: values.length
+  };
+}
+function pctDelta(value, base) {
+  if (!Number.isFinite(value) || !Number.isFinite(base) || base === 0)
+    return null;
+  return round12((value - base) / Math.abs(base) * 100);
+}
+function robustZ(value, base, sd, calibrating = false) {
+  if (calibrating || !Number.isFinite(value) || !Number.isFinite(base) || !Number.isFinite(sd) || sd <= 0) {
+    return null;
+  }
+  return round2((value - base) / sd);
+}
+function computeDelta(value, baseline, calibrating) {
+  if (value === undefined || !Number.isFinite(value))
+    return null;
+  if (!baseline) {
+    return {
+      value: round2(value),
+      baseline: null,
+      delta: null,
+      pctDelta: null,
+      robustZ: null
+    };
+  }
+  return {
+    value: round2(value),
+    baseline: baseline.median,
+    delta: round2(value - baseline.median),
+    pctDelta: pctDelta(value, baseline.median),
+    robustZ: robustZ(value, baseline.median, baseline.robustSd, calibrating)
+  };
+}
+var CLOCK_RE = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/;
+var ISO_TIME_RE = /T(\d{2}):(\d{2})(?::(\d{2}))?/;
+function parseClockMinutes(clock) {
+  const s = clock.trim();
+  if (!s)
+    return null;
+  const m = CLOCK_RE.exec(s);
+  if (m) {
+    const hh = Number(m[1]);
+    const mm = Number(m[2]);
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59)
+      return null;
+    return hh * 60 + mm;
+  }
+  const iso = ISO_TIME_RE.exec(s);
+  if (iso) {
+    if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(s)) {
+      const d = new Date(s);
+      if (!Number.isNaN(d.getTime())) {
+        return d.getHours() * 60 + d.getMinutes();
+      }
+    }
+    const hh = Number(iso[1]);
+    const mm = Number(iso[2]);
+    if (hh >= 0 && hh <= 23 && mm >= 0 && mm <= 59) {
+      return hh * 60 + mm;
+    }
+  }
+  return null;
+}
+function bedtimeRelativeMinutes(clock) {
+  const mins = parseClockMinutes(clock);
+  if (mins === null)
+    return null;
+  return mins >= 720 ? mins - 1440 : mins;
+}
+function formatRelativeBedtime(relMin) {
+  const wrapped = (Math.round(relMin) % 1440 + 1440) % 1440;
+  const hh = Math.floor(wrapped / 60);
+  const mm = wrapped % 60;
+  return `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+}
+function normalizeTags(tags) {
+  if (!tags || tags.length === 0)
+    return [];
+  const seen = new Set;
+  const out = [];
+  for (const t2 of tags) {
+    const clean = t2.trim().toLowerCase();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  }
+  return out;
+}
+function monthsBetween(startDate, endDate) {
+  const sYear = Number(startDate.slice(0, 4));
+  const sMonth = Number(startDate.slice(5, 7));
+  const eYear = Number(endDate.slice(0, 4));
+  const eMonth = Number(endDate.slice(5, 7));
+  if (![sYear, sMonth, eYear, eMonth].every(Number.isFinite))
+    return [];
+  const out = [];
+  let y = sYear;
+  let m = sMonth;
+  while (y < eYear || y === eYear && m <= eMonth) {
+    out.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
+    m++;
+    if (m > 12) {
+      m = 1;
+      y++;
+    }
+  }
+  return out;
+}
+function generateId(prefix) {
+  const stamp = Date.now().toString(36);
+  const rand = Math.floor(Math.random() * 65535).toString(16).padStart(4, "0");
+  return `${prefix}_${stamp}_${rand}`;
+}
+
+// src/partner/types.ts
+var INTAKE_PRECISIONS = ["measured", "label", "estimated"];
+var INTAKE_MODES = ["assembly", "onepot", "cook", "delivery", "out", "skip"];
+var INTAKE_SLOTS = ["breakfast", "lunch", "dinner", "snack"];
+var BODY_MEASURE_SOURCES = ["dexa", "tape", "lab", "scale", "other"];
+var JOURNAL_TRIGGERS = [
+  "morning_brief",
+  "lunch_nudge",
+  "dinner_nudge",
+  "bedtime_nudge",
+  "anomaly_ask",
+  "reactive",
+  "review"
+];
+var JOURNAL_ADHERENCES = ["followed", "adapted", "skipped", "ignored"];
+
+// src/partner/body.ts
+function eventsPath(root) {
+  return join8(bodyDir(root), "events.jsonl");
+}
+function parseBodyEvent(raw) {
+  if (!isObject(raw))
+    return null;
+  if (typeof raw.id !== "string" || typeof raw.date !== "string" || typeof raw.kind !== "string")
+    return null;
+  if (raw.kind === "workout" && typeof raw.summary === "string") {
+    return raw;
+  }
+  if (raw.kind === "checkin") {
+    return raw;
+  }
+  if (raw.kind === "measure" && typeof raw.source === "string") {
+    return raw;
+  }
+  return null;
+}
+async function loadBodyEvents(root) {
+  const raw = await readJsonlFile(eventsPath(root));
+  const out = [];
+  for (const item of raw) {
+    const parsed = parseBodyEvent(item);
+    if (parsed)
+      out.push(parsed);
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  return out;
+}
+async function logWorkout(input, root) {
+  const summary = input.summary.trim();
+  if (!summary)
+    throw new Error("Workout summary cannot be empty.");
+  const event = {
+    kind: "workout",
+    id: generateId("wk"),
+    date: input.date ?? localDate(),
+    summary,
+    ...typeof input.rpe === "number" && Number.isFinite(input.rpe) ? { rpe: round12(input.rpe) } : {},
+    tags: normalizeTags(input.tags),
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    createdAt: new Date().toISOString()
+  };
+  await appendJsonlLine(eventsPath(root), event);
+  return event;
+}
+async function logCheckin(input, root) {
+  const event = {
+    kind: "checkin",
+    id: generateId("ck"),
+    date: input.date ?? localDate(),
+    ...typeof input.energy === "number" && Number.isFinite(input.energy) ? { energy: round12(input.energy) } : {},
+    ...typeof input.soreness === "number" && Number.isFinite(input.soreness) ? { soreness: round12(input.soreness) } : {},
+    ...input.mood?.trim() ? { mood: input.mood.trim() } : {},
+    tags: normalizeTags(input.tags),
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    createdAt: new Date().toISOString()
+  };
+  await appendJsonlLine(eventsPath(root), event);
+  return event;
+}
+async function logMeasurement(input, root) {
+  const source = input.source && BODY_MEASURE_SOURCES.includes(input.source) ? input.source : "other";
+  const date = input.date ?? localDate();
+  const num3 = (v) => typeof v === "number" && Number.isFinite(v) ? round2(v) : undefined;
+  const event = {
+    kind: "measure",
+    id: generateId("ms"),
+    date,
+    source,
+    ...num3(input.weightKg) !== undefined ? { weightKg: num3(input.weightKg) } : {},
+    ...num3(input.smmKg) !== undefined ? { smmKg: num3(input.smmKg) } : {},
+    ...num3(input.bodyFatPct) !== undefined ? { bodyFatPct: num3(input.bodyFatPct) } : {},
+    ...num3(input.visceralFat) !== undefined ? { visceralFat: num3(input.visceralFat) } : {},
+    ...num3(input.waistCm) !== undefined ? { waistCm: num3(input.waistCm) } : {},
+    ...num3(input.shoulderCm) !== undefined ? { shoulderCm: num3(input.shoulderCm) } : {},
+    ...num3(input.chestCm) !== undefined ? { chestCm: num3(input.chestCm) } : {},
+    ...num3(input.armCm) !== undefined ? { armCm: num3(input.armCm) } : {},
+    ...num3(input.rhrBpm) !== undefined ? { rhrBpm: num3(input.rhrBpm) } : {},
+    ...input.labs && Object.keys(input.labs).length > 0 ? { labs: input.labs } : {},
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    createdAt: new Date().toISOString()
+  };
+  await appendJsonlLine(eventsPath(root), event);
+  let profileWeightSynced = false;
+  if (event.weightKg !== undefined) {
+    const profile = await loadHealthProfile(root);
+    if (profile) {
+      const nextLog = appendWeightEntry(profile.weightLog, event.weightKg, date, event.note ?? source);
+      const latest = nextLog.at(-1);
+      await saveHealthProfile({
+        ...profile,
+        weightKg: latest ? latest.kg : event.weightKg,
+        weightLog: nextLog,
+        updatedAt: new Date().toISOString()
+      }, root);
+      profileWeightSynced = true;
+    }
+  }
+  return { event, profileWeightSynced };
+}
+var PROGRESS_FIELDS = ["weightKg", "smmKg", "bodyFatPct", "waistCm", "shoulderCm", "rhrBpm"];
+async function loadBodySummary(refDate = localDate(), days = 90, root) {
+  const start = addDays(refDate, -(Math.max(1, days) - 1));
+  const events = await loadBodyEvents(root);
+  const inRange = events.filter((e) => e.date >= start && e.date <= refDate);
+  const workouts = inRange.filter((e) => e.kind === "workout");
+  const checkins = inRange.filter((e) => e.kind === "checkin");
+  const measuresInRange = inRange.filter((e) => e.kind === "measure");
+  const allMeasures = events.filter((e) => e.kind === "measure" && e.date <= refDate);
+  const latestBySource = {};
+  for (const m of allMeasures) {
+    latestBySource[m.source] = m;
+  }
+  const deltas = {
+    weightKg: null,
+    smmKg: null,
+    bodyFatPct: null,
+    waistCm: null,
+    shoulderCm: null,
+    rhrBpm: null
+  };
+  for (const field of PROGRESS_FIELDS) {
+    const pts = measuresInRange.filter((m) => typeof m[field] === "number" && Number.isFinite(m[field])).map((m) => ({ date: m.date, value: m[field] }));
+    if (pts.length === 0)
+      continue;
+    const first = pts[0];
+    const latest = pts.at(-1);
+    deltas[field] = {
+      firstDate: first.date,
+      firstValue: first.value,
+      latestDate: latest.date,
+      latestValue: latest.value,
+      delta: round2(latest.value - first.value),
+      count: pts.length
+    };
+  }
+  return {
+    daysWindow: days,
+    workouts,
+    workoutCount: workouts.length,
+    checkins,
+    latestBySource,
+    deltas
+  };
+}
+
+// src/partner/intake.ts
+import { join as join9 } from "node:path";
+var DEFAULT_SODIUM_CAP_MG = 2000;
+function emptyMacros() {
+  return { kcal: 0, protein: 0, fat: 0, carbs: 0, sodium: 0 };
+}
+function sumMacros(list4) {
+  let kcal = 0;
+  let protein = 0;
+  let fat = 0;
+  let carbs = 0;
+  let sodium = 0;
+  for (const m of list4) {
+    kcal += m.kcal;
+    protein += m.protein;
+    fat += m.fat;
+    carbs += m.carbs;
+    sodium += m.sodium;
+  }
+  return {
+    kcal: Math.round(kcal),
+    protein: round12(protein),
+    fat: round12(fat),
+    carbs: round12(carbs),
+    sodium: Math.round(sodium)
+  };
+}
+function intakeMonthPath(month, root) {
+  return join9(intakeDir(root), `${month}.jsonl`);
+}
+function favoritesPath(root) {
+  return join9(intakeDir(root), "favorites.json");
+}
+function isValidMacros(raw) {
+  return isObject(raw) && typeof raw.kcal === "number" && typeof raw.protein === "number" && typeof raw.fat === "number" && typeof raw.carbs === "number" && typeof raw.sodium === "number";
+}
+function parseIntakeEntry(raw) {
+  if (!isObject(raw))
+    return null;
+  if (typeof raw.id !== "string" || typeof raw.date !== "string")
+    return null;
+  if (typeof raw.slot !== "string" || typeof raw.mode !== "string" || typeof raw.precision !== "string")
+    return null;
+  if (!isValidMacros(raw.totals))
+    return null;
+  return {
+    id: raw.id,
+    date: raw.date,
+    ...typeof raw.time === "string" ? { time: raw.time } : {},
+    slot: raw.slot,
+    mode: raw.mode,
+    precision: raw.precision,
+    items: Array.isArray(raw.items) ? raw.items : [],
+    totals: raw.totals,
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((x) => typeof x === "string") : [],
+    ...typeof raw.note === "string" ? { note: raw.note } : {},
+    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString()
+  };
+}
+async function loadIntakeRange(startDate, endDate, root) {
+  const months = monthsBetween(startDate, endDate);
+  const rows = [];
+  for (const m of months) {
+    const rawLines = await readJsonlFile(intakeMonthPath(m, root));
+    for (const line2 of rawLines) {
+      const entry = parseIntakeEntry(line2);
+      if (entry && entry.date >= startDate && entry.date <= endDate) {
+        rows.push(entry);
+      }
+    }
+  }
+  rows.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+  return rows;
+}
+function parseInlineItems(spec) {
+  const parts = spec.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const out = [];
+  for (const part of parts) {
+    const sep = part.search(/[:=]/);
+    if (sep === -1) {
+      out.push({ food: part, grams: 100 });
+      continue;
+    }
+    const food = part.slice(0, sep).trim();
+    const numRaw = part.slice(sep + 1).trim().replace(/g$/i, "");
+    const grams = Number(numRaw);
+    out.push({ food, grams: Number.isFinite(grams) && grams > 0 ? grams : 100 });
+  }
+  return out;
+}
+function foodMacrosForGrams(food, grams) {
+  const factor = grams / 100;
+  return {
+    kcal: Math.round(food.kcal * factor),
+    protein: round12(food.protein * factor),
+    fat: round12(food.fat * factor),
+    carbs: round12(food.carbs * factor),
+    sodium: Math.round((food.sodium ?? 0) * factor)
+  };
+}
+async function resolveIntakeItems(inputs, root, defaultPrecision = "measured") {
+  await loadFoodOverrides(root);
+  const prefs = await loadCookingPrefs(root);
+  const resolved = [];
+  const unresolved = [];
+  const dislikesHitSet = new Set;
+  for (const item of inputs) {
+    const lookup = (item.foodId ?? item.food)?.trim();
+    const hasDirectMacros = item.kcal !== undefined || item.protein !== undefined || item.fat !== undefined || item.carbs !== undefined || item.sodium !== undefined;
+    if (lookup) {
+      const food = foodById(lookup) ?? findFood(lookup);
+      if (food) {
+        const grams = item.grams !== undefined && Number.isFinite(item.grams) && item.grams > 0 ? Math.round(item.grams) : food.unit?.grams ?? food.defaultG ?? 100;
+        const macros = foodMacrosForGrams(food, grams);
+        if (!foodAllowed(food, prefs.dislikes)) {
+          dislikesHitSet.add(food.zh);
+        }
+        resolved.push({
+          foodId: food.id,
+          name: item.name?.trim() || food.zh,
+          grams,
+          macros,
+          precision: item.precision ?? defaultPrecision,
+          resolvedFrom: "food_table"
+        });
+        continue;
+      }
+      if (!hasDirectMacros) {
+        unresolved.push(lookup);
+        continue;
+      }
+    }
+    if (hasDirectMacros) {
+      const macros = {
+        kcal: Math.round(Number(item.kcal ?? 0) || 0),
+        protein: round12(Number(item.protein ?? 0) || 0),
+        fat: round12(Number(item.fat ?? 0) || 0),
+        carbs: round12(Number(item.carbs ?? 0) || 0),
+        sodium: Math.round(Number(item.sodium ?? 0) || 0)
+      };
+      resolved.push({
+        ...item.foodId ? { foodId: item.foodId } : {},
+        name: item.name?.trim() || lookup || "estimated_item",
+        ...item.grams !== undefined && Number.isFinite(item.grams) && item.grams > 0 ? { grams: Math.round(item.grams) } : {},
+        macros,
+        precision: item.precision ?? (lookup ? "estimated" : defaultPrecision),
+        resolvedFrom: "direct"
+      });
+    } else if (item.name?.trim()) {
+      unresolved.push(item.name.trim());
+    }
+  }
+  return {
+    resolved,
+    unresolved,
+    totals: sumMacros(resolved.map((r) => r.macros)),
+    dislikesHit: [...dislikesHitSet]
+  };
+}
+function dayTargetSummary(dt) {
+  if (!dt)
+    return null;
+  return {
+    kind: dt.kind,
+    kcal: dt.kcal,
+    protein: dt.protein,
+    fat: dt.fat,
+    carbs: dt.carbs,
+    sodiumCap: DEFAULT_SODIUM_CAP_MG
+  };
+}
+async function getDayTargetForDate(date, root) {
+  const [health, prefs] = await Promise.all([loadHealthProfile(root), loadCookingPrefs(root)]);
+  if (!health)
+    return null;
+  const targets = targetsOf(toCharter(health, prefs), prefs.region);
+  if (!targets)
+    return null;
+  const dt = targetsForWeekday(targets, health, isoWeekday(date));
+  return dayTargetSummary(dt);
+}
+function computeRollingIntakeStats(entries, daysWindow) {
+  const activeDates = new Set;
+  const precisionCounts = { measured: 0, label: 0, estimated: 0 };
+  const modeCounts = {
+    assembly: 0,
+    onepot: 0,
+    cook: 0,
+    delivery: 0,
+    out: 0,
+    skip: 0
+  };
+  for (const e of entries) {
+    precisionCounts[e.precision] = (precisionCounts[e.precision] ?? 0) + 1;
+    modeCounts[e.mode] = (modeCounts[e.mode] ?? 0) + 1;
+    if (e.mode !== "skip")
+      activeDates.add(e.date);
+  }
+  const totals2 = sumMacros(entries.map((e) => e.totals));
+  const loggedDays = activeDates.size;
+  return {
+    daysWindow,
+    loggedDays,
+    avgKcal: loggedDays > 0 ? Math.round(totals2.kcal / loggedDays) : null,
+    avgProtein: loggedDays > 0 ? round12(totals2.protein / loggedDays) : null,
+    avgFat: loggedDays > 0 ? round12(totals2.fat / loggedDays) : null,
+    avgCarbs: loggedDays > 0 ? round12(totals2.carbs / loggedDays) : null,
+    avgSodium: loggedDays > 0 ? Math.round(totals2.sodium / loggedDays) : null,
+    precisionCounts,
+    modeCounts,
+    totals: totals2
+  };
+}
+async function checkIntake(opts, root) {
+  const date = opts.date ?? localDate();
+  const [resolution, weekEntries, todayTargets] = await Promise.all([
+    resolveIntakeItems(opts.items, root, opts.precision ?? "measured"),
+    loadIntakeRange(addDays(date, -6), date, root),
+    getDayTargetForDate(date, root)
+  ]);
+  const todayEntries = weekEntries.filter((e) => e.date === date);
+  const alreadyLoggedToday = sumMacros(todayEntries.map((e) => e.totals));
+  const projectedToday = sumMacros([alreadyLoggedToday, resolution.totals]);
+  return {
+    date,
+    candidateItems: resolution.resolved,
+    unresolved: resolution.unresolved,
+    candidateTotals: resolution.totals,
+    alreadyLoggedToday,
+    projectedToday,
+    todayTargets,
+    remainingAfter: {
+      kcal: todayTargets ? todayTargets.kcal - projectedToday.kcal : null,
+      protein: todayTargets ? round12(todayTargets.protein - projectedToday.protein) : null,
+      fat: todayTargets ? round12(todayTargets.fat - projectedToday.fat) : null,
+      carbs: todayTargets ? round12(todayTargets.carbs - projectedToday.carbs) : null,
+      sodiumRemaining: DEFAULT_SODIUM_CAP_MG - projectedToday.sodium
+    },
+    sodiumOverCap: projectedToday.sodium > DEFAULT_SODIUM_CAP_MG,
+    dislikesHit: resolution.dislikesHit,
+    rolling7d: computeRollingIntakeStats(weekEntries, 7)
+  };
+}
+async function logIntake(opts, root) {
+  const date = opts.date ?? localDate();
+  const defaultPrecision = opts.precision ?? (opts.mode === "delivery" || opts.mode === "out" ? "estimated" : "measured");
+  const resolution = opts.mode === "skip" || !opts.items?.length ? { resolved: [], unresolved: [], totals: emptyMacros(), dislikesHit: [] } : await resolveIntakeItems(opts.items, root, defaultPrecision);
+  const entry = {
+    id: generateId("in"),
+    date,
+    ...opts.time ? { time: opts.time } : {},
+    slot: opts.slot,
+    mode: opts.mode,
+    precision: defaultPrecision,
+    items: resolution.resolved,
+    totals: resolution.totals,
+    tags: normalizeTags(opts.tags),
+    ...opts.note?.trim() ? { note: opts.note.trim() } : {},
+    createdAt: new Date().toISOString()
+  };
+  await appendJsonlLine(intakeMonthPath(date.slice(0, 7), root), entry);
+  const deducted = [];
+  if (opts.deductInventory && resolution.resolved.length > 0) {
+    const inv = await loadInventory(root);
+    let dirty = false;
+    for (const item of resolution.resolved) {
+      if (!item.foodId || !item.grams || item.grams <= 0)
+        continue;
+      const existing = inv.items[item.foodId];
+      if (!existing)
+        continue;
+      const plannedFor100 = dryToPlannedGrams(item.foodId, 100);
+      const deductG = plannedFor100 > 0 && plannedFor100 !== 100 ? Math.round(item.grams * (100 / plannedFor100)) : Math.round(item.grams);
+      const remaining = Math.max(0, existing.grams - deductG);
+      if (remaining <= 0) {
+        delete inv.items[item.foodId];
+        deducted.push({ foodId: item.foodId, deductedGrams: existing.grams, remainingGrams: 0, removed: true });
+      } else {
+        inv.items[item.foodId] = { ...existing, grams: remaining };
+        deducted.push({ foodId: item.foodId, deductedGrams: deductG, remainingGrams: remaining, removed: false });
+      }
+      dirty = true;
+    }
+    if (dirty) {
+      await saveInventory(inv, root);
+    }
+  }
+  return { entry, unresolved: resolution.unresolved, deducted };
+}
+async function loadFavoritesFile(root) {
+  const raw = await readJsonFile(favoritesPath(root));
+  if (!isObject(raw) || !Array.isArray(raw.items)) {
+    return { version: 1, items: [], updatedAt: new Date().toISOString() };
+  }
+  return {
+    version: 1,
+    items: raw.items,
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString()
+  };
+}
+async function listFavorites(root) {
+  const file = await loadFavoritesFile(root);
+  return [...file.items].sort((a, b) => b.usedCount - a.usedCount || b.updatedAt.localeCompare(a.updatedAt));
+}
+async function addFavorite(opts, root) {
+  const resolution = await resolveIntakeItems(opts.items, root, opts.precision ?? "measured");
+  const file = await loadFavoritesFile(root);
+  const key2 = opts.name.trim().toLowerCase();
+  const existingIdx = file.items.findIndex((f) => f.name.trim().toLowerCase() === key2);
+  const now = new Date().toISOString();
+  const fav = {
+    id: existingIdx >= 0 ? file.items[existingIdx].id : generateId("fav"),
+    name: opts.name.trim(),
+    ...opts.slot ? { slot: opts.slot } : {},
+    mode: opts.mode,
+    items: resolution.resolved,
+    totals: resolution.totals,
+    tags: normalizeTags(opts.tags),
+    ...opts.note?.trim() ? { note: opts.note.trim() } : {},
+    usedCount: existingIdx >= 0 ? file.items[existingIdx].usedCount : 0,
+    updatedAt: now
+  };
+  if (existingIdx >= 0)
+    file.items[existingIdx] = fav;
+  else
+    file.items.push(fav);
+  file.updatedAt = now;
+  await writeJsonAtomic(favoritesPath(root), file);
+  return { favorite: fav, unresolved: resolution.unresolved };
+}
+async function removeFavorite(idOrName, root) {
+  const file = await loadFavoritesFile(root);
+  const q = idOrName.trim().toLowerCase();
+  const idx = file.items.findIndex((f) => f.id.toLowerCase() === q || f.name.trim().toLowerCase() === q);
+  if (idx === -1)
+    return null;
+  const [removed] = file.items.splice(idx, 1);
+  file.updatedAt = new Date().toISOString();
+  await writeJsonAtomic(favoritesPath(root), file);
+  return removed ?? null;
+}
+
+// src/partner/journal.ts
+import { join as join10 } from "node:path";
+var DAILY_PROACTIVE_LIMIT = 3;
+var ANOMALY_ASK_LIMIT_7D = 2;
+var ANOMALY_ASK_COOLDOWN_HOURS = 48;
+var EIGHT_SLEEP_AUTOPILOT_LOCK = "Autopilot stays ON; never alter Eight Sleep temperature/settings without explicit user confirmation.";
+var DEFAULT_SLOT_META = {
+  morning_brief: { defaultTime: "morning_briefing", conditional: false },
+  lunch_nudge: { defaultTime: "12:00", conditional: false },
+  dinner_nudge: { defaultTime: "18:00", conditional: false },
+  bedtime_nudge: { defaultTime: "22:00", conditional: true }
+};
+var PROACTIVE_BY_DEFAULT = new Set([
+  "morning_brief",
+  "lunch_nudge",
+  "dinner_nudge",
+  "bedtime_nudge",
+  "anomaly_ask"
+]);
+function journalMonthPath(month, root) {
+  return join10(journalDir(root), `${month}.jsonl`);
+}
+function parseJournalLine(raw) {
+  if (!isObject(raw))
+    return null;
+  if (raw.kind === "entry") {
+    if (typeof raw.id !== "string" || typeof raw.date !== "string" || typeof raw.trigger !== "string" || typeof raw.action !== "string") {
+      return null;
+    }
+    return raw;
+  }
+  if (raw.kind === "outcome") {
+    if (typeof raw.refId !== "string" || typeof raw.date !== "string" || typeof raw.adherence !== "string") {
+      return null;
+    }
+    return raw;
+  }
+  return null;
+}
+async function recordJournal(input, root) {
+  const action = input.action.trim();
+  if (!action)
+    throw new Error("Journal action cannot be empty.");
+  const date = input.date ?? localDate();
+  const timestamp = input.timestamp ?? new Date().toISOString();
+  const record = {
+    kind: "entry",
+    id: generateId("j"),
+    date,
+    timestamp,
+    trigger: input.trigger,
+    proactive: input.proactive ?? PROACTIVE_BY_DEFAULT.has(input.trigger),
+    action,
+    ...input.stateSnapshot ? { stateSnapshot: input.stateSnapshot } : {},
+    tags: normalizeTags(input.tags),
+    ...input.note?.trim() ? { note: input.note.trim() } : {}
+  };
+  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+  return record;
+}
+async function recordJournalOutcome(input, root) {
+  const refId = input.refId.trim();
+  if (!refId)
+    throw new Error("refId cannot be empty.");
+  const date = input.date ?? localDate();
+  const timestamp = input.timestamp ?? new Date().toISOString();
+  const months = monthsBetween(addDays(date, -180), date);
+  let found = false;
+  for (const m of months) {
+    const lines2 = await readJsonlFile(journalMonthPath(m, root));
+    if (lines2.some((l) => isObject(l) && l.kind === "entry" && l.id === refId)) {
+      found = true;
+      break;
+    }
+  }
+  const record = {
+    kind: "outcome",
+    refId,
+    date,
+    timestamp,
+    adherence: input.adherence,
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    ...input.metrics && Object.keys(input.metrics).length > 0 ? { metrics: input.metrics } : {}
+  };
+  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+  return { found, record };
+}
+async function loadResolvedJournal(startDate, endDate, root) {
+  const scanEnd = addDays(endDate, 31);
+  const months = monthsBetween(startDate, scanEnd);
+  const entries = [];
+  const outcomesByRef = new Map;
+  for (const m of months) {
+    const rawLines = await readJsonlFile(journalMonthPath(m, root));
+    for (const raw of rawLines) {
+      const line2 = parseJournalLine(raw);
+      if (!line2)
+        continue;
+      if (line2.kind === "entry") {
+        if (line2.date >= startDate && line2.date <= endDate)
+          entries.push(line2);
+      } else {
+        const prev = outcomesByRef.get(line2.refId);
+        if (!prev || line2.timestamp >= prev.timestamp) {
+          outcomesByRef.set(line2.refId, line2);
+        }
+      }
+    }
+  }
+  entries.sort((a, b) => a.date.localeCompare(b.date) || a.timestamp.localeCompare(b.timestamp));
+  return entries.map((e) => {
+    const out = outcomesByRef.get(e.id);
+    if (!out)
+      return e;
+    return {
+      ...e,
+      outcome: {
+        date: out.date,
+        timestamp: out.timestamp,
+        adherence: out.adherence,
+        ...out.note ? { note: out.note } : {},
+        ...out.metrics ? { metrics: out.metrics } : {}
+      }
+    };
+  });
+}
+function computeGuardrails(entries7d, todayIntakeEntries, refDate = localDate(), nowMs = Date.now()) {
+  const todayEntries = entries7d.filter((e) => e.date === refDate);
+  const dailyProactiveCount = todayEntries.filter((e) => e.proactive).length;
+  const remainingProactiveBudget = Math.max(0, DAILY_PROACTIVE_LIMIT - dailyProactiveCount);
+  const hasSlotEntry = (slot) => todayEntries.some((e) => e.trigger === slot);
+  const hasIntakeSlot = (slot) => todayIntakeEntries.some((e) => e.slot === slot);
+  const makeSlot = (slot, satisfied, reason) => ({
+    slot,
+    defaultTime: DEFAULT_SLOT_META[slot].defaultTime,
+    conditional: DEFAULT_SLOT_META[slot].conditional,
+    satisfied,
+    reason
+  });
+  const morningDone = hasSlotEntry("morning_brief");
+  const lunchDone = hasSlotEntry("lunch_nudge") || hasIntakeSlot("lunch");
+  const dinnerDone = hasSlotEntry("dinner_nudge") || hasIntakeSlot("dinner");
+  const bedtimeDone = hasSlotEntry("bedtime_nudge");
+  const start7d = addDays(refDate, -6);
+  const anomalyAsks7d = entries7d.filter((e) => e.trigger === "anomaly_ask" && e.date >= start7d && e.date <= refDate).sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  const lastAsk = anomalyAsks7d.at(-1) ?? null;
+  let hoursSinceLast = null;
+  if (lastAsk) {
+    const t2 = Date.parse(lastAsk.timestamp);
+    if (Number.isFinite(t2)) {
+      hoursSinceLast = round12(Math.max(0, (nowMs - t2) / 3600000));
+    }
+  }
+  let canAsk = true;
+  let askReason = null;
+  if (dailyProactiveCount >= DAILY_PROACTIVE_LIMIT) {
+    canAsk = false;
+    askReason = "daily_proactive_limit_reached";
+  } else if (anomalyAsks7d.length >= ANOMALY_ASK_LIMIT_7D) {
+    canAsk = false;
+    askReason = "weekly_anomaly_limit_reached";
+  } else if (hoursSinceLast !== null && hoursSinceLast < ANOMALY_ASK_COOLDOWN_HOURS) {
+    canAsk = false;
+    askReason = "anomaly_cooldown_active";
+  }
+  return {
+    date: refDate,
+    dailyProactiveLimit: DAILY_PROACTIVE_LIMIT,
+    dailyProactiveCount,
+    remainingProactiveBudget,
+    slots: {
+      morning_brief: makeSlot("morning_brief", morningDone, morningDone ? "already_sent" : null),
+      lunch_nudge: makeSlot("lunch_nudge", lunchDone, hasSlotEntry("lunch_nudge") ? "already_sent" : hasIntakeSlot("lunch") ? "intake_logged" : null),
+      dinner_nudge: makeSlot("dinner_nudge", dinnerDone, hasSlotEntry("dinner_nudge") ? "already_sent" : hasIntakeSlot("dinner") ? "intake_logged" : null),
+      bedtime_nudge: makeSlot("bedtime_nudge", bedtimeDone, bedtimeDone ? "already_sent" : null)
+    },
+    anomalyAsk: {
+      limit7d: ANOMALY_ASK_LIMIT_7D,
+      count7d: anomalyAsks7d.length,
+      cooldownHours: ANOMALY_ASK_COOLDOWN_HOURS,
+      hoursSinceLast,
+      canAsk,
+      reason: askReason
+    },
+    eightSleepAutopilotLock: EIGHT_SLEEP_AUTOPILOT_LOCK
+  };
+}
+
+// src/partner/sleep.ts
+import { join as join11 } from "node:path";
+var DATE_RE2 = /^\d{4}-\d{2}-\d{2}$/;
+var BASELINE_WINDOW_DAYS = 28;
+var MIN_BASELINE_NIGHTS = 7;
+function nightsPath(root) {
+  return join11(sleepDir(root), "nights.json");
+}
+function cleanStages(raw) {
+  if (!isObject(raw))
+    return;
+  const out = {};
+  if (typeof raw.deepMin === "number" && Number.isFinite(raw.deepMin))
+    out.deepMin = Math.round(raw.deepMin);
+  if (typeof raw.remMin === "number" && Number.isFinite(raw.remMin))
+    out.remMin = Math.round(raw.remMin);
+  if (typeof raw.lightMin === "number" && Number.isFinite(raw.lightMin))
+    out.lightMin = Math.round(raw.lightMin);
+  if (typeof raw.awakeMin === "number" && Number.isFinite(raw.awakeMin))
+    out.awakeMin = Math.round(raw.awakeMin);
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+function parseSleepNight(raw) {
+  if (!isObject(raw))
+    return null;
+  if (typeof raw.date !== "string" || !DATE_RE2.test(raw.date))
+    return null;
+  if (typeof raw.durationMin !== "number" || !Number.isFinite(raw.durationMin) || raw.durationMin <= 0)
+    return null;
+  const stages = cleanStages(raw.stages);
+  return {
+    date: raw.date,
+    ...typeof raw.bedtime === "string" && raw.bedtime.trim() ? { bedtime: raw.bedtime.trim() } : {},
+    ...typeof raw.waketime === "string" && raw.waketime.trim() ? { waketime: raw.waketime.trim() } : {},
+    durationMin: Math.round(raw.durationMin),
+    ...typeof raw.score === "number" && Number.isFinite(raw.score) ? { score: round12(raw.score) } : {},
+    ...typeof raw.hrBpm === "number" && Number.isFinite(raw.hrBpm) ? { hrBpm: round12(raw.hrBpm) } : {},
+    ...typeof raw.hrvMs === "number" && Number.isFinite(raw.hrvMs) ? { hrvMs: round12(raw.hrvMs) } : {},
+    ...typeof raw.respRate === "number" && Number.isFinite(raw.respRate) ? { respRate: round12(raw.respRate) } : {},
+    ...typeof raw.snoreMin === "number" && Number.isFinite(raw.snoreMin) ? { snoreMin: round12(raw.snoreMin) } : {},
+    ...typeof raw.sleepDebtMin === "number" && Number.isFinite(raw.sleepDebtMin) ? { sleepDebtMin: round12(raw.sleepDebtMin) } : {},
+    ...stages ? { stages } : {},
+    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim() : "eight_sleep",
+    tags: Array.isArray(raw.tags) ? normalizeTags(raw.tags.filter((x) => typeof x === "string")) : [],
+    ...raw.excludeFromBaseline === true ? { excludeFromBaseline: true } : {},
+    ...typeof raw.note === "string" && raw.note.trim() ? { note: raw.note.trim() } : {},
+    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString()
+  };
+}
+async function loadSleepNights(root) {
+  const raw = await readJsonFile(nightsPath(root));
+  if (!isObject(raw) || !isObject(raw.nights))
+    return {};
+  const nights = {};
+  for (const [k, v] of Object.entries(raw.nights)) {
+    const parsed = parseSleepNight(v);
+    if (parsed && parsed.date === k)
+      nights[k] = parsed;
+    else if (parsed)
+      nights[parsed.date] = parsed;
+  }
+  return nights;
+}
+async function saveSleepNights(nights, root) {
+  const file = {
+    version: 1,
+    nights,
+    updatedAt: new Date().toISOString()
+  };
+  await writeJsonAtomic(nightsPath(root), file);
+}
+function finiteOrUndefined(v) {
+  return typeof v === "number" && Number.isFinite(v) ? v : undefined;
+}
+function isExcludedFromBaseline(night) {
+  return night.excludeFromBaseline === true || night.tags.includes("illness");
+}
+function nums(items3) {
+  return items3.filter((v) => v !== undefined && Number.isFinite(v));
+}
+function isDebtNight(n) {
+  if (n.sleepDebtMin !== undefined)
+    return n.sleepDebtMin >= 30;
+  return n.durationMin < 420;
+}
+function computeSleepSummary(nightsMap, refDate = localDate()) {
+  const sortedAsc = Object.values(nightsMap).filter((n) => n.date <= refDate).sort((a, b) => a.date.localeCompare(b.date));
+  const latestNight = sortedAsc.at(-1) ?? null;
+  const latestIsToday = latestNight?.date === refDate;
+  const baselineEnd = latestNight ? addDays(latestNight.date, -1) : addDays(refDate, -1);
+  const baselineStart = addDays(baselineEnd, -(BASELINE_WINDOW_DAYS - 1));
+  const baselineNights = sortedAsc.filter((n) => n.date >= baselineStart && n.date <= baselineEnd && !isExcludedFromBaseline(n));
+  const calibrating = baselineNights.length < MIN_BASELINE_NIGHTS;
+  const durBase = computeBaseline(nums(baselineNights.map((n) => n.durationMin)));
+  const hrBase = computeBaseline(nums(baselineNights.map((n) => n.hrBpm)));
+  const hrvBase = computeBaseline(nums(baselineNights.map((n) => n.hrvMs)));
+  const respBase = computeBaseline(nums(baselineNights.map((n) => n.respRate)));
+  const bedRels = baselineNights.map((n) => n.bedtime ? bedtimeRelativeMinutes(n.bedtime) : null).filter((v) => v !== null);
+  const bedBase = computeBaseline(bedRels);
+  const latestBedRel = latestNight?.bedtime ? bedtimeRelativeMinutes(latestNight.bedtime) : null;
+  const bedtimeOffsetMin = latestBedRel !== null && bedBase !== null ? round12(latestBedRel - bedBase.median) : null;
+  const rollingStart = addDays(refDate, -6);
+  const weekNights = sortedAsc.filter((n) => n.date >= rollingStart && n.date <= refDate);
+  const weekBedRels = weekNights.map((n) => n.bedtime ? bedtimeRelativeMinutes(n.bedtime) : null).filter((v) => v !== null);
+  let cumulativeDebtMin = 0;
+  for (const n of weekNights) {
+    if (n.sleepDebtMin !== undefined && n.sleepDebtMin > 0)
+      cumulativeDebtMin += n.sleepDebtMin;
+    else if (n.durationMin < 450)
+      cumulativeDebtMin += 450 - n.durationMin;
+  }
+  let consecutiveDebtNights = 0;
+  for (let i = sortedAsc.length - 1;i >= 0; i--) {
+    const cur = sortedAsc[i];
+    if (i < sortedAsc.length - 1) {
+      const next = sortedAsc[i + 1];
+      const gap = daysBetween(cur.date, next.date);
+      if (gap === null || gap > 1)
+        break;
+    }
+    if (isDebtNight(cur))
+      consecutiveDebtNights++;
+    else
+      break;
+  }
+  const avgDur = mean(nums(weekNights.map((n) => n.durationMin)));
+  const avgHr = mean(nums(weekNights.map((n) => n.hrBpm)));
+  const avgHrv = mean(nums(weekNights.map((n) => n.hrvMs)));
+  const avgResp = mean(nums(weekNights.map((n) => n.respRate)));
+  const avgScore = mean(nums(weekNights.map((n) => n.score)));
+  return {
+    latestNight,
+    latestIsToday,
+    calibrating,
+    baselineWindowDays: BASELINE_WINDOW_DAYS,
+    baselineCount: baselineNights.length,
+    baseline: {
+      durationMin: durBase,
+      hrBpm: hrBase,
+      hrvMs: hrvBase,
+      respRate: respBase,
+      bedtimeRelMin: bedBase,
+      bedtimeFormatted: bedBase ? formatRelativeBedtime(bedBase.median) : null
+    },
+    deltas: {
+      durationMin: latestNight ? computeDelta(latestNight.durationMin, durBase, calibrating) : null,
+      hrBpm: latestNight ? computeDelta(latestNight.hrBpm, hrBase, calibrating) : null,
+      hrvMs: latestNight ? computeDelta(latestNight.hrvMs, hrvBase, calibrating) : null,
+      respRate: latestNight ? computeDelta(latestNight.respRate, respBase, calibrating) : null,
+      bedtimeOffsetMin
+    },
+    rolling7d: {
+      count: weekNights.length,
+      avgDurationMin: avgDur !== null ? round12(avgDur) : null,
+      avgHrBpm: avgHr !== null ? round12(avgHr) : null,
+      avgHrvMs: avgHrv !== null ? round12(avgHrv) : null,
+      avgRespRate: avgResp !== null ? round12(avgResp) : null,
+      avgScore: avgScore !== null ? round12(avgScore) : null,
+      bedtimeSdMin: weekBedRels.length >= 2 ? round12(sampleSd(weekBedRels)) : null,
+      cumulativeDebtMin: round12(cumulativeDebtMin),
+      consecutiveDebtNights
+    }
+  };
+}
+async function ingestSleepNight(input, root) {
+  if (!DATE_RE2.test(input.date)) {
+    throw new Error(`Invalid wake date "${input.date}". Expected YYYY-MM-DD.`);
+  }
+  const durationMin = finiteOrUndefined(input.durationMin);
+  if (durationMin === undefined || durationMin <= 0) {
+    throw new Error("durationMin must be a positive number of minutes.");
+  }
+  const nights = await loadSleepNights(root);
+  const night = {
+    date: input.date,
+    ...input.bedtime?.trim() ? { bedtime: input.bedtime.trim() } : {},
+    ...input.waketime?.trim() ? { waketime: input.waketime.trim() } : {},
+    durationMin: Math.round(durationMin),
+    ...finiteOrUndefined(input.score) !== undefined ? { score: round12(input.score) } : {},
+    ...finiteOrUndefined(input.hrBpm) !== undefined ? { hrBpm: round12(input.hrBpm) } : {},
+    ...finiteOrUndefined(input.hrvMs) !== undefined ? { hrvMs: round12(input.hrvMs) } : {},
+    ...finiteOrUndefined(input.respRate) !== undefined ? { respRate: round12(input.respRate) } : {},
+    ...finiteOrUndefined(input.snoreMin) !== undefined ? { snoreMin: round12(input.snoreMin) } : {},
+    ...finiteOrUndefined(input.sleepDebtMin) !== undefined ? { sleepDebtMin: round12(input.sleepDebtMin) } : {},
+    ...input.stages ? { stages: cleanStages(input.stages) } : {},
+    source: input.source?.trim() || "eight_sleep",
+    tags: normalizeTags(input.tags),
+    ...input.excludeFromBaseline ? { excludeFromBaseline: true } : {},
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    updatedAt: new Date().toISOString()
+  };
+  nights[night.date] = night;
+  await saveSleepNights(nights, root);
+  return {
+    night,
+    summary: computeSleepSummary(nights, night.date)
+  };
+}
+async function getSleepSummary(refDate = localDate(), root) {
+  const nights = await loadSleepNights(root);
+  return computeSleepSummary(nights, refDate);
+}
+async function listSleepNights(days = 14, refDate = localDate(), root) {
+  const nights = await loadSleepNights(root);
+  const start = addDays(refDate, -(Math.max(1, days) - 1));
+  return Object.values(nights).filter((n) => n.date >= start && n.date <= refDate).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+// src/partner/inventory.ts
+function isAnimalProtein(foodId) {
+  const cat = foodById(foodId)?.proteinCategory;
+  return cat === "meat" || cat === "poultry" || cat === "seafood";
+}
+function perishabilityRank(foodId, where) {
+  if (where === "freezer")
+    return 3;
+  if (where === "pantry")
+    return 4;
+  const food = foodById(foodId);
+  if (!food)
+    return 2;
+  if (isAnimalProtein(foodId) || food.roles.includes("protein") && (food.keeps === "d1-2" || food.keeps === "d3-5")) {
+    return 0;
+  }
+  if (isProduce(food) && (food.keeps === "d1-2" || food.keeps === "d3-5")) {
+    return 1;
+  }
+  return 2;
+}
+async function loadRankedInventory(root, refDate = localDate()) {
+  const inv = await loadInventory(root);
+  const rows = [];
+  for (const item of Object.values(inv.items)) {
+    if (item.grams <= 0)
+      continue;
+    const food = foodById(item.foodId);
+    const updatedDay = item.updatedAt.slice(0, 10);
+    const daysInStock = Math.max(0, daysBetween(updatedDay, refDate) ?? 0);
+    const rank = perishabilityRank(item.foodId, item.where);
+    const keeps = food?.keeps ?? null;
+    const urgent = rank === 0 && (daysInStock >= 2 || keeps === "d1-2" && daysInStock >= 1);
+    const expiringSoon = (rank === 0 || rank === 1) && daysInStock >= 1;
+    rows.push({
+      foodId: item.foodId,
+      name: food ? food.zh : item.foodId,
+      grams: item.grams,
+      where: item.where,
+      keeps,
+      daysInStock,
+      rank,
+      urgent,
+      expiringSoon,
+      updatedAt: item.updatedAt,
+      ...item.note ? { note: item.note } : {}
+    });
+  }
+  rows.sort((a, b) => a.rank - b.rank || b.daysInStock - a.daysInStock || b.grams - a.grams || a.foodId.localeCompare(b.foodId));
+  return rows;
+}
+
+// src/partner/status.ts
+async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now()) {
+  const start7d = addDays(refDate, -6);
+  const start48h = addDays(refDate, -2);
+  const [health, prefs, targets, sleep, intake7d, rankedInv, bodyEvents, favorites, journal7d] = await Promise.all([
+    loadHealthProfile(root),
+    loadCookingPrefs(root),
+    getDayTargetForDate(refDate, root),
+    getSleepSummary(refDate, root),
+    loadIntakeRange(start7d, refDate, root),
+    loadRankedInventory(root, refDate),
+    loadBodyEvents(root),
+    listFavorites(root),
+    loadResolvedJournal(start7d, refDate, root)
+  ]);
+  const todayEntries = intake7d.filter((e) => e.date === refDate);
+  const todayTotals = sumMacros(todayEntries.map((e) => e.totals));
+  const weekday = isoWeekday(refDate);
+  const trainingToday = health ? isTrainingDay(health, weekday) : false;
+  const recentContext = [];
+  for (const e of intake7d) {
+    if (e.date >= start48h && (e.tags.length > 0 || e.mode === "out" || e.mode === "delivery")) {
+      recentContext.push({
+        date: e.date,
+        source: "intake",
+        summary: e.note ?? `${e.slot} (${e.mode}, ${e.totals.kcal} kcal / ${e.totals.sodium}mg Na)`,
+        tags: e.tags
+      });
+    }
+  }
+  for (const ev of bodyEvents) {
+    if (ev.date < start48h || ev.date > refDate)
+      continue;
+    if (ev.kind === "workout") {
+      recentContext.push({
+        date: ev.date,
+        source: "workout",
+        summary: `${ev.summary}${ev.rpe !== undefined ? ` (RPE ${ev.rpe})` : ""}`,
+        tags: ev.tags
+      });
+    } else if (ev.kind === "checkin") {
+      recentContext.push({
+        date: ev.date,
+        source: "checkin",
+        summary: ev.note ?? `energy=${ev.energy ?? "-"} soreness=${ev.soreness ?? "-"} mood=${ev.mood ?? "-"}`,
+        tags: ev.tags
+      });
+    }
+  }
+  if (sleep.latestNight && sleep.latestNight.date >= start48h && sleep.latestNight.tags.length > 0) {
+    recentContext.push({
+      date: sleep.latestNight.date,
+      source: "sleep",
+      summary: sleep.latestNight.note ?? `sleep ${sleep.latestNight.durationMin}m`,
+      tags: sleep.latestNight.tags
+    });
+  }
+  recentContext.sort((a, b) => a.date.localeCompare(b.date));
+  const guardrails = computeGuardrails(journal7d, todayEntries, refDate, nowMs);
+  return {
+    date: refDate,
+    weekday,
+    profile: {
+      exists: health !== null,
+      goal: health?.goal ?? null,
+      weightKg: health?.weightKg ?? null,
+      isTrainingDay: trainingToday,
+      dislikes: prefs.dislikes,
+      preferredStaples: prefs.preferredStaples ?? []
+    },
+    targets,
+    sleep,
+    intake: {
+      todayEntries,
+      todayTotals,
+      remaining: {
+        kcal: targets ? targets.kcal - todayTotals.kcal : null,
+        protein: targets ? round12(targets.protein - todayTotals.protein) : null,
+        fat: targets ? round12(targets.fat - todayTotals.fat) : null,
+        carbs: targets ? round12(targets.carbs - todayTotals.carbs) : null,
+        sodiumRemaining: DEFAULT_SODIUM_CAP_MG - todayTotals.sodium
+      },
+      rolling7d: computeRollingIntakeStats(intake7d, 7)
+    },
+    inventory: {
+      urgent: rankedInv.filter((x) => x.urgent),
+      top: rankedInv.slice(0, 8),
+      totalItems: rankedInv.length
+    },
+    recentContext,
+    favorites: favorites.slice(0, 10),
+    journal7d,
+    guardrails
+  };
+}
+function formatPartnerStatusText(s) {
+  const lines2 = [];
+  lines2.push(`Status ${s.date} (${s.profile.isTrainingDay ? "training" : "rest"}${s.profile.goal ? `, goal: ${s.profile.goal}` : ""})`);
+  if (s.sleep.latestNight) {
+    const n = s.sleep.latestNight;
+    const hrvD = s.sleep.deltas.hrvMs;
+    const hrD = s.sleep.deltas.hrBpm;
+    const hrvPart = hrvD?.pctDelta !== null && hrvD?.pctDelta !== undefined ? `HRV ${n.hrvMs} (${hrvD.pctDelta >= 0 ? "+" : ""}${hrvD.pctDelta}% vs base)` : `HRV ${n.hrvMs ?? "-"}`;
+    const hrPart = hrD?.delta !== null && hrD?.delta !== undefined ? `HR ${n.hrBpm} (${hrD.delta >= 0 ? "+" : ""}${hrD.delta})` : `HR ${n.hrBpm ?? "-"}`;
+    lines2.push(`Sleep (${n.date}${s.sleep.calibrating ? ", calibrating" : ""}): ${round12(n.durationMin / 60)}h, ${hrvPart}, ${hrPart}, debt ${n.sleepDebtMin ?? 0}m`);
+  } else {
+    lines2.push("Sleep: no nights logged yet.");
+  }
+  const rem = s.intake.remaining;
+  lines2.push(`Intake today: ${s.intake.todayTotals.kcal} kcal / ${s.intake.todayTotals.protein}g P / ${s.intake.todayTotals.sodium}mg Na` + (s.targets ? ` | left: ${rem.kcal} kcal, ${rem.protein}g P, ${rem.sodiumRemaining}mg Na` : " | no profile targets"));
+  if (s.inventory.urgent.length > 0) {
+    lines2.push(`Urgent inventory: ${s.inventory.urgent.map((i) => `${i.name} ${i.grams}g (${i.where}, ${i.daysInStock}d)`).join(", ")}`);
+  }
+  const g3 = s.guardrails;
+  const openSlots = Object.values(g3.slots).filter((sl) => !sl.satisfied).map((sl) => sl.slot).join(", ");
+  lines2.push(`Guardrails: proactive ${g3.dailyProactiveCount}/${g3.dailyProactiveLimit}, open slots: ${openSlots || "none"}, anomalyAsk: ${g3.anomalyAsk.canAsk ? "ok" : g3.anomalyAsk.reason}`);
+  return lines2.join(`
+`);
+}
+async function buildPartnerReview(root, days = 7, refDate = localDate()) {
+  const windowDays = Math.max(1, Math.round(days));
+  const startDate = addDays(refDate, -(windowDays - 1));
+  const [sleepNights, sleepSummary, intakeRows, body, journalRows] = await Promise.all([
+    listSleepNights(windowDays, refDate, root),
+    getSleepSummary(refDate, root),
+    loadIntakeRange(startDate, refDate, root),
+    loadBodySummary(refDate, windowDays, root),
+    loadResolvedJournal(startDate, refDate, root)
+  ]);
+  const nums2 = (vals) => vals.filter((v) => v !== undefined && Number.isFinite(v));
+  let periodShift = null;
+  if (windowDays >= 30 && sleepNights.length >= 6) {
+    const k = Math.min(14, Math.floor(sleepNights.length / 2));
+    const early = sleepNights.slice(0, k);
+    const late = sleepNights.slice(-k);
+    const eHr = mean(nums2(early.map((n) => n.hrBpm)));
+    const lHr = mean(nums2(late.map((n) => n.hrBpm)));
+    const eHrv = mean(nums2(early.map((n) => n.hrvMs)));
+    const lHrv = mean(nums2(late.map((n) => n.hrvMs)));
+    periodShift = {
+      earlyHrBpm: eHr !== null ? round2(eHr) : null,
+      lateHrBpm: lHr !== null ? round2(lHr) : null,
+      hrDelta: eHr !== null && lHr !== null ? round2(lHr - eHr) : null,
+      earlyHrvMs: eHrv !== null ? round2(eHrv) : null,
+      lateHrvMs: lHrv !== null ? round2(lHrv) : null,
+      hrvDelta: eHrv !== null && lHrv !== null ? round2(lHrv - eHrv) : null
+    };
+  }
+  const counts = { followed: 0, adapted: 0, skipped: 0, ignored: 0 };
+  const byTrigger = {};
+  let withOutcome = 0;
+  for (const row of journalRows) {
+    if (!byTrigger[row.trigger]) {
+      byTrigger[row.trigger] = { total: 0, followed: 0, adapted: 0, skipped: 0, ignored: 0 };
+    }
+    byTrigger[row.trigger].total += 1;
+    if (row.outcome) {
+      withOutcome += 1;
+      counts[row.outcome.adherence] += 1;
+      byTrigger[row.trigger][row.outcome.adherence] += 1;
+    }
+  }
+  const followedOrAdaptedRate = withOutcome > 0 ? round12((counts.followed + counts.adapted) / withOutcome * 100) : null;
+  return {
+    date: refDate,
+    daysWindow: windowDays,
+    startDate,
+    sleep: {
+      nightsCount: sleepNights.length,
+      avgDurationMin: mean(nums2(sleepNights.map((n) => n.durationMin))) !== null ? round12(mean(nums2(sleepNights.map((n) => n.durationMin)))) : null,
+      avgHrBpm: mean(nums2(sleepNights.map((n) => n.hrBpm))) !== null ? round12(mean(nums2(sleepNights.map((n) => n.hrBpm)))) : null,
+      avgHrvMs: mean(nums2(sleepNights.map((n) => n.hrvMs))) !== null ? round12(mean(nums2(sleepNights.map((n) => n.hrvMs)))) : null,
+      avgRespRate: mean(nums2(sleepNights.map((n) => n.respRate))) !== null ? round12(mean(nums2(sleepNights.map((n) => n.respRate)))) : null,
+      avgScore: mean(nums2(sleepNights.map((n) => n.score))) !== null ? round12(mean(nums2(sleepNights.map((n) => n.score)))) : null,
+      baseline28d: sleepSummary.baseline,
+      periodShift
+    },
+    intake: computeRollingIntakeStats(intakeRows, windowDays),
+    body,
+    adherence: {
+      totalEntries: journalRows.length,
+      withOutcome,
+      counts,
+      followedOrAdaptedRate,
+      byTrigger
+    }
+  };
+}
+function formatPartnerReviewText(r) {
+  const lines2 = [];
+  lines2.push(`Review (${r.daysWindow}d: ${r.startDate} .. ${r.date})`);
+  lines2.push(`Sleep: ${r.sleep.nightsCount} nights, avg ${r.sleep.avgDurationMin !== null ? round12(r.sleep.avgDurationMin / 60) + "h" : "-"}, HR ${r.sleep.avgHrBpm ?? "-"}, HRV ${r.sleep.avgHrvMs ?? "-"}`);
+  lines2.push(`Intake: ${r.intake.loggedDays}/${r.daysWindow} days, avg ${r.intake.avgKcal ?? "-"} kcal / ${r.intake.avgProtein ?? "-"}g P / ${r.intake.avgSodium ?? "-"}mg Na`);
+  const d = r.body.deltas;
+  const deltaParts = [];
+  if (d.weightKg)
+    deltaParts.push(`weight ${d.weightKg.delta >= 0 ? "+" : ""}${d.weightKg.delta}kg`);
+  if (d.smmKg)
+    deltaParts.push(`SMM ${d.smmKg.delta >= 0 ? "+" : ""}${d.smmKg.delta}kg`);
+  if (d.bodyFatPct)
+    deltaParts.push(`BF ${d.bodyFatPct.delta >= 0 ? "+" : ""}${d.bodyFatPct.delta}%`);
+  if (d.waistCm)
+    deltaParts.push(`waist ${d.waistCm.delta >= 0 ? "+" : ""}${d.waistCm.delta}cm`);
+  lines2.push(`Body: ${r.body.workoutCount} workouts${deltaParts.length ? `, ${deltaParts.join(", ")}` : ""}`);
+  lines2.push(`Adherence: ${r.adherence.followedOrAdaptedRate !== null ? r.adherence.followedOrAdaptedRate + "%" : "-"} (${r.adherence.withOutcome}/${r.adherence.totalEntries} with outcome)`);
+  return lines2.join(`
+`);
+}
+
+// src/partner/cli.ts
+var PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails):
+  status [--date YYYY-MM-DD]
+  review [--days 7|90] [--date YYYY-MM-DD]
+
+  intake check [--items "food:grams,..."] [--file <json|->] [--name <n>] [--kcal <n> --protein <g> --fat <g> --carbs <g> --sodium <mg>] [--precision measured|label|estimated] [--date YYYY-MM-DD]
+  intake log   --slot breakfast|lunch|dinner|snack --mode assembly|onepot|cook|delivery|out|skip [--items "..."] [--file <json|->] [--name <n> --kcal <n> ...] [--precision ...] [--tags a,b] [--note "..."] [--deduct-inventory] [--date YYYY-MM-DD] [--time HH:MM]
+  intake today [--date YYYY-MM-DD]
+  intake fav list
+  intake fav add --name <n> --mode <m> [--slot <s>] [--items "..."] [--file <json|->] [--tags a,b] [--note "..."]
+  intake fav remove <id-or-name>
+
+  sleep ingest [--file <json|->] [--date YYYY-MM-DD --duration <min> --bedtime HH:MM --waketime HH:MM --score <n> --hr <bpm> --hrv <ms> --resp <rpm> --snore <min> --debt <min> --source <s> --tags a,b --exclude-from-baseline --note "..."]
+  sleep summary [--date YYYY-MM-DD]
+  sleep list [--days 14] [--date YYYY-MM-DD]
+
+  body workout --summary "..." [--rpe <1-10>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body checkin [--energy <1-5>] [--soreness <1-5>] [--mood "..."] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body measure --source dexa|tape|lab|scale|other [--weight <kg>] [--smm <kg>] [--bf <pct>] [--visceral <n>] [--waist <cm>] [--shoulder <cm>] [--chest <cm>] [--arm <cm>] [--rhr <bpm>] [--labs '{"ldl":95}'] [--note "..."] [--date YYYY-MM-DD]
+  body summary [--days 90] [--date YYYY-MM-DD]
+
+  journal record --trigger morning_brief|lunch_nudge|dinner_nudge|bedtime_nudge|anomaly_ask|reactive|review --action "..." [--proactive|--no-proactive] [--state-json '{}'] [--state-file <path>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  journal outcome <refId> --adherence followed|adapted|skipped|ignored [--note "..."] [--metrics '{}'] [--date YYYY-MM-DD]
+  journal list [--days 7] [--date YYYY-MM-DD]
+  journal guardrails [--date YYYY-MM-DD]`;
+var PARTNER_AREAS = new Set(["status", "review", "intake", "sleep", "body", "journal"]);
+var PARTNER_BOOL_FLAGS = new Set([
+  "json",
+  "help",
+  "deduct-inventory",
+  "deductInventory",
+  "exclude-from-baseline",
+  "excludeFromBaseline",
+  "proactive"
+]);
+function parseArgs(argv) {
+  const positional = [];
+  const flags = {};
+  let json = false;
+  let dir = dataDir();
+  for (let i = 0;i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok === "--json") {
+      json = true;
+      continue;
+    }
+    if (tok === "--dir" && i + 1 < argv.length) {
+      dir = argv[++i];
+      continue;
+    }
+    if (tok.startsWith("--no-")) {
+      const k = tok.slice(5);
+      if (k === "json")
+        json = false;
+      else if (k)
+        flags[k] = false;
+      continue;
+    }
+    if (tok.startsWith("--")) {
+      const eq = tok.indexOf("=");
+      if (eq !== -1) {
+        const k = tok.slice(2, eq);
+        const v = tok.slice(eq + 1);
+        if (k === "json")
+          json = v !== "false" && v !== "0";
+        else if (k === "dir")
+          dir = v;
+        else
+          flags[k] = v;
+      } else {
+        const k = tok.slice(2);
+        const next = argv[i + 1];
+        if (PARTNER_BOOL_FLAGS.has(k)) {
+          if (next === "true" || next === "false") {
+            flags[k] = next;
+            i++;
+          } else {
+            flags[k] = true;
+          }
+        } else if (next !== undefined && !next.startsWith("--")) {
+          flags[k] = next;
+          i++;
+        } else {
+          flags[k] = true;
+        }
+      }
+      continue;
+    }
+    positional.push(tok);
+  }
+  return { positional, flags, json, dir };
+}
+function strFlag2(flags, ...names) {
+  for (const n of names) {
+    const v = flags[n];
+    if (typeof v === "string" && v.trim())
+      return v.trim();
+  }
+  return;
+}
+function numFlag2(flags, ...names) {
+  const raw = strFlag2(flags, ...names);
+  if (raw === undefined)
+    return;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : undefined;
+}
+function boolFlag2(flags, ...names) {
+  for (const n of names) {
+    const v = flags[n];
+    if (v === undefined)
+      continue;
+    if (v === true || v === "true" || v === "1" || v === "yes")
+      return true;
+    if (v === false || v === "false" || v === "0" || v === "no")
+      return false;
+  }
+  return;
+}
+function listFlag2(flags, ...names) {
+  const raw = strFlag2(flags, ...names);
+  if (raw === undefined)
+    return;
+  return raw.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+}
+function readJsonPayload2(fileArg) {
+  const raw = fileArg === "-" ? readFileSync2(0, "utf8") : readFileSync2(fileArg, "utf8");
+  return JSON.parse(raw);
+}
+function readItemsFromFlags(flags) {
+  const items3 = [];
+  const fileArg = strFlag2(flags, "file");
+  if (fileArg) {
+    const parsed = readJsonPayload2(fileArg);
+    if (Array.isArray(parsed)) {
+      items3.push(...parsed);
+    } else if (isObject(parsed) && Array.isArray(parsed.items)) {
+      items3.push(...parsed.items);
+    } else if (isObject(parsed)) {
+      items3.push(parsed);
+    }
+  }
+  const inline = strFlag2(flags, "items");
+  if (inline)
+    items3.push(...parseInlineItems(inline));
+  const directKcal = numFlag2(flags, "kcal");
+  const directProtein = numFlag2(flags, "protein");
+  const directFat = numFlag2(flags, "fat");
+  const directCarbs = numFlag2(flags, "carbs");
+  const directSodium = numFlag2(flags, "sodium");
+  if (directKcal !== undefined || directProtein !== undefined || directFat !== undefined || directCarbs !== undefined || directSodium !== undefined) {
+    items3.push({
+      name: strFlag2(flags, "name") ?? "item",
+      ...numFlag2(flags, "grams") !== undefined ? { grams: numFlag2(flags, "grams") } : {},
+      kcal: directKcal ?? 0,
+      protein: directProtein ?? 0,
+      fat: directFat ?? 0,
+      carbs: directCarbs ?? 0,
+      sodium: directSodium ?? 0
+    });
+  }
+  return items3;
+}
+function assertEnum(val, allowed) {
+  if (!val || !allowed.includes(val))
+    return null;
+  return val;
+}
+async function runPartnerCommand(argv) {
+  const parsed = parseArgs(argv);
+  const [area, sub, sub2, ...rest] = parsed.positional;
+  const { flags, json, dir } = parsed;
+  if (flags.help && !sub) {
+    return printOutput(json, { help: PARTNER_HELP }, PARTNER_HELP);
+  }
+  const date = strFlag2(flags, "date") ?? localDate();
+  switch (area) {
+    case "status": {
+      const s = await buildPartnerStatus(dir, date);
+      return printOutput(json, s, formatPartnerStatusText(s));
+    }
+    case "review": {
+      const days = numFlag2(flags, "days") ?? 7;
+      const r = await buildPartnerReview(dir, days, date);
+      return printOutput(json, r, formatPartnerReviewText(r));
+    }
+    case "intake": {
+      if (sub === "check") {
+        const items3 = readItemsFromFlags(flags);
+        const precisionRaw = strFlag2(flags, "precision");
+        const precision = precisionRaw ? assertEnum(precisionRaw, INTAKE_PRECISIONS) ?? undefined : undefined;
+        if (precisionRaw && !precision) {
+          failOutput(json, `Invalid --precision "${precisionRaw}". Allowed: ${INTAKE_PRECISIONS.join(", ")}.`);
+        }
+        const res = await checkIntake({ date, items: items3, precision }, dir);
+        const textLines = [
+          `Check ${res.date}: candidate ${res.candidateTotals.kcal} kcal / ${res.candidateTotals.protein}g P / ${res.candidateTotals.fat}g F / ${res.candidateTotals.carbs}g C / ${res.candidateTotals.sodium}mg Na`,
+          `Projected today: ${res.projectedToday.kcal} kcal / ${res.projectedToday.protein}g P / ${res.projectedToday.sodium}mg Na` + (res.todayTargets ? ` | left: ${res.remainingAfter.kcal} kcal, ${res.remainingAfter.protein}g P, ${res.remainingAfter.sodiumRemaining}mg Na` : "")
+        ];
+        if (res.sodiumOverCap)
+          textLines.push("WARNING: sodium exceeds 2000mg cap.");
+        if (res.dislikesHit.length > 0)
+          textLines.push(`WARNING: dislikes hit: ${res.dislikesHit.join(", ")}`);
+        if (res.unresolved.length > 0)
+          textLines.push(`Unresolved: ${res.unresolved.join(", ")}`);
+        return printOutput(json, res, textLines.join(`
+`));
+      }
+      if (sub === "log") {
+        const slot = assertEnum(strFlag2(flags, "slot"), INTAKE_SLOTS);
+        if (!slot)
+          failOutput(json, `Missing/invalid --slot. Allowed: ${INTAKE_SLOTS.join(", ")}.`);
+        const mode = assertEnum(strFlag2(flags, "mode"), INTAKE_MODES);
+        if (!mode)
+          failOutput(json, `Missing/invalid --mode. Allowed: ${INTAKE_MODES.join(", ")}.`);
+        const precisionRaw = strFlag2(flags, "precision");
+        const precision = precisionRaw ? assertEnum(precisionRaw, INTAKE_PRECISIONS) ?? undefined : undefined;
+        if (precisionRaw && !precision) {
+          failOutput(json, `Invalid --precision "${precisionRaw}". Allowed: ${INTAKE_PRECISIONS.join(", ")}.`);
+        }
+        const items3 = readItemsFromFlags(flags);
+        const res = await logIntake({
+          date,
+          time: strFlag2(flags, "time"),
+          slot,
+          mode,
+          precision,
+          items: items3,
+          tags: listFlag2(flags, "tags"),
+          note: strFlag2(flags, "note"),
+          deductInventory: boolFlag2(flags, "deduct-inventory", "deductInventory") ?? false
+        }, dir);
+        const lines2 = [
+          `Logged ${res.entry.slot} (${res.entry.mode}, ${res.entry.precision}): ${res.entry.totals.kcal} kcal / ${res.entry.totals.protein}g P / ${res.entry.totals.sodium}mg Na`
+        ];
+        if (res.deducted.length > 0) {
+          lines2.push(`Inventory deducted: ${res.deducted.map((d) => `${d.foodId} -${d.deductedGrams}g (left ${d.remainingGrams}g)`).join(", ")}`);
+        }
+        if (res.unresolved.length > 0)
+          lines2.push(`Unresolved: ${res.unresolved.join(", ")}`);
+        return printOutput(json, res, lines2.join(`
+`));
+      }
+      if (sub === "today") {
+        const entries = await loadIntakeRange(date, date, dir);
+        const totals2 = sumMacros(entries.map((e) => e.totals));
+        const text = entries.length === 0 ? `No intake logged for ${date}.` : `${date}: ${totals2.kcal} kcal / ${totals2.protein}g P / ${totals2.sodium}mg Na (${entries.length} entries)
+` + entries.map((e) => `- ${e.slot} [${e.mode}/${e.precision}] ${e.totals.kcal} kcal, ${e.totals.protein}g P, ${e.totals.sodium}mg Na${e.note ? ` — ${e.note}` : ""}`).join(`
+`);
+        return printOutput(json, { date, totals: totals2, entries }, text);
+      }
+      if (sub === "fav") {
+        if (sub2 === "list" || !sub2) {
+          const items3 = await listFavorites(dir);
+          const text = items3.length === 0 ? "No favorite meals saved." : items3.map((f) => `- ${f.name} [${f.mode}] ${f.totals.kcal} kcal / ${f.totals.protein}g P (used ${f.usedCount}x)`).join(`
+`);
+          return printOutput(json, { count: items3.length, items: items3 }, text);
+        }
+        if (sub2 === "add") {
+          const name = strFlag2(flags, "name");
+          if (!name)
+            failOutput(json, "Missing --name for intake fav add.");
+          const mode = assertEnum(strFlag2(flags, "mode") ?? "assembly", INTAKE_MODES);
+          if (!mode)
+            failOutput(json, `Invalid --mode. Allowed: ${INTAKE_MODES.join(", ")}.`);
+          const slotRaw = strFlag2(flags, "slot");
+          const slot = slotRaw ? assertEnum(slotRaw, INTAKE_SLOTS) ?? undefined : undefined;
+          const res = await addFavorite({
+            name,
+            slot,
+            mode,
+            items: readItemsFromFlags(flags),
+            tags: listFlag2(flags, "tags"),
+            note: strFlag2(flags, "note")
+          }, dir);
+          return printOutput(json, res, `Saved favorite "${res.favorite.name}" (${res.favorite.totals.kcal} kcal / ${res.favorite.totals.protein}g P).`);
+        }
+        if (sub2 === "remove") {
+          const target = rest.join(" ").trim() || strFlag2(flags, "id", "name");
+          if (!target)
+            failOutput(json, "Usage: health-partner intake fav remove <id-or-name>");
+          const removed = await removeFavorite(target, dir);
+          if (!removed)
+            failOutput(json, `Favorite "${target}" not found.`);
+          return printOutput(json, { ok: true, removed }, `Removed favorite "${removed.name}".`);
+        }
+        return failOutput(json, `Unknown intake fav subcommand "${sub2}". Use: list, add, remove.`);
+      }
+      return failOutput(json, `Unknown intake subcommand "${sub ?? ""}". Use: check, log, today, fav.`);
+    }
+    case "sleep": {
+      if (sub === "ingest") {
+        let payload;
+        const fileArg = strFlag2(flags, "file");
+        if (fileArg) {
+          const raw = readJsonPayload2(fileArg);
+          if (!isObject(raw))
+            failOutput(json, "sleep ingest --file must contain a JSON object.");
+          payload = {
+            date: typeof raw.date === "string" ? raw.date : date,
+            durationMin: Number(raw.durationMin),
+            ...typeof raw.bedtime === "string" ? { bedtime: raw.bedtime } : {},
+            ...typeof raw.waketime === "string" ? { waketime: raw.waketime } : {},
+            ...typeof raw.score === "number" ? { score: raw.score } : {},
+            ...typeof raw.hrBpm === "number" ? { hrBpm: raw.hrBpm } : {},
+            ...typeof raw.hrvMs === "number" ? { hrvMs: raw.hrvMs } : {},
+            ...typeof raw.respRate === "number" ? { respRate: raw.respRate } : {},
+            ...typeof raw.snoreMin === "number" ? { snoreMin: raw.snoreMin } : {},
+            ...typeof raw.sleepDebtMin === "number" ? { sleepDebtMin: raw.sleepDebtMin } : {},
+            ...isObject(raw.stages) ? { stages: raw.stages } : {},
+            ...typeof raw.source === "string" ? { source: raw.source } : {},
+            ...Array.isArray(raw.tags) ? { tags: raw.tags.filter((x) => typeof x === "string") } : {},
+            ...raw.excludeFromBaseline === true ? { excludeFromBaseline: true } : {},
+            ...typeof raw.note === "string" ? { note: raw.note } : {}
+          };
+        } else {
+          const durationMin = numFlag2(flags, "duration", "durationMin");
+          if (durationMin === undefined)
+            failOutput(json, "Missing --duration <min> (or --file <json|->).");
+          payload = {
+            date,
+            durationMin,
+            bedtime: strFlag2(flags, "bedtime"),
+            waketime: strFlag2(flags, "waketime"),
+            score: numFlag2(flags, "score"),
+            hrBpm: numFlag2(flags, "hr", "hrBpm"),
+            hrvMs: numFlag2(flags, "hrv", "hrvMs"),
+            respRate: numFlag2(flags, "resp", "respRate"),
+            snoreMin: numFlag2(flags, "snore", "snoreMin"),
+            sleepDebtMin: numFlag2(flags, "debt", "sleepDebtMin"),
+            source: strFlag2(flags, "source"),
+            tags: listFlag2(flags, "tags"),
+            excludeFromBaseline: boolFlag2(flags, "exclude-from-baseline", "excludeFromBaseline"),
+            note: strFlag2(flags, "note")
+          };
+        }
+        const res = await ingestSleepNight(payload, dir);
+        return printOutput(json, res, `Ingested sleep ${res.night.date}: ${round12(res.night.durationMin / 60)}h, HR ${res.night.hrBpm ?? "-"}, HRV ${res.night.hrvMs ?? "-"}, debt ${res.night.sleepDebtMin ?? 0}m${res.summary.calibrating ? " (calibrating)" : ""}`);
+      }
+      if (sub === "summary" || !sub) {
+        const summary = await getSleepSummary(date, dir);
+        const text = !summary.latestNight ? "No sleep nights logged yet." : `Sleep ${summary.latestNight.date}${summary.calibrating ? " (calibrating)" : ""}: ${round12(summary.latestNight.durationMin / 60)}h, HR ${summary.latestNight.hrBpm ?? "-"} (base ${summary.baseline.hrBpm?.median ?? "-"}), HRV ${summary.latestNight.hrvMs ?? "-"} (base ${summary.baseline.hrvMs?.median ?? "-"}), 7d debt ${summary.rolling7d.cumulativeDebtMin}m`;
+        return printOutput(json, summary, text);
+      }
+      if (sub === "list") {
+        const days = numFlag2(flags, "days") ?? 14;
+        const nights = await listSleepNights(days, date, dir);
+        const text = nights.length === 0 ? "No sleep nights in range." : nights.map((n) => `${n.date}: ${round12(n.durationMin / 60)}h, bed ${n.bedtime ?? "-"}, HR ${n.hrBpm ?? "-"}, HRV ${n.hrvMs ?? "-"}, debt ${n.sleepDebtMin ?? 0}m`).join(`
+`);
+        return printOutput(json, { count: nights.length, nights }, text);
+      }
+      return failOutput(json, `Unknown sleep subcommand "${sub}". Use: ingest, summary, list.`);
+    }
+    case "body": {
+      if (sub === "workout") {
+        const summary = strFlag2(flags, "summary");
+        if (!summary)
+          failOutput(json, "Missing --summary for body workout.");
+        const event = await logWorkout({
+          date,
+          summary,
+          rpe: numFlag2(flags, "rpe"),
+          tags: listFlag2(flags, "tags"),
+          note: strFlag2(flags, "note")
+        }, dir);
+        return printOutput(json, event, `Logged workout ${event.date}: ${event.summary}${event.rpe !== undefined ? ` (RPE ${event.rpe})` : ""}`);
+      }
+      if (sub === "checkin") {
+        const event = await logCheckin({
+          date,
+          energy: numFlag2(flags, "energy"),
+          soreness: numFlag2(flags, "soreness"),
+          mood: strFlag2(flags, "mood"),
+          tags: listFlag2(flags, "tags"),
+          note: strFlag2(flags, "note")
+        }, dir);
+        return printOutput(json, event, `Logged checkin ${event.date}: energy=${event.energy ?? "-"} soreness=${event.soreness ?? "-"} mood=${event.mood ?? "-"}`);
+      }
+      if (sub === "measure") {
+        const source = assertEnum(strFlag2(flags, "source") ?? "other", BODY_MEASURE_SOURCES);
+        if (!source)
+          failOutput(json, `Invalid --source. Allowed: ${BODY_MEASURE_SOURCES.join(", ")}.`);
+        let labs;
+        const labsRaw = strFlag2(flags, "labs");
+        if (labsRaw) {
+          const parsedLabs = JSON.parse(labsRaw);
+          if (isObject(parsedLabs))
+            labs = parsedLabs;
+        }
+        const res = await logMeasurement({
+          date,
+          source,
+          weightKg: numFlag2(flags, "weight", "weightKg"),
+          smmKg: numFlag2(flags, "smm", "smmKg"),
+          bodyFatPct: numFlag2(flags, "bf", "bodyFatPct"),
+          visceralFat: numFlag2(flags, "visceral", "visceralFat"),
+          waistCm: numFlag2(flags, "waist", "waistCm"),
+          shoulderCm: numFlag2(flags, "shoulder", "shoulderCm"),
+          chestCm: numFlag2(flags, "chest", "chestCm"),
+          armCm: numFlag2(flags, "arm", "armCm"),
+          rhrBpm: numFlag2(flags, "rhr", "rhrBpm"),
+          labs,
+          note: strFlag2(flags, "note")
+        }, dir);
+        return printOutput(json, res, `Logged ${res.event.source} measure ${res.event.date}${res.profileWeightSynced ? " (synced profile weight)" : ""}`);
+      }
+      if (sub === "summary" || !sub) {
+        const days = numFlag2(flags, "days") ?? 90;
+        const s = await loadBodySummary(date, days, dir);
+        const parts = [`Body (${days}d): ${s.workoutCount} workouts`];
+        if (s.deltas.weightKg)
+          parts.push(`weight ${s.deltas.weightKg.latestValue}kg (${s.deltas.weightKg.delta >= 0 ? "+" : ""}${s.deltas.weightKg.delta})`);
+        if (s.deltas.smmKg)
+          parts.push(`SMM ${s.deltas.smmKg.latestValue}kg (${s.deltas.smmKg.delta >= 0 ? "+" : ""}${s.deltas.smmKg.delta})`);
+        if (s.deltas.waistCm)
+          parts.push(`waist ${s.deltas.waistCm.latestValue}cm (${s.deltas.waistCm.delta >= 0 ? "+" : ""}${s.deltas.waistCm.delta})`);
+        return printOutput(json, s, parts.join(" | "));
+      }
+      return failOutput(json, `Unknown body subcommand "${sub}". Use: workout, checkin, measure, summary.`);
+    }
+    case "journal": {
+      if (sub === "record") {
+        const trigger = assertEnum(strFlag2(flags, "trigger"), JOURNAL_TRIGGERS);
+        if (!trigger)
+          failOutput(json, `Missing/invalid --trigger. Allowed: ${JOURNAL_TRIGGERS.join(", ")}.`);
+        const action = strFlag2(flags, "action");
+        if (!action)
+          failOutput(json, "Missing --action for journal record.");
+        let stateSnapshot;
+        const stateFile = strFlag2(flags, "state-file", "stateFile");
+        const stateJson = strFlag2(flags, "state-json", "stateJson");
+        if (stateFile) {
+          const raw = readJsonPayload2(stateFile);
+          if (isObject(raw))
+            stateSnapshot = raw;
+        } else if (stateJson) {
+          const raw = JSON.parse(stateJson);
+          if (isObject(raw))
+            stateSnapshot = raw;
+        }
+        const record = await recordJournal({
+          date,
+          trigger,
+          proactive: boolFlag2(flags, "proactive"),
+          action,
+          stateSnapshot,
+          tags: listFlag2(flags, "tags"),
+          note: strFlag2(flags, "note")
+        }, dir);
+        return printOutput(json, record, `Recorded journal ${record.id} [${record.trigger}]: ${record.action}`);
+      }
+      if (sub === "outcome") {
+        const refId = sub2 ?? strFlag2(flags, "ref", "id");
+        if (!refId)
+          failOutput(json, "Usage: health-partner journal outcome <refId> --adherence followed|adapted|skipped|ignored");
+        const adherence = assertEnum(strFlag2(flags, "adherence"), JOURNAL_ADHERENCES);
+        if (!adherence)
+          failOutput(json, `Missing/invalid --adherence. Allowed: ${JOURNAL_ADHERENCES.join(", ")}.`);
+        let metrics;
+        const mRaw = strFlag2(flags, "metrics");
+        if (mRaw) {
+          const parsedM = JSON.parse(mRaw);
+          if (isObject(parsedM))
+            metrics = parsedM;
+        }
+        const res = await recordJournalOutcome({
+          refId,
+          date,
+          adherence,
+          note: strFlag2(flags, "note"),
+          metrics
+        }, dir);
+        return printOutput(json, res, `Recorded outcome for ${refId}: ${adherence}${res.found ? "" : " (warning: refId not found in last 180d)"}`);
+      }
+      if (sub === "list") {
+        const days = numFlag2(flags, "days") ?? 7;
+        const rows = await loadResolvedJournal(addDays(date, -(Math.max(1, days) - 1)), date, dir);
+        const text = rows.length === 0 ? "No journal entries in range." : rows.map((r) => `- ${r.date} ${r.id} [${r.trigger}] ${r.action}${r.outcome ? ` -> ${r.outcome.adherence}` : ""}`).join(`
+`);
+        return printOutput(json, { count: rows.length, entries: rows }, text);
+      }
+      if (sub === "guardrails" || !sub) {
+        const [entries7d, todayIntake] = await Promise.all([
+          loadResolvedJournal(addDays(date, -6), date, dir),
+          loadIntakeRange(date, date, dir)
+        ]);
+        const g3 = computeGuardrails(entries7d, todayIntake, date);
+        const openSlots = Object.values(g3.slots).filter((s) => !s.satisfied).map((s) => `${s.slot}(${s.defaultTime})`).join(", ");
+        const text = `Guardrails ${g3.date}: proactive ${g3.dailyProactiveCount}/${g3.dailyProactiveLimit} | open: ${openSlots || "none"} | anomalyAsk: ${g3.anomalyAsk.canAsk ? "ok" : g3.anomalyAsk.reason}`;
+        return printOutput(json, g3, text);
+      }
+      return failOutput(json, `Unknown journal subcommand "${sub}". Use: record, outcome, list, guardrails.`);
+    }
+    default:
+      return failOutput(json, `Unknown partner area "${area}".`);
+  }
+}
+
 // src/cli.ts
-var ROOT_HELP = `health-partner — Deterministic personal health and cooking harness
+var ROOT_HELP = `health-partner — Deterministic personal health facts, measurement & ledger harness
 
 Usage:
   health-partner [--json] [--dir <dataDir>] <area> <command> ...
 
-Areas:
+${PARTNER_HELP}
+
+Shared & legacy areas:
   profile   Shared personal biometrics, goals, training days, and weight log
-  cooking   Meal planning, batch prep voice scheduler, shopping, and USDA nutrition
+  cooking   Legacy meal-prep planner & offline USDA database (frozen; use intake for daily logging)
 
 ${COOKING_HELP}`;
 async function main() {
-  const args = parseCliArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const args = parseCliArgs(argv);
   const [area, ...rest] = args.positional;
-  if (!area || area === "help" || args.flags.help && area !== "profile" && area !== "cooking") {
+  if (!area || area === "help" || args.flags.help && area !== "profile" && area !== "cooking" && !PARTNER_AREAS.has(area)) {
     printOutput(args.json, { help: ROOT_HELP }, ROOT_HELP);
+    return;
+  }
+  if (PARTNER_AREAS.has(area)) {
+    await runPartnerCommand(argv);
     return;
   }
   const subArgs = { ...args, positional: rest };
@@ -19861,7 +21740,7 @@ async function main() {
     await runCookingCommand(subArgs);
     return;
   }
-  failOutput(args.json, `Unknown area "${area}". Available: profile, cooking.`);
+  failOutput(args.json, `Unknown area "${area}". Available: status, review, intake, sleep, body, journal, profile, cooking.`);
 }
 main().catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);

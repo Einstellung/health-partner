@@ -17,6 +17,22 @@ export function versionsDir(root = dataDir()): string {
   return join(cookingDir(root), "versions");
 }
 
+export function intakeDir(root = dataDir()): string {
+  return join(root, "intake");
+}
+
+export function sleepDir(root = dataDir()): string {
+  return join(root, "sleep");
+}
+
+export function bodyDir(root = dataDir()): string {
+  return join(root, "body");
+}
+
+export function journalDir(root = dataDir()): string {
+  return join(root, "journal");
+}
+
 /** Save a JSON snapshot before mutating state so `undo` can restore it exactly. */
 export async function saveSnapshot(tag: string, payload: unknown, root = dataDir()): Promise<string> {
   const dir = versionsDir(root);
