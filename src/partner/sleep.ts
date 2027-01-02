@@ -2,10 +2,8 @@
 // Indexed strictly by WAKE date YYYY-MM-DD so cross-midnight bedtimes never mis-attribute.
 // Pure math only — no hardcoded readiness/tier coaching rules.
 
-import { join } from "node:path";
 import { addDays, daysBetween, localDate } from "../shared/day";
-import { isObject, readJsonFile, writeJsonAtomic } from "../shared/json";
-import { sleepDir } from "../shared/store";
+import { withPartnerDb } from "./db";
 import {
   bedtimeRelativeMinutes,
   computeBaseline,
@@ -22,18 +20,30 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const BASELINE_WINDOW_DAYS = 28;
 const MIN_BASELINE_NIGHTS = 7;
 
-interface SleepFile {
-  version: 1;
-  nights: Record<string, SleepNight>;
-  updatedAt: string;
+interface SleepRow {
+  date: string;
+  bedtime: string | null;
+  waketime: string | null;
+  duration_min: number;
+  score: number | null;
+  hr_bpm: number | null;
+  hrv_ms: number | null;
+  resp_rate: number | null;
+  snore_min: number | null;
+  sleep_debt_min: number | null;
+  deep_min: number | null;
+  rem_min: number | null;
+  light_min: number | null;
+  awake_min: number | null;
+  source: string;
+  tags_json: string;
+  exclude_from_baseline: number;
+  note: string | null;
+  updated_at: string;
 }
 
-function nightsPath(root?: string): string {
-  return join(sleepDir(root), "nights.json");
-}
-
-function cleanStages(raw: unknown): SleepStages | undefined {
-  if (!isObject(raw)) return undefined;
+function cleanStages(raw: SleepStages | undefined): SleepStages | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
   const out: SleepStages = {};
   if (typeof raw.deepMin === "number" && Number.isFinite(raw.deepMin)) out.deepMin = Math.round(raw.deepMin);
   if (typeof raw.remMin === "number" && Number.isFinite(raw.remMin)) out.remMin = Math.round(raw.remMin);
@@ -42,52 +52,94 @@ function cleanStages(raw: unknown): SleepStages | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function parseSleepNight(raw: unknown): SleepNight | null {
-  if (!isObject(raw)) return null;
-  if (typeof raw.date !== "string" || !DATE_RE.test(raw.date)) return null;
-  if (typeof raw.durationMin !== "number" || !Number.isFinite(raw.durationMin) || raw.durationMin <= 0) return null;
-  const stages = cleanStages(raw.stages);
+function rowToSleepNight(r: SleepRow): SleepNight {
+  const stages: SleepStages = {};
+  if (r.deep_min !== null) stages.deepMin = r.deep_min;
+  if (r.rem_min !== null) stages.remMin = r.rem_min;
+  if (r.light_min !== null) stages.lightMin = r.light_min;
+  if (r.awake_min !== null) stages.awakeMin = r.awake_min;
+
+  let tags: string[] = [];
+  try {
+    const parsed = JSON.parse(r.tags_json) as unknown;
+    if (Array.isArray(parsed)) tags = normalizeTags(parsed.filter((x): x is string => typeof x === "string"));
+  } catch {
+    tags = [];
+  }
+
   return {
-    date: raw.date,
-    ...(typeof raw.bedtime === "string" && raw.bedtime.trim() ? { bedtime: raw.bedtime.trim() } : {}),
-    ...(typeof raw.waketime === "string" && raw.waketime.trim() ? { waketime: raw.waketime.trim() } : {}),
-    durationMin: Math.round(raw.durationMin),
-    ...(typeof raw.score === "number" && Number.isFinite(raw.score) ? { score: round1(raw.score) } : {}),
-    ...(typeof raw.hrBpm === "number" && Number.isFinite(raw.hrBpm) ? { hrBpm: round1(raw.hrBpm) } : {}),
-    ...(typeof raw.hrvMs === "number" && Number.isFinite(raw.hrvMs) ? { hrvMs: round1(raw.hrvMs) } : {}),
-    ...(typeof raw.respRate === "number" && Number.isFinite(raw.respRate) ? { respRate: round1(raw.respRate) } : {}),
-    ...(typeof raw.snoreMin === "number" && Number.isFinite(raw.snoreMin) ? { snoreMin: round1(raw.snoreMin) } : {}),
-    ...(typeof raw.sleepDebtMin === "number" && Number.isFinite(raw.sleepDebtMin)
-      ? { sleepDebtMin: round1(raw.sleepDebtMin) }
-      : {}),
-    ...(stages ? { stages } : {}),
-    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim() : "eight_sleep",
-    tags: Array.isArray(raw.tags) ? normalizeTags(raw.tags.filter((x): x is string => typeof x === "string")) : [],
-    ...(raw.excludeFromBaseline === true ? { excludeFromBaseline: true } : {}),
-    ...(typeof raw.note === "string" && raw.note.trim() ? { note: raw.note.trim() } : {}),
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
+    date: r.date,
+    ...(r.bedtime ? { bedtime: r.bedtime } : {}),
+    ...(r.waketime ? { waketime: r.waketime } : {}),
+    durationMin: Math.round(r.duration_min),
+    ...(r.score !== null ? { score: round1(r.score) } : {}),
+    ...(r.hr_bpm !== null ? { hrBpm: round1(r.hr_bpm) } : {}),
+    ...(r.hrv_ms !== null ? { hrvMs: round1(r.hrv_ms) } : {}),
+    ...(r.resp_rate !== null ? { respRate: round1(r.resp_rate) } : {}),
+    ...(r.snore_min !== null ? { snoreMin: round1(r.snore_min) } : {}),
+    ...(r.sleep_debt_min !== null ? { sleepDebtMin: round1(r.sleep_debt_min) } : {}),
+    ...(Object.keys(stages).length > 0 ? { stages } : {}),
+    source: r.source || "eight_sleep",
+    tags,
+    ...(r.exclude_from_baseline === 1 ? { excludeFromBaseline: true } : {}),
+    ...(r.note ? { note: r.note } : {}),
+    updatedAt: r.updated_at,
   };
+}
+
+function upsertSleepNightSql(
+  db: Parameters<Parameters<typeof withPartnerDb>[1]>[0],
+  night: SleepNight,
+): void {
+  db.prepare(`
+    INSERT OR REPLACE INTO sleep_nights (
+      date, bedtime, waketime, duration_min, score, hr_bpm, hrv_ms, resp_rate,
+      snore_min, sleep_debt_min, deep_min, rem_min, light_min, awake_min,
+      source, tags_json, exclude_from_baseline, note, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    night.date,
+    night.bedtime ?? null,
+    night.waketime ?? null,
+    night.durationMin,
+    night.score ?? null,
+    night.hrBpm ?? null,
+    night.hrvMs ?? null,
+    night.respRate ?? null,
+    night.snoreMin ?? null,
+    night.sleepDebtMin ?? null,
+    night.stages?.deepMin ?? null,
+    night.stages?.remMin ?? null,
+    night.stages?.lightMin ?? null,
+    night.stages?.awakeMin ?? null,
+    night.source,
+    JSON.stringify(night.tags),
+    night.excludeFromBaseline ? 1 : 0,
+    night.note ?? null,
+    night.updatedAt,
+  );
 }
 
 export async function loadSleepNights(root?: string): Promise<Record<string, SleepNight>> {
-  const raw = await readJsonFile(nightsPath(root));
-  if (!isObject(raw) || !isObject(raw.nights)) return {};
-  const nights: Record<string, SleepNight> = {};
-  for (const [k, v] of Object.entries(raw.nights)) {
-    const parsed = parseSleepNight(v);
-    if (parsed && parsed.date === k) nights[k] = parsed;
-    else if (parsed) nights[parsed.date] = parsed;
-  }
-  return nights;
+  return withPartnerDb(root, (db) => {
+    const rows = db.query("SELECT * FROM sleep_nights ORDER BY date").all() as SleepRow[];
+    const nights: Record<string, SleepNight> = {};
+    for (const r of rows) {
+      nights[r.date] = rowToSleepNight(r);
+    }
+    return nights;
+  });
 }
 
 export async function saveSleepNights(nights: Record<string, SleepNight>, root?: string): Promise<void> {
-  const file: SleepFile = {
-    version: 1,
-    nights,
-    updatedAt: new Date().toISOString(),
-  };
-  await writeJsonAtomic(nightsPath(root), file);
+  withPartnerDb(root, (db) => {
+    const tx = db.transaction(() => {
+      for (const n of Object.values(nights)) {
+        upsertSleepNightSql(db, n);
+      }
+    });
+    tx();
+  });
 }
 
 export interface SleepNightInput {
@@ -231,7 +283,6 @@ export async function ingestSleepNight(
   if (durationMin === undefined || durationMin <= 0) {
     throw new Error("durationMin must be a positive number of minutes.");
   }
-  const nights = await loadSleepNights(root);
   const night: SleepNight = {
     date: input.date,
     ...(input.bedtime?.trim() ? { bedtime: input.bedtime.trim() } : {}),
@@ -250,12 +301,17 @@ export async function ingestSleepNight(
     ...(input.note?.trim() ? { note: input.note.trim() } : {}),
     updatedAt: new Date().toISOString(),
   };
-  nights[night.date] = night;
-  await saveSleepNights(nights, root);
-  return {
-    night,
-    summary: computeSleepSummary(nights, night.date),
-  };
+
+  return withPartnerDb(root, (db) => {
+    upsertSleepNightSql(db, night);
+    const rows = db.query("SELECT * FROM sleep_nights ORDER BY date").all() as SleepRow[];
+    const nights: Record<string, SleepNight> = {};
+    for (const r of rows) nights[r.date] = rowToSleepNight(r);
+    return {
+      night,
+      summary: computeSleepSummary(nights, night.date),
+    };
+  });
 }
 
 export async function getSleepSummary(

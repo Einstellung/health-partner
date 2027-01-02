@@ -1,4 +1,5 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
+// @bun
 
 // src/shared/format.ts
 function printOutput(jsonMode, payload, text) {
@@ -28,12 +29,12 @@ function failOutput(jsonMode, message, details, code = 1) {
 }
 
 // src/cooking/cli.ts
-import { readFileSync } from "node:fs";
+import { readFileSync } from "fs";
 
 // src/shared/store.ts
-import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdir, readdir, readFile, unlink, writeFile } from "fs/promises";
+import { homedir } from "os";
+import { join, resolve } from "path";
 var MAX_SNAPSHOTS = 20;
 function dataDir() {
   const env = process.env.HEALTH_PARTNER_DIR?.trim();
@@ -45,17 +46,8 @@ function cookingDir(root = dataDir()) {
 function versionsDir(root = dataDir()) {
   return join(cookingDir(root), "versions");
 }
-function intakeDir(root = dataDir()) {
-  return join(root, "intake");
-}
-function sleepDir(root = dataDir()) {
-  return join(root, "sleep");
-}
-function bodyDir(root = dataDir()) {
-  return join(root, "body");
-}
-function journalDir(root = dataDir()) {
-  return join(root, "journal");
+function dbPath(root = dataDir()) {
+  return join(root, "health.db");
 }
 async function saveSnapshot(tag, payload, root = dataDir()) {
   const dir = versionsDir(root);
@@ -239,7 +231,7 @@ function parseComponentDraft(raw) {
 }
 
 // src/cooking/ops.ts
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash2 } from "crypto";
 
 // src/shared/day.ts
 var DAY_MS = 86400000;
@@ -275,8 +267,8 @@ function isoWeekday(date) {
 }
 
 // src/shared/json.ts
-import { appendFile, mkdir as mkdir2, readFile as readFile2, rename, writeFile as writeFile2 } from "node:fs/promises";
-import { dirname } from "node:path";
+import { appendFile, mkdir as mkdir2, readFile as readFile2, rename, writeFile as writeFile2 } from "fs/promises";
+import { dirname } from "path";
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
@@ -299,35 +291,9 @@ async function writeJsonAtomic(path, value) {
   await writeFile2(tmp, body, "utf8");
   await rename(tmp, path);
 }
-async function appendJsonlLine(path, value) {
-  await mkdir2(dirname(path), { recursive: true });
-  await appendFile(path, JSON.stringify(value) + `
-`, "utf8");
-}
-async function readJsonlFile(path) {
-  let raw;
-  try {
-    raw = await readFile2(path, "utf8");
-  } catch (err) {
-    const code = err?.code;
-    if (code === "ENOENT")
-      return [];
-    throw err;
-  }
-  const out = [];
-  for (const line of raw.split(/\r?\n/)) {
-    const trimmed = line.trim();
-    if (!trimmed)
-      continue;
-    try {
-      out.push(JSON.parse(trimmed));
-    } catch {}
-  }
-  return out;
-}
 
 // src/shared/profile.ts
-import { join as join2 } from "node:path";
+import { join as join2 } from "path";
 function profilePath(root = dataDir()) {
   return join2(root, "profile.json");
 }
@@ -409,31 +375,31 @@ var tw = (code, name) => ({ kind: "tw", code, name });
 var usda = (fdcId, name) => ({ kind: "usda", fdcId, dataset: "SR Legacy", name });
 var herb = () => ({ category: "produce", keeps: "d3-5", roles: ["sauce"], minG: 1, maxG: 15, tags: [], addedSugar: 0 });
 var ADDED_FOODS = [
-  { id: "salt", zh: "盐", aliases: ["食盐", "精盐"], en: "salt", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 0, protein: 0, fat: 0, carbs: 0, minG: 0.5, maxG: 5, tags: [], sodium: 38758, addedSugar: 0, source: usda(173468, "Salt, table") },
-  { id: "lemon", zh: "柠檬", aliases: ["鲜柠檬", "柠檬汁"], en: "lemon", roles: ["sauce"], category: "produce", keeps: "w2plus", kcal: 29, protein: 1.1, fat: 0.3, carbs: 9.3, minG: 5, maxG: 60, tags: [], sodium: 2, addedSugar: 0, piece: { grams: 84, label: "个" }, source: usda(167746, "Lemons, raw, without peel") },
-  { id: "lime", zh: "青柠", aliases: ["青柠檬", "青柠汁"], en: "lime", roles: ["sauce"], category: "produce", keeps: "w2plus", kcal: 30, protein: 0.7, fat: 0.2, carbs: 10.5, minG: 5, maxG: 60, tags: [], sodium: 2, addedSugar: 0, piece: { grams: 67, label: "个" }, source: usda(168155, "Limes, raw") },
-  { id: "light_coconut_milk", zh: "低脂椰浆", aliases: ["淡椰浆", "低脂椰奶", "椰浆"], en: "coconut milk", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 61, protein: 0.4, fat: 6, carbs: 1.3, minG: 30, maxG: 200, tags: [], sodium: 40, addedSugar: 0.8, source: { kind: "label", note: "Tesco Light Coconut Milk, UK label per 100 g (Open Food Facts 5054269746730)" } },
-  { id: "crushed_tomatoes", zh: "番茄碎罐头", aliases: ["罐头番茄碎", "碎番茄罐头", "番茄罐头"], en: "tinned tomatoes", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 32, protein: 1.6, fat: 0.3, carbs: 7.3, minG: 50, maxG: 300, tags: [], sodium: 186, addedSugar: 0, source: usda(170501, "Tomatoes, crushed, canned") },
-  { id: "low_sodium_stock", zh: "低钠鸡汤（高汤）", aliases: ["低钠高汤", "低盐高汤", "低钠鸡高汤"], en: "chicken stock", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 16, protein: 2, fat: 0.6, carbs: 1.2, minG: 50, maxG: 500, tags: ["poultry"], sodium: 30, addedSugar: 0.1, source: usda(171609, "Soup, chicken broth, low sodium, canned") },
-  { id: "stock_paste", zh: "浓缩高汤膏", aliases: ["浓汤膏", "高汤膏", "浓汤宝", "高汤浓缩膏", "bouillon paste", "stock paste"], en: "chicken stock paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 250, protein: 8.3, fat: 6, carbs: 33.3, minG: 1, maxG: 15, defaultG: 3, tags: ["poultry"], sodium: 8667, addedSugar: 16.7, source: { kind: "label", note: "Better Than Bouillon Organic Reduced Sodium Roasted Chicken Base, jarred paste, label per 100 g (Open Food Facts 0098308242673); the label rounds fat to 0 per 6 g teaspoon, 6 g per 100 g (0.4 g a teaspoon) is the amount that makes its 15 kcal a teaspoon add up" } },
-  { id: "red_lentils_dry", zh: "红扁豆（干）", aliases: ["红小扁豆", "红兵豆"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 358, protein: 23.9, fat: 2.2, carbs: 63.1, minG: 30, maxG: 120, tags: [], sodium: 7, addedSugar: 0, proteinCategory: "legume", source: usda(174284, "Lentils, pink or red, raw") },
-  { id: "lentils_dry", zh: "绿扁豆（干）", aliases: ["棕扁豆", "褐扁豆", "兵豆", "小扁豆"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 352, protein: 24.6, fat: 1.1, carbs: 63.4, minG: 30, maxG: 120, tags: [], sodium: 6, addedSugar: 0, proteinCategory: "legume", source: usda(172420, "Lentils, raw") },
-  { id: "chickpeas_dry", zh: "干鹰嘴豆", aliases: ["鹰嘴豆干", "干鸡心豆", "干埃及豆"], en: "chickpeas", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 378, protein: 20.5, fat: 6, carbs: 63, minG: 30, maxG: 120, tags: [], sodium: 24, addedSugar: 0, proteinCategory: "legume", source: usda(173756, "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw") },
-  { id: "kidney_beans_dry", zh: "干红芸豆", aliases: ["红芸豆干", "干红腰豆", "干芸豆"], en: "kidney beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 333, protein: 23.6, fat: 0.8, carbs: 60, minG: 30, maxG: 120, tags: [], sodium: 24, addedSugar: 0, proteinCategory: "legume", source: usda(175193, "Beans, kidney, all types, mature seeds, raw") },
-  { id: "feta", zh: "菲达奶酪", aliases: ["菲达", "希腊白奶酪"], en: "feta", roles: ["dairy", "fat"], category: "dairy", keeps: "w1", kcal: 265, protein: 14.2, fat: 21.5, carbs: 3.9, minG: 10, maxG: 40, tags: ["dairy"], sodium: 1139, addedSugar: 0, proteinCategory: "dairy", source: usda(173420, "Cheese, feta") },
-  { id: "corn_tortilla", zh: "玉米饼皮", aliases: ["玉米薄饼", "墨西哥玉米饼"], en: "corn tortillas", roles: ["staple"], category: "grains", keeps: "w1", kcal: 218, protein: 5.7, fat: 2.9, carbs: 44.6, minG: 24, maxG: 150, tags: [], sodium: 45, addedSugar: 0, piece: { grams: 24, label: "张" }, source: usda(175036, "Tortillas, ready-to-bake or -fry, corn") },
-  { id: "breadcrumbs", zh: "面包糠", aliases: ["面包屑", "日式面包糠"], en: "breadcrumbs", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 395, protein: 13.4, fat: 5.3, carbs: 72, minG: 5, maxG: 30, tags: ["gluten"], sodium: 732, addedSugar: 6.2, source: usda(174928, "Bread, crumbs, dry, grated, plain") },
-  { id: "sesame_seeds", zh: "芝麻", aliases: ["白芝麻", "黑芝麻", "熟芝麻"], en: "sesame seed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 17.7, fat: 49.7, carbs: 23.5, minG: 2, maxG: 15, defaultG: 5, tags: [], sodium: 11, addedSugar: 0, source: usda(170150, "Seeds, sesame seeds, whole, dried") },
-  { id: "cornstarch", zh: "玉米淀粉", aliases: ["淀粉", "太白粉", "生粉", "芡粉"], en: "cornstarch", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 381, protein: 0.3, fat: 0.1, carbs: 91.3, minG: 1, maxG: 10, tags: [], sodium: 9, addedSugar: 0, source: usda(169698, "Cornstarch") },
-  { id: "black_soybean_dry", zh: "黑豆（干）", aliases: ["黑大豆", "青仁黑豆"], en: "dried black soybeans", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 340, protein: 37, fat: 14.2, carbs: 33.7, minG: 5, maxG: 60, tags: ["soy"], sodium: 4, addedSugar: 0, proteinCategory: "soy", source: tw("H0605101", "青仁黑豆") },
-  { id: "adzuki_beans_dry", zh: "红豆（干）", aliases: ["赤小豆", "红小豆", "赤豆"], en: "dried adzuki beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 290, protein: 20.9, fat: 0.6, carbs: 61.5, minG: 5, maxG: 100, tags: [], sodium: 1, addedSugar: 0, proteinCategory: "legume", source: tw("H0405101", "紅豆") },
-  { id: "red_dates_dried", zh: "红枣（干）", aliases: ["干红枣", "大枣", "枣干"], en: "dried red dates", roles: ["fruit"], category: "pantry", keeps: "pantry", kcal: 281, protein: 4.7, fat: 0.5, carbs: 72.5, minG: 5, maxG: 40, tags: [], sodium: 5, addedSugar: 0, source: usda(168152, "Jujube, Chinese, fresh, dried") },
-  { id: "basa_fillet", zh: "龙利鱼", aliases: ["巴沙鱼", "巴沙鱼片", "冷冻龙利鱼", "龙利鱼片", "鲶鱼片"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 18.6, fat: 1.8, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], sodium: 27, addedSugar: 0, proteinCategory: "seafood", source: { kind: "label", note: "USDA FDC Branded 2099832, swai (Pangasius hypophthalmus) fillets, per 100 g; ingredient list is the fish only" } },
-  { id: "coriander", zh: "香菜", aliases: ["芫荽", "鲜香菜"], en: "coriander", ...herb(), kcal: 23, protein: 2.1, fat: 0.5, carbs: 3.7, sodium: 46, source: usda(169997, "Coriander (cilantro) leaves, raw") },
-  { id: "parsley", zh: "欧芹", aliases: ["洋香菜", "巴西里", "鲜欧芹"], en: "parsley", ...herb(), kcal: 36, protein: 3, fat: 0.8, carbs: 6.3, sodium: 56, source: usda(170416, "Parsley, fresh") },
-  { id: "basil", zh: "罗勒", aliases: ["鲜罗勒", "甜罗勒"], en: "basil", ...herb(), kcal: 23, protein: 3.2, fat: 0.6, carbs: 2.7, sodium: 4, source: usda(172232, "Basil, fresh") },
-  { id: "dill", zh: "莳萝（鲜）", aliases: ["鲜莳萝"], en: "dill", ...herb(), kcal: 43, protein: 3.5, fat: 1.1, carbs: 7, sodium: 61, source: usda(172233, "Dill weed, fresh") },
-  { id: "mint", zh: "薄荷", aliases: ["鲜薄荷", "留兰香"], en: "mint", ...herb(), kcal: 44, protein: 3.3, fat: 0.7, carbs: 8.4, sodium: 30, source: usda(173475, "Spearmint, fresh") }
+  { id: "salt", zh: "\u76D0", aliases: ["\u98DF\u76D0", "\u7CBE\u76D0"], en: "salt", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 0, protein: 0, fat: 0, carbs: 0, minG: 0.5, maxG: 5, tags: [], sodium: 38758, addedSugar: 0, source: usda(173468, "Salt, table") },
+  { id: "lemon", zh: "\u67E0\u6AAC", aliases: ["\u9C9C\u67E0\u6AAC", "\u67E0\u6AAC\u6C41"], en: "lemon", roles: ["sauce"], category: "produce", keeps: "w2plus", kcal: 29, protein: 1.1, fat: 0.3, carbs: 9.3, minG: 5, maxG: 60, tags: [], sodium: 2, addedSugar: 0, piece: { grams: 84, label: "\u4E2A" }, source: usda(167746, "Lemons, raw, without peel") },
+  { id: "lime", zh: "\u9752\u67E0", aliases: ["\u9752\u67E0\u6AAC", "\u9752\u67E0\u6C41"], en: "lime", roles: ["sauce"], category: "produce", keeps: "w2plus", kcal: 30, protein: 0.7, fat: 0.2, carbs: 10.5, minG: 5, maxG: 60, tags: [], sodium: 2, addedSugar: 0, piece: { grams: 67, label: "\u4E2A" }, source: usda(168155, "Limes, raw") },
+  { id: "light_coconut_milk", zh: "\u4F4E\u8102\u6930\u6D46", aliases: ["\u6DE1\u6930\u6D46", "\u4F4E\u8102\u6930\u5976", "\u6930\u6D46"], en: "coconut milk", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 61, protein: 0.4, fat: 6, carbs: 1.3, minG: 30, maxG: 200, tags: [], sodium: 40, addedSugar: 0.8, source: { kind: "label", note: "Tesco Light Coconut Milk, UK label per 100 g (Open Food Facts 5054269746730)" } },
+  { id: "crushed_tomatoes", zh: "\u756A\u8304\u788E\u7F50\u5934", aliases: ["\u7F50\u5934\u756A\u8304\u788E", "\u788E\u756A\u8304\u7F50\u5934", "\u756A\u8304\u7F50\u5934"], en: "tinned tomatoes", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 32, protein: 1.6, fat: 0.3, carbs: 7.3, minG: 50, maxG: 300, tags: [], sodium: 186, addedSugar: 0, source: usda(170501, "Tomatoes, crushed, canned") },
+  { id: "low_sodium_stock", zh: "\u4F4E\u94A0\u9E21\u6C64\uFF08\u9AD8\u6C64\uFF09", aliases: ["\u4F4E\u94A0\u9AD8\u6C64", "\u4F4E\u76D0\u9AD8\u6C64", "\u4F4E\u94A0\u9E21\u9AD8\u6C64"], en: "chicken stock", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 16, protein: 2, fat: 0.6, carbs: 1.2, minG: 50, maxG: 500, tags: ["poultry"], sodium: 30, addedSugar: 0.1, source: usda(171609, "Soup, chicken broth, low sodium, canned") },
+  { id: "stock_paste", zh: "\u6D53\u7F29\u9AD8\u6C64\u818F", aliases: ["\u6D53\u6C64\u818F", "\u9AD8\u6C64\u818F", "\u6D53\u6C64\u5B9D", "\u9AD8\u6C64\u6D53\u7F29\u818F", "bouillon paste", "stock paste"], en: "chicken stock paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 250, protein: 8.3, fat: 6, carbs: 33.3, minG: 1, maxG: 15, defaultG: 3, tags: ["poultry"], sodium: 8667, addedSugar: 16.7, source: { kind: "label", note: "Better Than Bouillon Organic Reduced Sodium Roasted Chicken Base, jarred paste, label per 100 g (Open Food Facts 0098308242673); the label rounds fat to 0 per 6 g teaspoon, 6 g per 100 g (0.4 g a teaspoon) is the amount that makes its 15 kcal a teaspoon add up" } },
+  { id: "red_lentils_dry", zh: "\u7EA2\u6241\u8C46\uFF08\u5E72\uFF09", aliases: ["\u7EA2\u5C0F\u6241\u8C46", "\u7EA2\u5175\u8C46"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 358, protein: 23.9, fat: 2.2, carbs: 63.1, minG: 30, maxG: 120, tags: [], sodium: 7, addedSugar: 0, proteinCategory: "legume", source: usda(174284, "Lentils, pink or red, raw") },
+  { id: "lentils_dry", zh: "\u7EFF\u6241\u8C46\uFF08\u5E72\uFF09", aliases: ["\u68D5\u6241\u8C46", "\u8910\u6241\u8C46", "\u5175\u8C46", "\u5C0F\u6241\u8C46"], en: "lentils", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 352, protein: 24.6, fat: 1.1, carbs: 63.4, minG: 30, maxG: 120, tags: [], sodium: 6, addedSugar: 0, proteinCategory: "legume", source: usda(172420, "Lentils, raw") },
+  { id: "chickpeas_dry", zh: "\u5E72\u9E70\u5634\u8C46", aliases: ["\u9E70\u5634\u8C46\u5E72", "\u5E72\u9E21\u5FC3\u8C46", "\u5E72\u57C3\u53CA\u8C46"], en: "chickpeas", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 378, protein: 20.5, fat: 6, carbs: 63, minG: 30, maxG: 120, tags: [], sodium: 24, addedSugar: 0, proteinCategory: "legume", source: usda(173756, "Chickpeas (garbanzo beans, bengal gram), mature seeds, raw") },
+  { id: "kidney_beans_dry", zh: "\u5E72\u7EA2\u82B8\u8C46", aliases: ["\u7EA2\u82B8\u8C46\u5E72", "\u5E72\u7EA2\u8170\u8C46", "\u5E72\u82B8\u8C46"], en: "kidney beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 333, protein: 23.6, fat: 0.8, carbs: 60, minG: 30, maxG: 120, tags: [], sodium: 24, addedSugar: 0, proteinCategory: "legume", source: usda(175193, "Beans, kidney, all types, mature seeds, raw") },
+  { id: "feta", zh: "\u83F2\u8FBE\u5976\u916A", aliases: ["\u83F2\u8FBE", "\u5E0C\u814A\u767D\u5976\u916A"], en: "feta", roles: ["dairy", "fat"], category: "dairy", keeps: "w1", kcal: 265, protein: 14.2, fat: 21.5, carbs: 3.9, minG: 10, maxG: 40, tags: ["dairy"], sodium: 1139, addedSugar: 0, proteinCategory: "dairy", source: usda(173420, "Cheese, feta") },
+  { id: "corn_tortilla", zh: "\u7389\u7C73\u997C\u76AE", aliases: ["\u7389\u7C73\u8584\u997C", "\u58A8\u897F\u54E5\u7389\u7C73\u997C"], en: "corn tortillas", roles: ["staple"], category: "grains", keeps: "w1", kcal: 218, protein: 5.7, fat: 2.9, carbs: 44.6, minG: 24, maxG: 150, tags: [], sodium: 45, addedSugar: 0, piece: { grams: 24, label: "\u5F20" }, source: usda(175036, "Tortillas, ready-to-bake or -fry, corn") },
+  { id: "breadcrumbs", zh: "\u9762\u5305\u7CE0", aliases: ["\u9762\u5305\u5C51", "\u65E5\u5F0F\u9762\u5305\u7CE0"], en: "breadcrumbs", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 395, protein: 13.4, fat: 5.3, carbs: 72, minG: 5, maxG: 30, tags: ["gluten"], sodium: 732, addedSugar: 6.2, source: usda(174928, "Bread, crumbs, dry, grated, plain") },
+  { id: "sesame_seeds", zh: "\u829D\u9EBB", aliases: ["\u767D\u829D\u9EBB", "\u9ED1\u829D\u9EBB", "\u719F\u829D\u9EBB"], en: "sesame seed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 17.7, fat: 49.7, carbs: 23.5, minG: 2, maxG: 15, defaultG: 5, tags: [], sodium: 11, addedSugar: 0, source: usda(170150, "Seeds, sesame seeds, whole, dried") },
+  { id: "cornstarch", zh: "\u7389\u7C73\u6DC0\u7C89", aliases: ["\u6DC0\u7C89", "\u592A\u767D\u7C89", "\u751F\u7C89", "\u82A1\u7C89"], en: "cornstarch", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 381, protein: 0.3, fat: 0.1, carbs: 91.3, minG: 1, maxG: 10, tags: [], sodium: 9, addedSugar: 0, source: usda(169698, "Cornstarch") },
+  { id: "black_soybean_dry", zh: "\u9ED1\u8C46\uFF08\u5E72\uFF09", aliases: ["\u9ED1\u5927\u8C46", "\u9752\u4EC1\u9ED1\u8C46"], en: "dried black soybeans", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 340, protein: 37, fat: 14.2, carbs: 33.7, minG: 5, maxG: 60, tags: ["soy"], sodium: 4, addedSugar: 0, proteinCategory: "soy", source: tw("H0605101", "\u9752\u4EC1\u9ED1\u8C46") },
+  { id: "adzuki_beans_dry", zh: "\u7EA2\u8C46\uFF08\u5E72\uFF09", aliases: ["\u8D64\u5C0F\u8C46", "\u7EA2\u5C0F\u8C46", "\u8D64\u8C46"], en: "dried adzuki beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 290, protein: 20.9, fat: 0.6, carbs: 61.5, minG: 5, maxG: 100, tags: [], sodium: 1, addedSugar: 0, proteinCategory: "legume", source: tw("H0405101", "\u7D05\u8C46") },
+  { id: "red_dates_dried", zh: "\u7EA2\u67A3\uFF08\u5E72\uFF09", aliases: ["\u5E72\u7EA2\u67A3", "\u5927\u67A3", "\u67A3\u5E72"], en: "dried red dates", roles: ["fruit"], category: "pantry", keeps: "pantry", kcal: 281, protein: 4.7, fat: 0.5, carbs: 72.5, minG: 5, maxG: 40, tags: [], sodium: 5, addedSugar: 0, source: usda(168152, "Jujube, Chinese, fresh, dried") },
+  { id: "basa_fillet", zh: "\u9F99\u5229\u9C7C", aliases: ["\u5DF4\u6C99\u9C7C", "\u5DF4\u6C99\u9C7C\u7247", "\u51B7\u51BB\u9F99\u5229\u9C7C", "\u9F99\u5229\u9C7C\u7247", "\u9CB6\u9C7C\u7247"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 18.6, fat: 1.8, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], sodium: 27, addedSugar: 0, proteinCategory: "seafood", source: { kind: "label", note: "USDA FDC Branded 2099832, swai (Pangasius hypophthalmus) fillets, per 100 g; ingredient list is the fish only" } },
+  { id: "coriander", zh: "\u9999\u83DC", aliases: ["\u82AB\u837D", "\u9C9C\u9999\u83DC"], en: "coriander", ...herb(), kcal: 23, protein: 2.1, fat: 0.5, carbs: 3.7, sodium: 46, source: usda(169997, "Coriander (cilantro) leaves, raw") },
+  { id: "parsley", zh: "\u6B27\u82B9", aliases: ["\u6D0B\u9999\u83DC", "\u5DF4\u897F\u91CC", "\u9C9C\u6B27\u82B9"], en: "parsley", ...herb(), kcal: 36, protein: 3, fat: 0.8, carbs: 6.3, sodium: 56, source: usda(170416, "Parsley, fresh") },
+  { id: "basil", zh: "\u7F57\u52D2", aliases: ["\u9C9C\u7F57\u52D2", "\u751C\u7F57\u52D2"], en: "basil", ...herb(), kcal: 23, protein: 3.2, fat: 0.6, carbs: 2.7, sodium: 4, source: usda(172232, "Basil, fresh") },
+  { id: "dill", zh: "\u83B3\u841D\uFF08\u9C9C\uFF09", aliases: ["\u9C9C\u83B3\u841D"], en: "dill", ...herb(), kcal: 43, protein: 3.5, fat: 1.1, carbs: 7, sodium: 61, source: usda(172233, "Dill weed, fresh") },
+  { id: "mint", zh: "\u8584\u8377", aliases: ["\u9C9C\u8584\u8377", "\u7559\u5170\u9999"], en: "mint", ...herb(), kcal: 44, protein: 3.3, fat: 0.7, carbs: 8.4, sodium: 30, source: usda(173475, "Spearmint, fresh") }
 ];
 
 // src/cooking/nutrition/food-columns.ts
@@ -650,7 +616,7 @@ var SODIUM_MG = {
   bbq_seasoning: 8352,
   ready_chicken_breast: { mg: 214, source: { kind: "label", note: "Sainsbury's Chargrilled British Chicken Breast Slices, UK label per 100 g (Open Food Facts 00286558)" } },
   microwave_grain_rice: { mg: 8, source: { kind: "label", note: "Tesco Growers Harvest Microwave Wholegrain Rice, UK label per 100 g (Open Food Facts 5059697693564)" } },
-  whole_wheat_bun: { mg: 182, source: { kind: "tw", code: "R2400201", name: "白饅頭" } },
+  whole_wheat_bun: { mg: 182, source: { kind: "tw", code: "R2400201", name: "\u767D\u9945\u982D" } },
   olive_oil: { mg: 2, source: { kind: "usda", fdcId: 171413, dataset: "SR Legacy", name: "Oil, olive, salad or cooking" } },
   sesame_oil: { mg: 0, source: { kind: "usda", fdcId: 171016, dataset: "SR Legacy", name: "Oil, sesame, salad or cooking" } },
   peanut_oil: { mg: 0, source: { kind: "usda", fdcId: 171410, dataset: "SR Legacy", name: "Oil, peanut, salad or cooking" } },
@@ -787,42 +753,42 @@ var NOT_FREEZABLE = new Set([
   "avocado"
 ]);
 var PIECE_G = {
-  apple: { grams: 182, label: "个", fdcId: 171688 },
-  banana: { grams: 118, label: "根", fdcId: 173944 },
-  orange: { grams: 131, label: "个", fdcId: 169097 },
-  mandarin: { grams: 88, label: "个", fdcId: 169105 },
-  kiwi: { grams: 69, label: "个", fdcId: 168153 },
-  pear: { grams: 178, label: "个", fdcId: 169118 },
-  peach: { grams: 150, label: "个", fdcId: 169928 },
-  mango: { grams: 336, label: "个", fdcId: 169910 },
-  avocado: { grams: 201, label: "个", fdcId: 171705 },
-  grapefruit: { grams: 246, label: "个", fdcId: 174673 },
-  pomelo: { grams: 609, label: "个", fdcId: 167754 },
-  tomato: { grams: 123, label: "个", fdcId: 170457 },
-  onion: { grams: 110, label: "个", fdcId: 170000 },
-  red_onion: { grams: 110, label: "个", fdcId: 170000 },
-  carrot: { grams: 61, label: "根", fdcId: 170393 },
-  potato: { grams: 213, label: "个", fdcId: 170026 },
-  sweet_potato: { grams: 130, label: "个", fdcId: 168482 },
-  purple_sweet_potato: { grams: 130, label: "个", fdcId: 168482 },
-  cucumber: { grams: 301, label: "根", fdcId: 168409 },
-  eggplant: { grams: 548, label: "个", fdcId: 169228 },
-  zucchini: { grams: 196, label: "根", fdcId: 169291 },
-  green_pepper: { grams: 119, label: "个", fdcId: 170427 },
-  red_bell_pepper: { grams: 119, label: "个", fdcId: 170108 },
-  yellow_bell_pepper: { grams: 186, label: "个", fdcId: 169383 },
-  sweet_corn_cob: { grams: 102, label: "根", fdcId: 169998 },
-  waxy_corn_cob: { grams: 102, label: "根", fdcId: 169998 },
-  cauliflower: { grams: 588, label: "颗", fdcId: 169986 },
-  cabbage: { grams: 908, label: "颗", fdcId: 169975 },
-  shiitake: { grams: 19, label: "朵", fdcId: 169242 }
+  apple: { grams: 182, label: "\u4E2A", fdcId: 171688 },
+  banana: { grams: 118, label: "\u6839", fdcId: 173944 },
+  orange: { grams: 131, label: "\u4E2A", fdcId: 169097 },
+  mandarin: { grams: 88, label: "\u4E2A", fdcId: 169105 },
+  kiwi: { grams: 69, label: "\u4E2A", fdcId: 168153 },
+  pear: { grams: 178, label: "\u4E2A", fdcId: 169118 },
+  peach: { grams: 150, label: "\u4E2A", fdcId: 169928 },
+  mango: { grams: 336, label: "\u4E2A", fdcId: 169910 },
+  avocado: { grams: 201, label: "\u4E2A", fdcId: 171705 },
+  grapefruit: { grams: 246, label: "\u4E2A", fdcId: 174673 },
+  pomelo: { grams: 609, label: "\u4E2A", fdcId: 167754 },
+  tomato: { grams: 123, label: "\u4E2A", fdcId: 170457 },
+  onion: { grams: 110, label: "\u4E2A", fdcId: 170000 },
+  red_onion: { grams: 110, label: "\u4E2A", fdcId: 170000 },
+  carrot: { grams: 61, label: "\u6839", fdcId: 170393 },
+  potato: { grams: 213, label: "\u4E2A", fdcId: 170026 },
+  sweet_potato: { grams: 130, label: "\u4E2A", fdcId: 168482 },
+  purple_sweet_potato: { grams: 130, label: "\u4E2A", fdcId: 168482 },
+  cucumber: { grams: 301, label: "\u6839", fdcId: 168409 },
+  eggplant: { grams: 548, label: "\u4E2A", fdcId: 169228 },
+  zucchini: { grams: 196, label: "\u6839", fdcId: 169291 },
+  green_pepper: { grams: 119, label: "\u4E2A", fdcId: 170427 },
+  red_bell_pepper: { grams: 119, label: "\u4E2A", fdcId: 170108 },
+  yellow_bell_pepper: { grams: 186, label: "\u4E2A", fdcId: 169383 },
+  sweet_corn_cob: { grams: 102, label: "\u6839", fdcId: 169998 },
+  waxy_corn_cob: { grams: 102, label: "\u6839", fdcId: 169998 },
+  cauliflower: { grams: 588, label: "\u9897", fdcId: 169986 },
+  cabbage: { grams: 908, label: "\u9897", fdcId: 169975 },
+  shiitake: { grams: 19, label: "\u6735", fdcId: 169242 }
 };
 var SOLD_PIECE_G = {
-  cantaloupe: { grams: 800, label: "个" },
-  pineapple: { grams: 900, label: "个" },
-  papaya: { grams: 350, label: "个" },
-  guava: { grams: 150, label: "个" },
-  dragon_fruit: { grams: 300, label: "个" }
+  cantaloupe: { grams: 800, label: "\u4E2A" },
+  pineapple: { grams: 900, label: "\u4E2A" },
+  papaya: { grams: 350, label: "\u4E2A" },
+  guava: { grams: 150, label: "\u4E2A" },
+  dragon_fruit: { grams: 300, label: "\u4E2A" }
 };
 var DEEP_COLOR = new Set([
   "spinach",
@@ -1106,7 +1072,7 @@ var ROOM_TEMPERATURE = new Set([
   "lemon",
   "apple"
 ]);
-var BOUGHT_DRY = { rice_cooked: "大米", brown_rice_cooked: "糙米", quinoa_cooked: "藜麦", wood_ear: "干木耳" };
+var BOUGHT_DRY = { rice_cooked: "\u5927\u7C73", brown_rice_cooked: "\u7CD9\u7C73", quinoa_cooked: "\u85DC\u9EA6", wood_ear: "\u5E72\u6728\u8033" };
 var NUTRIENT_OVERRIDES = {
   avocado: {
     kcal: 167,
@@ -1117,20 +1083,20 @@ var NUTRIENT_OVERRIDES = {
   }
 };
 var EXTRA_ALIASES = {
-  chicken_thigh: ["鸡腿", "鸡腿块", "带骨鸡腿", "鸡腿肉丁"],
-  chicken_breast: ["鸡胸肉", "鸡胸脯", "鸡胸脯肉", "鸡胸肉丁", "鸡肉丁", "鸡丁"],
-  beef_shank_raw: ["牛腱子", "生牛腱", "牛展"],
-  spiced_dried_tofu: ["卤豆干"],
-  frozen_shrimp: ["冷冻虾仁", "大虾仁", "鲜虾仁"],
-  salmon: ["三文鱼排", "三文鱼柳"],
-  cod: ["鳕鱼块", "鳕鱼排"],
-  brown_rice_cooked: ["糙米"],
-  rice_cooked: ["大米", "白米"],
-  quinoa_cooked: ["藜麦"],
-  red_bell_pepper: ["红菜椒"],
-  black_soybean_dry: ["干黑豆", "黑豆干", "黑豆（干）", "生黑豆"],
-  soybean_dry: ["干黄豆", "黄豆（干）", "生黄豆"],
-  wood_ear: ["干木耳", "水发木耳"]
+  chicken_thigh: ["\u9E21\u817F", "\u9E21\u817F\u5757", "\u5E26\u9AA8\u9E21\u817F", "\u9E21\u817F\u8089\u4E01"],
+  chicken_breast: ["\u9E21\u80F8\u8089", "\u9E21\u80F8\u812F", "\u9E21\u80F8\u812F\u8089", "\u9E21\u80F8\u8089\u4E01", "\u9E21\u8089\u4E01", "\u9E21\u4E01"],
+  beef_shank_raw: ["\u725B\u8171\u5B50", "\u751F\u725B\u8171", "\u725B\u5C55"],
+  spiced_dried_tofu: ["\u5364\u8C46\u5E72"],
+  frozen_shrimp: ["\u51B7\u51BB\u867E\u4EC1", "\u5927\u867E\u4EC1", "\u9C9C\u867E\u4EC1"],
+  salmon: ["\u4E09\u6587\u9C7C\u6392", "\u4E09\u6587\u9C7C\u67F3"],
+  cod: ["\u9CD5\u9C7C\u5757", "\u9CD5\u9C7C\u6392"],
+  brown_rice_cooked: ["\u7CD9\u7C73"],
+  rice_cooked: ["\u5927\u7C73", "\u767D\u7C73"],
+  quinoa_cooked: ["\u85DC\u9EA6"],
+  red_bell_pepper: ["\u7EA2\u83DC\u6912"],
+  black_soybean_dry: ["\u5E72\u9ED1\u8C46", "\u9ED1\u8C46\u5E72", "\u9ED1\u8C46\uFF08\u5E72\uFF09", "\u751F\u9ED1\u8C46"],
+  soybean_dry: ["\u5E72\u9EC4\u8C46", "\u9EC4\u8C46\uFF08\u5E72\uFF09", "\u751F\u9EC4\u8C46"],
+  wood_ear: ["\u5E72\u6728\u8033", "\u6C34\u53D1\u6728\u8033"]
 };
 
 // src/cooking/nutrition/swap-groups.ts
@@ -1163,245 +1129,245 @@ var SWAP_GROUP_OF = new Map(SWAP_GROUPS.flatMap((g) => g.tiers.flat().map((food)
 
 // src/cooking/nutrition/food-table.ts
 var FOOD_TABLE = [
-  { id: "ready_chicken_breast", zh: "即食鸡胸肉", aliases: ["鸡胸肉即食", "即食鸡胸"], en: "chicken breast", roles: ["protein"], category: "protein", keeps: "w1", kcal: 118, protein: 23, fat: 2, carbs: 2, minG: 60, maxG: 250, tags: ["poultry"], source: { kind: "label", note: "Typical plain ready-to-eat chicken breast pack" } },
-  { id: "braised_beef_shank", zh: "卤牛腱（熟）", aliases: ["卤牛肉", "酱牛肉"], en: "beef", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 201, protein: 33.7, fat: 6.4, carbs: 0, minG: 60, maxG: 200, tags: ["beef"], source: { kind: "usda", fdcId: 169442, dataset: "SR Legacy", name: 'Beef, shank crosscuts, separable lean only, trimmed to 1/4" fat, choice, cooked, simmered' } },
-  { id: "frozen_shrimp", zh: "冻虾仁", aliases: ["虾仁"], en: "raw frozen prawns", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 73, protein: 16.3, fat: 0.4, carbs: 1.3, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J2200401", name: "海鱸蝦仁" } },
-  { id: "white_shrimp", zh: "白虾（去壳）", aliases: ["大虾", "鲜虾"], en: "prawn", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 96, protein: 21.4, fat: 0.5, carbs: 0, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J2100902", name: "白對蝦(小)" } },
-  { id: "egg", zh: "鸡蛋", aliases: ["蛋", "水煮蛋", "煮鸡蛋"], en: "egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 132, protein: 12.5, fat: 8.6, carbs: 2, minG: 50, maxG: 150, unit: { grams: 50, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0100102", name: "雞蛋(黃殼)" } },
-  { id: "egg_white", zh: "鸡蛋白", aliases: ["蛋清", "蛋白"], en: "egg white", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 50, protein: 11.2, fat: 0.1, carbs: 0.5, minG: 30, maxG: 200, tags: ["egg"], source: { kind: "tw", code: "K01061", name: "雞蛋白平均值" } },
-  { id: "tea_egg", zh: "茶叶蛋", aliases: ["卤蛋"], en: "egg", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 143, protein: 13.8, fat: 9.4, carbs: 0.9, minG: 50, maxG: 150, unit: { grams: 50, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0112102", name: "茶葉蛋(浸泡隔夜)" } },
-  { id: "century_egg", zh: "皮蛋", aliases: ["松花蛋"], en: "century egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 164, protein: 12.8, fat: 11.4, carbs: 2.7, minG: 50, maxG: 120, unit: { grams: 60, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0213101", name: "鴨皮蛋" } },
-  { id: "quail_egg", zh: "鹌鹑蛋", aliases: [], en: "quail egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 163, protein: 12.3, fat: 12.1, carbs: 0, minG: 30, maxG: 100, unit: { grams: 10, label: "个" }, tags: ["egg"], source: { kind: "tw", code: "K0311101", name: "鵪鶉水煮蛋" } },
-  { id: "firm_tofu", zh: "北豆腐", aliases: ["老豆腐", "卤水豆腐", "板豆腐", "传统豆腐"], en: "firm tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 87, protein: 8.5, fat: 3.4, carbs: 6, minG: 80, maxG: 300, tags: ["soy"], source: { kind: "tw", code: "R4700901", name: "傳統豆腐" } },
-  { id: "soft_tofu", zh: "嫩豆腐", aliases: ["南豆腐", "内酯豆腐"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 51, protein: 4.9, fat: 3, carbs: 1.6, minG: 100, maxG: 350, tags: ["soy"], source: { kind: "tw", code: "R4701201", name: "嫩豆腐" } },
-  { id: "frozen_tofu", zh: "冻豆腐", aliases: [], en: "tofu", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 127, protein: 12.9, fat: 7.1, carbs: 3.9, minG: 80, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "R4701001", name: "冷凍豆腐" } },
-  { id: "dried_tofu", zh: "豆干", aliases: ["豆腐干", "白干"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 155, protein: 17.4, fat: 8.6, carbs: 3.5, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700203", name: "小方豆干" } },
-  { id: "spiced_dried_tofu", zh: "五香豆干", aliases: ["香干"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 192, protein: 19.3, fat: 10.6, carbs: 6.2, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700202", name: "五香豆干" } },
-  { id: "tofu_skin", zh: "豆腐皮", aliases: ["油皮", "腐皮"], en: "tofu skin", roles: ["protein"], category: "protein", keeps: "w1", kcal: 208, protein: 25.3, fat: 11, carbs: 2.4, minG: 30, maxG: 120, tags: ["soy"], source: { kind: "tw", code: "R4700401", name: "豆腐皮" } },
-  { id: "soy_milk_unsweetened", zh: "无糖豆浆", aliases: ["豆浆", "豆奶"], en: "soya milk", roles: ["protein", "dairy"], category: "dairy", keeps: "d3-5", kcal: 32, protein: 3.6, fat: 1.9, carbs: 0.7, minG: 200, maxG: 500, tags: ["soy"], source: { kind: "tw", code: "H1150201", name: "豆漿(無糖)" } },
-  { id: "frozen_edamame", zh: "冷冻毛豆仁", aliases: ["毛豆", "毛豆仁", "青豆"], en: "edamame", roles: ["protein", "veg"], category: "frozen", keeps: "w2plus", kcal: 121, protein: 12.5, fat: 6.1, carbs: 9.8, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "H1100301", name: "冷凍毛豆仁" } },
-  { id: "greek_yogurt", zh: "无糖希腊酸奶", aliases: ["希腊酸奶", "希腊式酸奶"], en: "greek yogurt", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 59, protein: 10.2, fat: 0.4, carbs: 3.6, minG: 100, maxG: 350, tags: ["dairy"], source: { kind: "usda", fdcId: 170894, dataset: "SR Legacy", name: "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "plain_yogurt", zh: "无糖酸奶", aliases: ["原味酸奶", "酸奶"], en: "yogurt", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 63, protein: 5.2, fat: 1.6, carbs: 7, minG: 100, maxG: 300, tags: ["dairy"], source: { kind: "usda", fdcId: 170886, dataset: "SR Legacy", name: "Yogurt, plain, low fat" } },
-  { id: "low_fat_milk", zh: "低脂牛奶", aliases: ["低脂奶", "牛奶"], en: "milk", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 43, protein: 3.3, fat: 1.1, carbs: 5, minG: 200, maxG: 500, tags: ["dairy"], source: { kind: "tw", code: "L0106101", name: "低脂鮮乳" } },
-  { id: "whole_milk", zh: "全脂牛奶", aliases: ["纯牛奶", "鲜牛奶"], en: "milk", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 63, protein: 3.2, fat: 3.6, carbs: 4.6, minG: 200, maxG: 500, tags: ["dairy"], source: { kind: "tw", code: "L0102103", name: "全脂鮮乳(6月取樣)" } },
-  { id: "cottage_cheese", zh: "茅屋奶酪", aliases: ["农家奶酪", "白软干酪"], en: "cheese", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 81, protein: 10.4, fat: 2.3, carbs: 4.8, minG: 80, maxG: 250, tags: ["dairy"], source: { kind: "usda", fdcId: 172182, dataset: "SR Legacy", name: "Cheese, cottage, lowfat, 2% milkfat" } },
-  { id: "cheese_slice", zh: "奶酪片", aliases: ["芝士片", "起司片"], en: "cheese", roles: ["dairy", "fat"], category: "dairy", keeps: "w2plus", kcal: 309, protein: 18.3, fat: 23.7, carbs: 5.9, minG: 10, maxG: 40, unit: { grams: 20, label: "片" }, tags: ["dairy"], source: { kind: "tw", code: "L0500101", name: "切片乾酪" } },
-  { id: "low_fat_cheese_slice", zh: "低脂奶酪片", aliases: ["低脂芝士片"], en: "cheese", roles: ["dairy", "protein"], category: "dairy", keeps: "w2plus", kcal: 241, protein: 21.7, fat: 13, carbs: 8.8, minG: 10, maxG: 40, unit: { grams: 20, label: "片" }, tags: ["dairy"], source: { kind: "tw", code: "L0500201", name: "切片乾酪(低脂)" } },
-  { id: "mozzarella", zh: "马苏里拉奶酪", aliases: ["马苏里拉", "拉丝奶酪"], en: "mozzarella", roles: ["dairy", "fat"], category: "dairy", keeps: "w2plus", kcal: 254, protein: 24.3, fat: 15.9, carbs: 2.8, minG: 15, maxG: 60, tags: ["dairy"], source: { kind: "usda", fdcId: 170847, dataset: "SR Legacy", name: "Cheese, mozzarella, part skim milk" } },
-  { id: "canned_tuna_water", zh: "水浸金枪鱼罐头（沥干）", aliases: ["金枪鱼罐头", "吞拿鱼罐头", "水浸金枪鱼"], en: "tuna", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 86, protein: 19.4, fat: 1, carbs: 0, minG: 60, maxG: 250, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 173709, dataset: "SR Legacy", name: "Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "canned_salmon", zh: "三文鱼罐头（沥干）", aliases: ["罐头三文鱼"], en: "salmon", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 167, protein: 23.6, fat: 7.4, carbs: 0, minG: 60, maxG: 200, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 173693, dataset: "SR Legacy", name: "Fish, salmon, sockeye, canned, drained solids" } },
-  { id: "canned_sardine", zh: "油浸沙丁鱼罐头（沥干）", aliases: ["沙丁鱼罐头", "沙丁鱼"], en: "sardines", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 208, protein: 24.6, fat: 11.4, carbs: 0, minG: 50, maxG: 150, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 175139, dataset: "SR Legacy", name: "Fish, sardine, Atlantic, canned in oil, drained solids with bone" } },
-  { id: "canned_mackerel_tomato", zh: "茄汁鲭鱼罐头", aliases: ["茄汁青花鱼罐头", "茄汁鲭鱼"], en: "mackerel", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 115, protein: 17.6, fat: 3.8, carbs: 2.8, minG: 60, maxG: 200, tags: ["seafood", "fish"], source: { kind: "tw", code: "R6900201", name: "茄汁鯖魚罐頭" } },
-  { id: "salmon", zh: "三文鱼", aliases: ["鲑鱼", "三文鱼块"], en: "salmon", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 174, protein: 20.7, fat: 9.5, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0402402", name: "大西洋鮭魚切片(中段)" } },
-  { id: "frozen_tilapia_fillet", zh: "冷冻鲷鱼片", aliases: ["鲷鱼片", "罗非鱼片", "冷冻鱼片"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 110, protein: 18.2, fat: 3.6, carbs: 2.5, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0412002", name: "台灣鯛魚片(生)" } },
-  { id: "cod", zh: "鳕鱼", aliases: ["冷冻鳕鱼", "银鳕鱼"], en: "cod", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 82, protein: 17.8, fat: 0.7, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 171955, dataset: "SR Legacy", name: "Fish, cod, Atlantic, raw" } },
-  { id: "hairtail", zh: "带鱼", aliases: ["白带鱼"], en: "beltfish", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 102, protein: 19.6, fat: 2, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0413801", name: "白帶魚" } },
-  { id: "scallop", zh: "扇贝肉", aliases: ["扇贝", "带子"], en: "scallops", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 70, protein: 13.7, fat: 1.2, carbs: 2.3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100401", name: "蝦夷海扇蛤" } },
-  { id: "clam", zh: "花蛤（去壳）", aliases: ["蛤蜊", "花甲"], en: "clams", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 37, protein: 7.5, fat: 0.5, carbs: 4.1, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J3101201", name: "菲律賓簾蛤" } },
-  { id: "mussel", zh: "青口（去壳）", aliases: ["淡菜", "贻贝"], en: "mussels", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 96, protein: 17.8, fat: 2.2, carbs: 2.6, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100501", name: "綠殼菜蛤" } },
-  { id: "squid", zh: "鱿鱼", aliases: ["鱿鱼圈", "鱿鱼须"], en: "squid", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 50, protein: 11.3, fat: 0.2, carbs: 3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3500401", name: "泡魷魚" } },
-  { id: "chicken_breast", zh: "鸡胸肉（生）", aliases: ["鸡胸", "鸡大胸"], en: "chicken breast", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 117, protein: 23.3, fat: 1.9, carbs: 0.6, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0402402", name: "去皮清肉(肉雞)" } },
-  { id: "chicken_thigh", zh: "去皮鸡腿肉（生）", aliases: ["鸡腿肉", "鸡腿排", "去骨鸡腿"], en: "chicken thighs", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 165, protein: 19.8, fat: 8.9, carbs: 0, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0404501", name: "去皮去骨雞腿(肉雞)" } },
-  { id: "chicken_tender", zh: "鸡里脊（生）", aliases: ["鸡柳", "鸡小胸"], en: "chicken tender", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 106, protein: 23.7, fat: 0.6, carbs: 0, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0402102", name: "里肌肉(肉雞)" } },
-  { id: "pork_tenderloin", zh: "猪里脊（生）", aliases: ["里脊肉", "猪小里脊", "猪柳"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 139, protein: 21.1, fat: 5.4, carbs: 0, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0306101", name: "豬小里肌" } },
-  { id: "pork_loin", zh: "猪大排（生）", aliases: ["猪外脊", "猪大里脊"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 212, protein: 19.2, fat: 14.4, carbs: 0, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0304101", name: "豬大里肌" } },
-  { id: "lean_pork_leg", zh: "猪后腿瘦肉（生）", aliases: ["瘦猪肉", "猪瘦肉"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 120, protein: 21.1, fat: 3.4, carbs: 0.3, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0302301", name: "豬後腿瘦肉" } },
-  { id: "ground_pork", zh: "猪肉末（生）", aliases: ["猪绞肉", "肉末"], en: "minced pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 205, protein: 18.5, fat: 14, carbs: 0, minG: 50, maxG: 200, tags: ["pork"], source: { kind: "tw", code: "I0310402", name: "豬絞肉(90％瘦肉率)" } },
-  { id: "lean_beef", zh: "牛后腿肉（生）", aliases: ["瘦牛肉", "牛里脊", "牛肉"], en: "beef", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 122, protein: 19.4, fat: 4.3, carbs: 3.7, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0108101", name: "牛後腿肉" } },
-  { id: "beef_shank_raw", zh: "牛腱子（生）", aliases: ["牛腱", "腱子肉"], en: "beef", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 151, protein: 23.7, fat: 5.5, carbs: 4, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0108302", name: "牛後腿腱子心(2022年取樣)" } },
-  { id: "beef_hotpot_slices", zh: "牛肉片（火锅片）", aliases: ["肥牛片", "牛肉卷"], en: "beef", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 120, protein: 20.3, fat: 3.7, carbs: 0.9, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0110103", name: "牛梅花肉火鍋片" } },
-  { id: "sirloin_steak", zh: "西冷牛排（生）", aliases: ["牛排", "沙朗牛排"], en: "beef", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 162, protein: 20.4, fat: 8.3, carbs: 1.5, minG: 100, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0100301", name: "沙朗牛排" } },
-  { id: "canned_chickpeas", zh: "鹰嘴豆罐头（沥干）", aliases: ["鹰嘴豆"], en: "chickpeas", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 138, protein: 7, fat: 2.5, carbs: 22.9, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 173801, dataset: "SR Legacy", name: "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water" } },
-  { id: "canned_black_beans", zh: "黑豆罐头（沥干）", aliases: ["黑豆"], en: "black beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 118, protein: 6.9, fat: 1.3, carbs: 19.8, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 2644285, dataset: "Foundation", name: "Beans, black, canned, sodium added, drained and rinsed" } },
-  { id: "canned_kidney_beans", zh: "红腰豆罐头（沥干）", aliases: ["红腰豆", "芸豆"], en: "kidney beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 121, protein: 8.1, fat: 0.9, carbs: 20.8, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 175243, dataset: "SR Legacy", name: "Beans, kidney, red, mature seeds, canned, drained solids, rinsed in tap water" } },
-  { id: "frozen_peas", zh: "冷冻豌豆", aliases: ["青豌豆", "豌豆粒"], en: "frozen peas", roles: ["staple", "veg"], category: "frozen", keeps: "w2plus", kcal: 79, protein: 6.1, fat: 0.6, carbs: 17.1, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "H1200501", name: "冷凍豌豆仁" } },
-  { id: "soybean_dry", zh: "黄豆（干）", aliases: ["大豆"], en: "soya bean", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 359, protein: 35.6, fat: 15.7, carbs: 33, minG: 20, maxG: 60, tags: ["soy"], source: { kind: "tw", code: "H1105101", name: "黃豆" } },
-  { id: "microwave_grain_rice", zh: "即食杂粮饭", aliases: ["杂粮饭", "微波杂粮饭", "自热杂粮饭"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 150, protein: 3.5, fat: 1, carbs: 32, minG: 80, maxG: 400, tags: [], source: { kind: "label", note: "Typical microwavable mixed-grain rice pouch" } },
-  { id: "instant_white_rice", zh: "即食白米饭", aliases: ["微波米饭", "自热米饭"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 167, protein: 3.2, fat: 0.3, carbs: 37.1, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "R1100101", name: "免煮飯" } },
-  { id: "rice_cooked", zh: "米饭", aliases: ["白米饭", "大米饭"], en: "rice", roles: ["staple"], category: "grains", keeps: "d1-2", kcal: 182, protein: 3.1, fat: 0.3, carbs: 41, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "A0550601", name: "白飯" } },
-  { id: "brown_rice_cooked", zh: "糙米饭", aliases: [], en: "brown rice", roles: ["staple"], category: "grains", keeps: "d1-2", kcal: 123, protein: 2.7, fat: 1, carbs: 25.6, minG: 80, maxG: 400, tags: [], source: { kind: "usda", fdcId: 169704, dataset: "SR Legacy", name: "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "multigrain_rice_raw", zh: "五谷杂粮米（生）", aliases: ["杂粮米", "五谷米"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 348, protein: 8.7, fat: 2.9, carbs: 72.9, minG: 30, maxG: 130, tags: [], source: { kind: "tw", code: "A0510301", name: "五穀米" } },
-  { id: "black_rice_raw", zh: "紫米（生）", aliases: ["黑米", "黑糯米"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 350, protein: 10.1, fat: 3.5, carbs: 70.1, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0500801", name: "黑秈糯糙米" } },
-  { id: "millet_raw", zh: "小米（生）", aliases: ["黄小米"], en: "millet", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 365, protein: 11.3, fat: 3.7, carbs: 71.7, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0200101", name: "小米" } },
-  { id: "quinoa_cooked", zh: "藜麦（熟）", aliases: ["藜麦饭"], en: "quinoa", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 120, protein: 4.4, fat: 1.9, carbs: 21.3, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 168917, dataset: "SR Legacy", name: "Quinoa, cooked" } },
-  { id: "oats", zh: "即食燕麦片", aliases: ["燕麦片", "燕麦", "快熟燕麦"], en: "oats", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 383, protein: 12.3, fat: 9.7, carbs: 64.1, minG: 20, maxG: 120, tags: ["gluten"], source: { kind: "tw", code: "A0810101", name: "燕麥片" } },
-  { id: "whole_wheat_toast", zh: "全麦吐司", aliases: ["全麦面包", "全麦切片面包"], en: "bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 252, protein: 12.4, fat: 3.5, carbs: 42.7, minG: 35, maxG: 180, tags: ["gluten"], source: { kind: "usda", fdcId: 172688, dataset: "SR Legacy", name: "Bread, whole-wheat, commercially prepared" } },
-  { id: "wholegrain_toast", zh: "含全谷吐司", aliases: ["杂粮吐司"], en: "bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 283, protein: 10, fat: 6.1, carbs: 49.2, minG: 35, maxG: 180, tags: ["gluten", "dairy"], source: { kind: "tw", code: "Q1000201", name: "土司(含全穀粉)" } },
-  { id: "white_toast", zh: "白吐司", aliases: ["吐司", "切片面包"], en: "white bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 283, protein: 9.5, fat: 6.3, carbs: 48.6, minG: 35, maxG: 180, tags: ["gluten", "dairy"], source: { kind: "tw", code: "Q1000101", name: "土司" } },
-  { id: "whole_wheat_tortilla", zh: "全麦卷饼皮", aliases: ["全麦饼皮", "墨西哥卷饼皮"], en: "flour tortilla", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 310, protein: 9.8, fat: 9.8, carbs: 45.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174081, dataset: "SR Legacy", name: "Tortillas, ready-to-bake or -fry, whole wheat" } },
-  { id: "whole_wheat_pita", zh: "全麦口袋饼", aliases: ["皮塔饼"], en: "pita bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 262, protein: 9.8, fat: 1.7, carbs: 55.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174916, dataset: "SR Legacy", name: "Bread, pita, whole-wheat" } },
-  { id: "steamed_bun", zh: "馒头", aliases: ["白馒头"], en: "steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 246, protein: 8.1, fat: 1.2, carbs: 51.3, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "tw", code: "R2400201", name: "白饅頭" } },
-  { id: "whole_wheat_bun", zh: "全麦馒头", aliases: ["杂粮馒头"], en: "whole-wheat steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 225, protein: 8, fat: 1.5, carbs: 46, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "label", note: "Typical whole-wheat steamed bun (label)" } },
-  { id: "whole_wheat_pasta_dry", zh: "全麦意面（干）", aliases: ["全麦意大利面", "全麦通心粉"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 352, protein: 13.9, fat: 2.9, carbs: 73.4, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169738, dataset: "SR Legacy", name: "Pasta, whole-wheat, dry (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "pasta_dry", zh: "意面（干）", aliases: ["意大利面", "通心粉"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 371, protein: 13, fat: 1.5, carbs: 74.7, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169736, dataset: "SR Legacy", name: "Pasta, dry, enriched" } },
-  { id: "soba_dry", zh: "荞麦面（干）", aliases: ["荞麦挂面", "日式荞麦面"], en: "dry soba noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 341, protein: 12.7, fat: 1.7, carbs: 70.6, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2001501", name: "蕎麥麵(乾)" } },
-  { id: "soba_fresh", zh: "荞麦面（鲜）", aliases: ["鲜荞麦面", "湿荞麦面"], en: "fresh soba noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 148, protein: 6.3, fat: 1.5, carbs: 28.6, minG: 80, maxG: 350, tags: ["gluten"], source: { kind: "tw", code: "R2001502", name: "蕎麥麵(濕)" } },
-  { id: "dried_noodles", zh: "挂面（干）", aliases: ["面条", "干面条"], en: "noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 347, protein: 11.6, fat: 1.5, carbs: 72.5, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2000101", name: "乾麵條" } },
-  { id: "fresh_noodles", zh: "鲜面条", aliases: ["拉面", "湿面条"], en: "noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 290, protein: 9.1, fat: 0.8, carbs: 62.1, minG: 80, maxG: 300, tags: ["gluten"], source: { kind: "tw", code: "R2000901", name: "拉麵" } },
-  { id: "rice_noodles_dry", zh: "米粉（干）", aliases: ["米线", "干米粉"], en: "rice vermicelli", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 353, protein: 0.4, fat: 0.6, carbs: 87.2, minG: 40, maxG: 150, tags: [], source: { kind: "tw", code: "R1100301", name: "細米粉" } },
-  { id: "sweet_potato", zh: "红薯", aliases: ["地瓜", "番薯", "甘薯", "黄心红薯"], en: "sweet potato", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 115, protein: 1.3, fat: 0.2, carbs: 27.8, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "B0400601", name: "黃肉甘藷" } },
-  { id: "purple_sweet_potato", zh: "紫薯", aliases: ["红心红薯"], en: "sweet potato", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 109, protein: 1.8, fat: 0.2, carbs: 25.4, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "B0400401", name: "紅肉甘藷" } },
-  { id: "potato", zh: "土豆", aliases: ["马铃薯", "洋芋"], en: "potatoes", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 74, protein: 2.6, fat: 0.2, carbs: 15.8, minG: 100, maxG: 500, tags: [], source: { kind: "tw", code: "B0700201", name: "馬鈴薯" } },
-  { id: "baby_potato", zh: "小土豆", aliases: ["迷你土豆"], en: "potatoes", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 57, protein: 1.7, fat: 0, carbs: 12.8, minG: 100, maxG: 500, tags: [], source: { kind: "tw", code: "B0700301", name: "小馬鈴薯(珍珠馬鈴薯)" } },
-  { id: "sweet_corn_cob", zh: "甜玉米", aliases: ["玉米", "玉米棒"], en: "sweetcorn", roles: ["staple", "veg"], category: "produce", keeps: "d3-5", kcal: 97, protein: 3.3, fat: 2.5, carbs: 17.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400301", name: "甜玉米" } },
-  { id: "waxy_corn_cob", zh: "糯玉米", aliases: ["黏玉米"], en: "sweetcorn", roles: ["staple"], category: "produce", keeps: "d3-5", kcal: 165, protein: 4.7, fat: 1.9, carbs: 33.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400501", name: "糯玉米" } },
-  { id: "frozen_corn", zh: "冷冻玉米粒", aliases: ["玉米粒"], en: "sweetcorn", roles: ["staple", "veg"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 3, fat: 0.8, carbs: 20.7, minG: 40, maxG: 200, tags: [], source: { kind: "usda", fdcId: 168398, dataset: "SR Legacy", name: "Corn, sweet, yellow, frozen, kernels cut off cob, unprepared (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "chinese_yam", zh: "山药", aliases: ["铁棍山药", "淮山"], en: "Chinese yam", roles: ["staple", "veg"], category: "produce", keeps: "w1", kcal: 72, protein: 2.5, fat: 0.1, carbs: 15.7, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0100208", name: "山藥(白皮削)" } },
-  { id: "taro", zh: "芋头", aliases: ["芋艿"], en: "taro", roles: ["staple"], category: "produce", keeps: "w1", kcal: 123, protein: 2.5, fat: 1.1, carbs: 26.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0500101", name: "芋頭" } },
-  { id: "broccoli", zh: "西兰花", aliases: ["西蓝花", "青花菜"], en: "broccoli", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 3.4, fat: 0.4, carbs: 6.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800402", name: "青花菜(2021年取樣)" } },
-  { id: "frozen_broccoli", zh: "冷冻西兰花", aliases: ["冻西兰花"], en: "broccoli", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 19, protein: 2.5, fat: 0.2, carbs: 4.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800501", name: "冷凍青花菜" } },
-  { id: "cauliflower", zh: "菜花", aliases: ["花椰菜", "花菜"], en: "cauliflower", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 19, protein: 1.8, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800101", name: "花椰菜" } },
-  { id: "frozen_cauliflower", zh: "冷冻菜花", aliases: ["冷冻花椰菜"], en: "frozen cauliflower", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 15, protein: 1.3, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800201", name: "冷凍花椰菜" } },
-  { id: "spinach", zh: "菠菜", aliases: [], en: "spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 14, protein: 2.2, fat: 0.3, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000101", name: "菠菜" } },
-  { id: "frozen_spinach", zh: "冷冻菠菜", aliases: ["冻菠菜"], en: "spinach", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 13, protein: 2.1, fat: 0, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000301", name: "冷凍菠菜" } },
-  { id: "carrot", zh: "胡萝卜", aliases: ["红萝卜"], en: "carrots", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 32, protein: 1, fat: 0.2, carbs: 8.5, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E0200101", name: "胡蘿蔔" } },
-  { id: "onion", zh: "洋葱", aliases: ["黄洋葱", "圆葱"], en: "onion", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 39, protein: 1, fat: 0.2, carbs: 9.5, minG: 20, maxG: 150, tags: [], source: { kind: "tw", code: "E2400301", name: "黃洋蔥" } },
-  { id: "red_onion", zh: "紫洋葱", aliases: ["红洋葱"], en: "red onions", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 29, protein: 0.9, fat: 0.1, carbs: 7.3, minG: 20, maxG: 150, tags: [], source: { kind: "tw", code: "E2400201", name: "紫洋蔥" } },
-  { id: "cabbage", zh: "圆白菜", aliases: ["卷心菜", "包菜", "甘蓝", "高丽菜"], en: "cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 22, protein: 1.4, fat: 0.2, carbs: 4.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3000103", name: "甘藍(圓球形)" } },
-  { id: "red_cabbage", zh: "紫甘蓝", aliases: ["紫椰菜"], en: "red cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 24, protein: 1.5, fat: 0.2, carbs: 5.9, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E3000201", name: "紫色甘藍" } },
-  { id: "napa_cabbage", zh: "大白菜", aliases: ["白菜", "结球白菜"], en: "napa cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 15, protein: 1.2, fat: 0.3, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E33001", name: "結球白菜平均值" } },
-  { id: "bok_choy", zh: "上海青", aliases: ["青江菜", "小油菜", "油菜"], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 1.4, fat: 0.2, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201302", name: "青江菜(水耕)(4月取樣)" } },
-  { id: "pak_choi_white", zh: "小白菜", aliases: [], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 10, protein: 1.1, fat: 0.3, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3200704", name: "小白菜(水耕)(10月取樣)" } },
-  { id: "water_spinach", zh: "空心菜", aliases: ["蕹菜", "通菜"], en: "water spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 17, protein: 2.2, fat: 0.3, carbs: 3.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5600204", name: "蕹菜(水耕)(10月取樣)" } },
-  { id: "choy_sum", zh: "菜心", aliases: ["油菜心", "菜苔"], en: "choy sum", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.2, fat: 0.9, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201001", name: "油菜心" } },
-  { id: "gai_lan", zh: "芥蓝", aliases: ["芥兰"], en: "gai lan", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 16, protein: 1.7, fat: 0.3, carbs: 3.2, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3900101", name: "芥藍菜" } },
-  { id: "eggplant", zh: "茄子", aliases: ["长茄子", "紫茄子"], en: "eggplant", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 25, protein: 1, fat: 0.2, carbs: 5.9, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 169228, dataset: "SR Legacy", name: "Eggplant, raw" } },
-  { id: "green_pepper", zh: "青椒", aliases: ["柿子椒", "菜椒"], en: "green pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 19, protein: 0.8, fat: 0.3, carbs: 4.9, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500101", name: "甜椒(青皮)" } },
-  { id: "red_bell_pepper", zh: "红彩椒", aliases: ["彩椒", "红甜椒", "甜椒"], en: "bell pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 30, protein: 0.8, fat: 0.5, carbs: 7.1, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500201", name: "甜椒(紅皮)" } },
-  { id: "yellow_bell_pepper", zh: "黄彩椒", aliases: ["黄甜椒"], en: "yellow pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 25, protein: 0.8, fat: 0.3, carbs: 6, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500301", name: "甜椒(黃皮)" } },
-  { id: "cucumber", zh: "黄瓜", aliases: ["小黄瓜", "青瓜", "胡瓜"], en: "cucumber", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.7, fat: 0.1, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6400101", name: "胡瓜" } },
-  { id: "loofah", zh: "丝瓜", aliases: [], en: "loofah", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 1.1, fat: 0.1, carbs: 3.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6800101", name: "絲瓜" } },
-  { id: "winter_melon", zh: "冬瓜", aliases: [], en: "winter melon", roles: ["veg"], category: "produce", keeps: "w1", kcal: 9, protein: 0.4, fat: 0.1, carbs: 2.4, minG: 100, maxG: 350, tags: [], source: { kind: "tw", code: "E62001", name: "冬瓜平均值" } },
-  { id: "bitter_melon", zh: "苦瓜", aliases: ["凉瓜"], en: "bitter melon", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 13, protein: 0.9, fat: 0.1, carbs: 4.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "E6500201", name: "苦瓜(青皮)" } },
-  { id: "zucchini", zh: "西葫芦", aliases: ["绿西葫芦", "角瓜"], en: "zucchini", roles: ["veg"], category: "produce", keeps: "w1", kcal: 11, protein: 2.2, fat: 0, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7100201", name: "綠櫛瓜" } },
-  { id: "green_beans", zh: "四季豆", aliases: ["豆角", "芸豆角", "扁豆"], en: "green beans", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.7, fat: 0.2, carbs: 5.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "H1000201", name: "敏豆莢" } },
-  { id: "frozen_green_beans", zh: "冷冻四季豆", aliases: ["冻豆角"], en: "green beans", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 33, protein: 1.8, fat: 0.2, carbs: 7.5, minG: 80, maxG: 250, tags: [], source: { kind: "usda", fdcId: 169962, dataset: "SR Legacy", name: "Beans, snap, green, frozen, all styles, unprepared (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "snow_peas", zh: "荷兰豆", aliases: ["甜豆", "豌豆荚"], en: "snow peas", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 44, protein: 2.4, fat: 0, carbs: 9.9, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "H1200301", name: "高山大豌豆莢" } },
-  { id: "asparagus", zh: "芦笋", aliases: ["绿芦笋"], en: "asparagus", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 20, protein: 1.3, fat: 0.2, carbs: 4.5, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "E1700201", name: "綠蘆筍" } },
-  { id: "okra", zh: "秋葵", aliases: ["黄秋葵"], en: "okra", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 28, protein: 2.1, fat: 0.1, carbs: 7.5, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E7600101", name: "黃秋葵" } },
-  { id: "shiitake", zh: "香菇", aliases: ["鲜香菇", "冬菇"], en: "shiitake", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 31, protein: 3, fat: 0.2, carbs: 7.1, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0800101", name: "香菇(大)" } },
-  { id: "king_oyster_mushroom", zh: "杏鲍菇", aliases: [], en: "king oyster mushrooms", roles: ["veg"], category: "produce", keeps: "w1", kcal: 35, protein: 2.7, fat: 0.2, carbs: 8.3, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G13002", name: "杏鮑菇平均值" } },
-  { id: "enoki", zh: "金针菇", aliases: [], en: "enoki", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 2.6, fat: 0.3, carbs: 7.2, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G1600101", name: "金針菇" } },
-  { id: "button_mushroom", zh: "白蘑菇", aliases: ["口蘑", "蘑菇", "洋菇"], en: "mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 23, protein: 3, fat: 0.2, carbs: 3.8, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G2000101", name: "洋菇" } },
-  { id: "wood_ear", zh: "木耳（泡发）", aliases: ["黑木耳", "木耳"], en: "wood ear mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 24, protein: 0.9, fat: 0.1, carbs: 8.8, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0100101", name: "木耳" } },
-  { id: "kelp_knot", zh: "海带结", aliases: ["海带", "海带丝"], en: "kelp knot", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.8, fat: 0.1, carbs: 3.6, minG: 50, maxG: 200, tags: ["seafood"], source: { kind: "tw", code: "F0700104", name: "海帶結" } },
-  { id: "wakame", zh: "裙带菜", aliases: ["海带芽"], en: "wakame", roles: ["veg"], category: "pantry", keeps: "w1", kcal: 39, protein: 5, fat: 0, carbs: 11.6, minG: 20, maxG: 100, tags: ["seafood"], source: { kind: "tw", code: "F0800101", name: "裙帶菜" } },
-  { id: "nori", zh: "紫菜（干）", aliases: ["海苔", "紫菜"], en: "dried nori", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 212, protein: 28.1, fat: 0.9, carbs: 47.9, minG: 2, maxG: 10, tags: ["seafood"], source: { kind: "tw", code: "F0210101", name: "紫菜" } },
-  { id: "tomato", zh: "番茄", aliases: ["西红柿", "大番茄"], en: "tomato", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 0.7, fat: 0.1, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7400101", name: "牛番茄" } },
-  { id: "cherry_tomato", zh: "小番茄", aliases: ["圣女果", "樱桃番茄", "小西红柿"], en: "cherry tomatoes", roles: ["veg", "fruit"], category: "produce", keeps: "d3-5", kcal: 31, protein: 1.1, fat: 0.5, carbs: 6.9, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E7400401", name: "聖女小番茄" } },
-  { id: "romaine", zh: "罗马生菜", aliases: ["生菜", "长叶生菜"], en: "lettuce", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 11, protein: 1, fat: 0.2, carbs: 2.3, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E5300104", name: "蘿美萵苣" } },
-  { id: "iceberg_lettuce", zh: "球生菜", aliases: ["西生菜", "结球生菜"], en: "iceberg lettuce", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.7, fat: 0.1, carbs: 2.8, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E5300601", name: "結球萵苣" } },
-  { id: "mung_bean_sprouts", zh: "绿豆芽", aliases: ["豆芽"], en: "bean sprouts", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 21, protein: 2.3, fat: 0.2, carbs: 4.1, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E7700701", name: "綠豆芽" } },
-  { id: "soybean_sprouts", zh: "黄豆芽", aliases: [], en: "bean sprouts", roles: ["veg", "protein"], category: "produce", keeps: "d1-2", kcal: 41, protein: 5.3, fat: 1.6, carbs: 5, minG: 50, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "E7700401", name: "黃豆芽" } },
-  { id: "celery", zh: "芹菜", aliases: ["西芹", "旱芹"], en: "celery", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.8, fat: 0.1, carbs: 3.1, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E37002", name: "芹菜平均值" } },
-  { id: "chinese_chives", zh: "韭菜", aliases: [], en: "chives", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 18, protein: 1.9, fat: 0.4, carbs: 3.9, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E2600201", name: "韮菜" } },
-  { id: "garlic_sprouts", zh: "蒜苗", aliases: ["蒜薹", "青蒜"], en: "garlic shoots", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 47, protein: 2.2, fat: 0.1, carbs: 12, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "E2100301", name: "蒜苗" } },
-  { id: "scallion", zh: "小葱", aliases: ["香葱", "葱"], en: "spring onion", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.1, fat: 0.2, carbs: 6.8, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "E2300101", name: "青蔥(有機)" } },
-  { id: "leek", zh: "大葱", aliases: ["京葱"], en: "leek", roles: ["veg"], category: "produce", keeps: "w1", kcal: 28, protein: 1.3, fat: 0.1, carbs: 6.7, minG: 10, maxG: 80, tags: [], source: { kind: "tw", code: "E2300102", name: "山東大蔥" } },
-  { id: "ginger", zh: "姜", aliases: ["生姜", "老姜"], en: "ginger", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 47, protein: 1.1, fat: 0.5, carbs: 11.7, minG: 2, maxG: 20, tags: [], source: { kind: "tw", code: "E1900103", name: "老薑" } },
-  { id: "garlic", zh: "大蒜", aliases: ["蒜", "蒜头", "蒜瓣"], en: "garlic", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 115, protein: 6.7, fat: 0.2, carbs: 26.4, minG: 3, maxG: 20, tags: [], source: { kind: "tw", code: "E2100101", name: "大蒜" } },
-  { id: "white_radish", zh: "白萝卜", aliases: ["萝卜"], en: "daikon radish", roles: ["veg"], category: "produce", keeps: "w1", kcal: 14, protein: 0.7, fat: 0.1, carbs: 3.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E0400101", name: "白蘿蔔" } },
-  { id: "lotus_root", zh: "莲藕", aliases: ["藕"], en: "lotus root", roles: ["veg", "staple"], category: "produce", keeps: "w1", kcal: 58, protein: 2, fat: 0.2, carbs: 13.5, minG: 60, maxG: 250, tags: [], source: { kind: "tw", code: "B0900101", name: "蓮藕" } },
-  { id: "pumpkin", zh: "南瓜", aliases: ["贝贝南瓜"], en: "pumpkin", roles: ["veg", "staple"], category: "produce", keeps: "w2plus", kcal: 69, protein: 1.9, fat: 0.2, carbs: 17.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E63001", name: "南瓜平均值" } },
-  { id: "pea_shoots", zh: "豌豆苗", aliases: ["豆苗"], en: "pea shoots", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.7, fat: 0.5, carbs: 4.4, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E5400101", name: "豌豆苗" } },
-  { id: "frozen_mixed_veg", zh: "冷冻什锦蔬菜", aliases: ["什锦蔬菜", "冷冻杂菜", "三色蔬菜"], en: "frozen mixed vegetables", roles: ["veg", "staple"], category: "frozen", keeps: "w2plus", kcal: 72, protein: 3.3, fat: 0.5, carbs: 13.5, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 170471, dataset: "SR Legacy", name: "Vegetables, mixed, frozen, unprepared" } },
-  { id: "banana", zh: "香蕉", aliases: [], en: "banana", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 89, protein: 1.6, fat: 0.2, carbs: 23.7, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D0800102", name: "北蕉(5月取樣)" } },
-  { id: "apple", zh: "苹果", aliases: ["富士苹果"], en: "apples", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 47, protein: 0.2, fat: 0.1, carbs: 13.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3200404", name: "富士蘋果" } },
-  { id: "blueberries", zh: "蓝莓", aliases: [], en: "blueberries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 51, protein: 0.5, fat: 0.3, carbs: 13.6, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D5000101", name: "藍莓(台灣)" } },
-  { id: "frozen_blueberries", zh: "冷冻蓝莓", aliases: ["冻蓝莓"], en: "blueberries", roles: ["fruit"], category: "frozen", keeps: "w2plus", kcal: 51, protein: 0.4, fat: 0.6, carbs: 12.2, minG: 50, maxG: 200, tags: [], source: { kind: "usda", fdcId: 173950, dataset: "SR Legacy", name: "Blueberries, frozen, unsweetened (Includes foods for USDA's Food Distribution Program)" } },
-  { id: "kiwi", zh: "猕猴桃", aliases: ["奇异果"], en: "kiwi", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 52, protein: 1.1, fat: 0.3, carbs: 14, minG: 70, maxG: 250, tags: [], source: { kind: "tw", code: "D0500201", name: "奇異果" } },
-  { id: "orange", zh: "橙子", aliases: ["橙", "甜橙"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.8, fat: 0.1, carbs: 11, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3600101", name: "柳橙" } },
-  { id: "mandarin", zh: "橘子", aliases: ["砂糖橘", "柑橘", "桔子"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 38, protein: 0.8, fat: 0.2, carbs: 10, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3400101", name: "椪柑" } },
-  { id: "grapes", zh: "葡萄", aliases: ["巨峰葡萄"], en: "grapes", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 63, protein: 0.5, fat: 0.3, carbs: 16.6, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1700201", name: "巨峰葡萄" } },
-  { id: "strawberries", zh: "草莓", aliases: [], en: "strawberries", roles: ["fruit"], category: "produce", keeps: "d1-2", kcal: 36, protein: 1, fat: 0.2, carbs: 9.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1400101", name: "草莓" } },
-  { id: "pear", zh: "梨", aliases: ["雪梨", "鸭梨"], en: "pears", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.3, fat: 0.1, carbs: 11.1, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3000202", name: "大雪梨" } },
-  { id: "peach", zh: "水蜜桃", aliases: ["桃子", "桃"], en: "peach", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 37, protein: 0.9, fat: 0.2, carbs: 9.7, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D28001", name: "水蜜桃平均值" } },
-  { id: "mango", zh: "芒果", aliases: [], en: "mango", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 41, protein: 0.4, fat: 0.2, carbs: 11, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D2100204", name: "愛文芒果" } },
-  { id: "dragon_fruit", zh: "火龙果", aliases: ["白心火龙果"], en: "dragon fruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 49, protein: 0.9, fat: 0.4, carbs: 12.4, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D0700101", name: "紅龍果(白肉)" } },
-  { id: "watermelon", zh: "西瓜", aliases: [], en: "watermelon", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 0.8, fat: 0.1, carbs: 8, minG: 150, maxG: 400, tags: [], source: { kind: "tw", code: "D19002", name: "西瓜平均值(紅肉小瓜)" } },
-  { id: "cantaloupe", zh: "哈密瓜", aliases: ["甜瓜", "香瓜"], en: "cantaloupe", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 1.1, fat: 0, carbs: 8.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D2000406", name: "藍寶石洋香瓜" } },
-  { id: "papaya", zh: "木瓜", aliases: [], en: "papaya", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.9, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D02001", name: "木瓜平均值" } },
-  { id: "pineapple", zh: "菠萝", aliases: ["凤梨"], en: "pineapple chunks", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 49, protein: 0.5, fat: 0.1, carbs: 13.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1100203", name: "金鑽鳳梨" } },
-  { id: "pomelo", zh: "柚子", aliases: ["白柚", "蜜柚"], en: "pomelo", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3500201", name: "白柚" } },
-  { id: "grapefruit", zh: "西柚", aliases: ["葡萄柚"], en: "grapefruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 35, protein: 0.7, fat: 0.2, carbs: 9.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3700401", name: "黃皮葡萄柚" } },
-  { id: "guava", zh: "番石榴", aliases: ["芭乐"], en: "guava", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.7, fat: 0.2, carbs: 10.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D1500203", name: "珍珠芭樂" } },
-  { id: "cherries", zh: "樱桃", aliases: ["车厘子"], en: "cherries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 73, protein: 1.2, fat: 0.3, carbs: 19.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3300101", name: "櫻桃" } },
-  { id: "avocado", zh: "牛油果", aliases: ["鳄梨", "酪梨"], en: "avocado", roles: ["fat", "fruit"], category: "produce", keeps: "d3-5", kcal: 80, protein: 1.4, fat: 6.8, carbs: 6.3, minG: 30, maxG: 150, defaultG: 50, tags: [], source: { kind: "tw", code: "D0900301", name: "酪梨(室溫存放3天)" } },
-  { id: "olive_oil", zh: "橄榄油", aliases: [], en: "olive oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 884, protein: 0, fat: 100, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "M2700101", name: "橄欖油" } },
-  { id: "sesame_oil", zh: "香油", aliases: ["芝麻油", "麻油"], en: "sesame seed oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 884, protein: 0.1, fat: 100, carbs: 0, minG: 0, maxG: 15, defaultG: 5, tags: [], source: { kind: "tw", code: "M1500101", name: "白芝麻油" } },
-  { id: "peanut_oil", zh: "花生油", aliases: [], en: "peanut oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 883, protein: 0, fat: 99.9, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "M1600101", name: "花生油" } },
-  { id: "canola_oil", zh: "菜籽油", aliases: ["菜油", "食用油"], en: "rapeseed oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 883, protein: 0, fat: 99.9, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "M1700101", name: "油菜籽油" } },
-  { id: "butter", zh: "黄油", aliases: ["牛油"], en: "butter", roles: ["fat"], category: "dairy", keeps: "w2plus", kcal: 733, protein: 0.6, fat: 82.7, carbs: 0.9, minG: 0, maxG: 15, defaultG: 5, tags: ["dairy"], source: { kind: "tw", code: "M0900101", name: "奶油(固態,不加鹽)" } },
-  { id: "peanut_butter", zh: "花生酱", aliases: [], en: "peanut butter", roles: ["fat", "sauce"], category: "pantry", keeps: "pantry", kcal: 635, protein: 24, fat: 54.3, carbs: 17.9, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "P1300901", name: "花生醬" } },
-  { id: "sesame_paste", zh: "芝麻酱", aliases: ["麻酱"], en: "chinese sesame sauce", roles: ["fat", "sauce"], category: "pantry", keeps: "pantry", kcal: 620, protein: 20.8, fat: 52.8, carbs: 21.3, minG: 5, maxG: 30, defaultG: 15, tags: [], source: { kind: "tw", code: "P1000901", name: "麻醬" } },
-  { id: "walnuts", zh: "核桃", aliases: ["核桃仁"], en: "walnuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 655, protein: 15.4, fat: 67.9, carbs: 11.2, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0405101", name: "生核桃" } },
-  { id: "almonds", zh: "杏仁", aliases: ["巴旦木", "扁桃仁"], en: "almonds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 550, protein: 27.3, fat: 47.8, carbs: 17, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0105101", name: "甘扁桃仁片(生)" } },
-  { id: "cashews", zh: "腰果", aliases: [], en: "cashew nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 556, protein: 16.4, fat: 43.7, carbs: 35.2, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0810101", name: "原味腰果" } },
-  { id: "peanuts", zh: "花生米（烤）", aliases: ["花生", "花生仁"], en: "peanuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 587, protein: 24.4, fat: 49.7, carbs: 21.3, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "usda", fdcId: 173806, dataset: "SR Legacy", name: "Peanuts, all types, dry-roasted, without salt" } },
-  { id: "pistachios", zh: "开心果（去壳）", aliases: ["开心果"], en: "pistachios", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 22.4, fat: 52.7, carbs: 20.1, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0710101", name: "開心果" } },
-  { id: "mixed_nuts", zh: "每日坚果", aliases: ["混合坚果", "坚果"], en: "mixed nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 607, protein: 19.5, fat: 53.5, carbs: 22.4, minG: 10, maxG: 30, defaultG: 25, tags: ["nuts"], source: { kind: "usda", fdcId: 170585, dataset: "SR Legacy", name: "Nuts, mixed nuts, dry roasted, with peanuts, without salt added" } },
-  { id: "chia_seeds", zh: "奇亚籽", aliases: [], en: "chia seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 486, protein: 16.5, fat: 30.7, carbs: 42.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "usda", fdcId: 170554, dataset: "SR Legacy", name: "Seeds, chia seeds, dried" } },
-  { id: "flaxseed", zh: "亚麻籽", aliases: ["亚麻籽粉", "胡麻籽"], en: "flaxseed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 476, protein: 20.8, fat: 40.3, carbs: 28.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "C1305101", name: "亞麻仁籽" } },
-  { id: "pumpkin_seeds", zh: "南瓜子（去壳）", aliases: ["南瓜子仁"], en: "pumpkin seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 594, protein: 25.9, fat: 47.2, carbs: 19.5, minG: 5, maxG: 30, defaultG: 10, tags: [], source: { kind: "tw", code: "R7101602", name: "調味南瓜子(帶殼)" } },
-  { id: "light_soy_sauce", zh: "生抽", aliases: ["酱油", "味极鲜"], en: "soy sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 90, protein: 7.8, fat: 0, carbs: 14.7, minG: 5, maxG: 20, tags: ["soy", "gluten"], source: { kind: "tw", code: "P0700101", name: "醬油" } },
-  { id: "rice_vinegar", zh: "白醋", aliases: ["米醋"], en: "rice vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 10, protein: 0, fat: 0, carbs: 2.4, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600101", name: "米醋" } },
-  { id: "black_vinegar", zh: "香醋", aliases: ["陈醋", "黑醋"], en: "balsamic vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 37, protein: 0.5, fat: 0, carbs: 8.7, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600701", name: "烏醋" } },
-  { id: "oyster_sauce", zh: "蚝油", aliases: [], en: "oyster sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 156, protein: 6.5, fat: 0.1, carbs: 32.2, minG: 5, maxG: 20, tags: ["seafood"], source: { kind: "tw", code: "P0800301", name: "蠔油" } },
-  { id: "doubanjiang", zh: "豆瓣酱", aliases: ["郫县豆瓣"], en: "chilli bean paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 170, protein: 14.2, fat: 8.1, carbs: 12.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], source: { kind: "tw", code: "P1004101", name: "豆瓣醬" } },
-  { id: "chili_sauce", zh: "辣椒酱", aliases: ["剁椒", "辣酱"], en: "chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 73, protein: 2.6, fat: 2.9, carbs: 11.5, minG: 5, maxG: 20, tags: ["spicy"], source: { kind: "tw", code: "P1003201", name: "辣椒醬" } },
-  { id: "sweet_chili_sauce", zh: "甜辣酱", aliases: ["泰式甜辣酱"], en: "sweet chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 115, protein: 1, fat: 0, carbs: 28.1, minG: 5, maxG: 30, tags: ["spicy"], source: { kind: "tw", code: "P1002501", name: "甜辣醬" } },
-  { id: "garlic_chili_sauce", zh: "蒜蓉辣酱", aliases: [], en: "chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 69, protein: 2.3, fat: 4.2, carbs: 7.8, minG: 5, maxG: 20, tags: ["spicy"], source: { kind: "tw", code: "P1003101", name: "辣蒜蓉醬" } },
-  { id: "ketchup", zh: "番茄酱", aliases: ["番茄沙司"], en: "tomato ketchup", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 111, protein: 1.6, fat: 0.1, carbs: 26.7, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "P1003501", name: "蕃茄醬" } },
-  { id: "teriyaki_sauce", zh: "照烧汁", aliases: ["照烧酱"], en: "teriyaki sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 227, protein: 3, fat: 0.5, carbs: 52.6, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002901", name: "日式照燒醬" } },
-  { id: "curry_roux", zh: "咖喱块", aliases: ["日式咖喱块", "咖喱"], en: "curry roux", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 505, protein: 5.6, fat: 34.5, carbs: 45.4, minG: 10, maxG: 40, tags: ["gluten", "dairy"], source: { kind: "tw", code: "P0200501", name: "咖哩塊" } },
-  { id: "miso", zh: "味噌", aliases: ["味噌酱"], en: "miso paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 206, protein: 10.6, fat: 4.5, carbs: 33.1, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1200101", name: "味噌" } },
-  { id: "satay_sauce", zh: "沙茶酱", aliases: [], en: "satay sauce", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 721, protein: 10.2, fat: 71.8, carbs: 10.4, minG: 5, maxG: 20, tags: ["seafood", "spicy"], source: { kind: "tw", code: "P1001701", name: "沙茶醬" } },
-  { id: "bbq_sauce", zh: "烧烤酱", aliases: ["烤肉酱"], en: "barbeque sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 155, protein: 5.2, fat: 0.8, carbs: 32.1, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002301", name: "烤肉醬" } },
-  { id: "mapo_sauce", zh: "麻婆豆腐酱", aliases: ["麻婆酱"], en: "mapo tofu sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 185, protein: 2.9, fat: 9.5, carbs: 23.1, minG: 20, maxG: 60, tags: ["soy", "spicy"], source: { kind: "tw", code: "P1004601", name: "麻婆醬" } },
-  { id: "tomato_pasta_sauce", zh: "番茄意面酱", aliases: ["意面酱", "番茄酱料"], en: "passata", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 67, protein: 3.2, fat: 2.5, carbs: 8.9, minG: 50, maxG: 150, tags: [], source: { kind: "tw", code: "P1001301", name: "蕃茄義大利麵醬" } },
-  { id: "pesto", zh: "青酱", aliases: ["罗勒酱"], en: "pesto", roles: ["sauce", "fat"], category: "pantry", keeps: "w1", kcal: 79, protein: 0.9, fat: 5.4, carbs: 7.7, minG: 15, maxG: 50, tags: ["dairy", "nuts"], source: { kind: "tw", code: "P1001201", name: "青醬" } },
-  { id: "mayonnaise", zh: "沙拉酱", aliases: ["蛋黄酱", "美乃滋"], en: "mayonnaise", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 644, protein: 1.9, fat: 65.7, carbs: 11.4, minG: 5, maxG: 20, tags: ["egg"], source: { kind: "tw", code: "P1100101", name: "沙拉醬" } },
-  { id: "japanese_dressing", zh: "和风沙拉汁", aliases: ["油醋汁", "和风汁"], en: "Japanese sesame dressing", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 128, protein: 2.1, fat: 1.7, carbs: 26.3, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1100401", name: "和風沙拉醬" } },
-  { id: "honey", zh: "蜂蜜", aliases: [], en: "honey", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 0.2, fat: 0.2, carbs: 79.6, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "N0700201", name: "蜂蜜(春蜜)" } },
-  { id: "curry_powder", zh: "咖喱粉", aliases: [], en: "curry powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 344, protein: 13.9, fat: 14.1, carbs: 58.5, minG: 2, maxG: 10, tags: [], source: { kind: "tw", code: "P0200401", name: "咖哩粉" } },
-  { id: "ground_cumin", zh: "孜然粉", aliases: ["孜然"], en: "ground cumin", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 342, protein: 19.5, fat: 25.8, carbs: 37, minG: 1, maxG: 5, tags: [], source: { kind: "tw", code: "P0100201", name: "小茴香粉" } },
-  { id: "ground_black_pepper", zh: "黑胡椒粉", aliases: ["黑胡椒", "黑椒粉"], en: "black pepper", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 325, protein: 11.6, fat: 6.7, carbs: 67.7, minG: 1, maxG: 4, tags: [], source: { kind: "tw", code: "P0101301", name: "黑胡椒粉" } },
-  { id: "garlic_powder", zh: "蒜粉", aliases: ["大蒜粉"], en: "garlic powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 300, protein: 18.1, fat: 0.4, carbs: 71.9, minG: 1, maxG: 5, tags: [], source: { kind: "tw", code: "P0101701", name: "蒜粉" } },
-  { id: "five_spice_powder", zh: "五香粉", aliases: [], en: "five spice powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 268, protein: 8.7, fat: 8.9, carbs: 68.1, minG: 1, maxG: 3, tags: [], source: { kind: "tw", code: "P0100401", name: "五香粉" } },
-  { id: "ground_cinnamon", zh: "肉桂粉", aliases: ["桂皮粉"], en: "ground cinnamon", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 241, protein: 4.2, fat: 2.9, carbs: 78.8, minG: 1, maxG: 3, tags: [], source: { kind: "tw", code: "P0100601", name: "肉桂粉" } },
-  { id: "smoked_paprika", zh: "烟熏红椒粉", aliases: ["红椒粉", "甜椒粉"], en: "smoked paprika", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 14.1, fat: 12.9, carbs: 54, minG: 2, maxG: 6, tags: [], source: { kind: "usda", fdcId: 171329, dataset: "SR Legacy", name: "Spices, paprika" } },
-  { id: "chili_powder_blend", zh: "美式辣椒粉（混合）", aliases: ["墨西哥辣椒粉"], en: "chili powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 13.5, fat: 14.3, carbs: 49.7, minG: 2, maxG: 6, tags: ["spicy"], source: { kind: "usda", fdcId: 171319, dataset: "SR Legacy", name: "Spices, chili powder" } },
-  { id: "poultry_seasoning", zh: "鸡肉香草调味粉", aliases: ["禽肉调味粉"], en: "poultry seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 307, protein: 9.6, fat: 7.5, carbs: 65.6, minG: 1, maxG: 4, tags: [], source: { kind: "usda", fdcId: 171331, dataset: "SR Legacy", name: "Spices, poultry seasoning" } },
-  { id: "dried_oregano", zh: "牛至碎（干）", aliases: ["牛至"], en: "dried oregano", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 265, protein: 9, fat: 4.3, carbs: 68.9, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171328, dataset: "SR Legacy", name: "Spices, oregano, dried" } },
-  { id: "dried_dill", zh: "莳萝碎（干）", aliases: ["莳萝"], en: "dried dill", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 253, protein: 20, fat: 4.4, carbs: 55.8, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171322, dataset: "SR Legacy", name: "Spices, dill weed, dried" } },
-  { id: "cajun_seasoning", zh: "卡津调味粉", aliases: ["卡真粉", "卡郡粉"], en: "cajun", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 276, protein: 8.8, fat: 6.8, carbs: 38, minG: 2, maxG: 5, tags: ["spicy"], source: { kind: "label", note: "Schwartz Cajun Seasoning, UK label per 100 g (Open Food Facts 50020737)" } },
-  { id: "lemon_pepper_seasoning", zh: "柠檬胡椒调味粉", aliases: ["柠檬胡椒"], en: "lemon pepper seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 225, protein: 6, fat: 2, carbs: 44, minG: 1, maxG: 4, tags: [], source: { kind: "label", note: "MasterFoods Lemon Pepper Seasoning, Australian label per 100 g (Open Food Facts 93716956)" } },
-  { id: "garlic_herb_seasoning", zh: "蒜香香草调味粉", aliases: ["蒜香香草粉"], en: "garlic herb seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 14.4, fat: 3.4, carbs: 57.3, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Mingle Garlic & Herb Seasoning, Australian label per 100 g (Open Food Facts 9350465009904)" } },
-  { id: "italian_seasoning", zh: "意式香草调味料", aliases: ["意大利香草", "意式香草"], en: "italian seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 346, protein: 12.6, fat: 1.9, carbs: 67.1, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Schwartz Garlic Italian Seasoning, UK label per 100 g (Open Food Facts 50225552)" } },
-  { id: "fajita_seasoning", zh: "法吉塔调味粉", aliases: ["法吉塔调味料"], en: "fajita seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 7.7, fat: 3.7, carbs: 48.7, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Sainsbury's Fajita Seasoning Mix, UK label per 100 g (Open Food Facts 00322003)" } },
-  { id: "taco_seasoning", zh: "塔可调味粉", aliases: ["塔可调味料"], en: "taco seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 317, protein: 8.4, fat: 6.2, carbs: 48, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Asda Taco Seasoning, UK label per 100 g (Open Food Facts 5054781749493)" } },
-  { id: "bbq_seasoning", zh: "烧烤调味粉", aliases: ["烧烤粉"], en: "bbq seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 277, protein: 9, fat: 6.1, carbs: 38, minG: 2, maxG: 6, tags: ["dairy", "spicy"], source: { kind: "label", note: "Schwartz BBQ Seasoning (its flavouring contains milk), Irish label per 100 g (Open Food Facts 5000225016850)" } }
+  { id: "ready_chicken_breast", zh: "\u5373\u98DF\u9E21\u80F8\u8089", aliases: ["\u9E21\u80F8\u8089\u5373\u98DF", "\u5373\u98DF\u9E21\u80F8"], en: "chicken breast", roles: ["protein"], category: "protein", keeps: "w1", kcal: 118, protein: 23, fat: 2, carbs: 2, minG: 60, maxG: 250, tags: ["poultry"], source: { kind: "label", note: "Typical plain ready-to-eat chicken breast pack" } },
+  { id: "braised_beef_shank", zh: "\u5364\u725B\u8171\uFF08\u719F\uFF09", aliases: ["\u5364\u725B\u8089", "\u9171\u725B\u8089"], en: "beef", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 201, protein: 33.7, fat: 6.4, carbs: 0, minG: 60, maxG: 200, tags: ["beef"], source: { kind: "usda", fdcId: 169442, dataset: "SR Legacy", name: 'Beef, shank crosscuts, separable lean only, trimmed to 1/4" fat, choice, cooked, simmered' } },
+  { id: "frozen_shrimp", zh: "\u51BB\u867E\u4EC1", aliases: ["\u867E\u4EC1"], en: "raw frozen prawns", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 73, protein: 16.3, fat: 0.4, carbs: 1.3, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J2200401", name: "\u6D77\u9C78\u8766\u4EC1" } },
+  { id: "white_shrimp", zh: "\u767D\u867E\uFF08\u53BB\u58F3\uFF09", aliases: ["\u5927\u867E", "\u9C9C\u867E"], en: "prawn", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 96, protein: 21.4, fat: 0.5, carbs: 0, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J2100902", name: "\u767D\u5C0D\u8766(\u5C0F)" } },
+  { id: "egg", zh: "\u9E21\u86CB", aliases: ["\u86CB", "\u6C34\u716E\u86CB", "\u716E\u9E21\u86CB"], en: "egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 132, protein: 12.5, fat: 8.6, carbs: 2, minG: 50, maxG: 150, unit: { grams: 50, label: "\u4E2A" }, tags: ["egg"], source: { kind: "tw", code: "K0100102", name: "\u96DE\u86CB(\u9EC3\u6BBC)" } },
+  { id: "egg_white", zh: "\u9E21\u86CB\u767D", aliases: ["\u86CB\u6E05", "\u86CB\u767D"], en: "egg white", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 50, protein: 11.2, fat: 0.1, carbs: 0.5, minG: 30, maxG: 200, tags: ["egg"], source: { kind: "tw", code: "K01061", name: "\u96DE\u86CB\u767D\u5E73\u5747\u503C" } },
+  { id: "tea_egg", zh: "\u8336\u53F6\u86CB", aliases: ["\u5364\u86CB"], en: "egg", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 143, protein: 13.8, fat: 9.4, carbs: 0.9, minG: 50, maxG: 150, unit: { grams: 50, label: "\u4E2A" }, tags: ["egg"], source: { kind: "tw", code: "K0112102", name: "\u8336\u8449\u86CB(\u6D78\u6CE1\u9694\u591C)" } },
+  { id: "century_egg", zh: "\u76AE\u86CB", aliases: ["\u677E\u82B1\u86CB"], en: "century egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 164, protein: 12.8, fat: 11.4, carbs: 2.7, minG: 50, maxG: 120, unit: { grams: 60, label: "\u4E2A" }, tags: ["egg"], source: { kind: "tw", code: "K0213101", name: "\u9D28\u76AE\u86CB" } },
+  { id: "quail_egg", zh: "\u9E4C\u9E51\u86CB", aliases: [], en: "quail egg", roles: ["protein"], category: "protein", keeps: "w2plus", kcal: 163, protein: 12.3, fat: 12.1, carbs: 0, minG: 30, maxG: 100, unit: { grams: 10, label: "\u4E2A" }, tags: ["egg"], source: { kind: "tw", code: "K0311101", name: "\u9D6A\u9D89\u6C34\u716E\u86CB" } },
+  { id: "firm_tofu", zh: "\u5317\u8C46\u8150", aliases: ["\u8001\u8C46\u8150", "\u5364\u6C34\u8C46\u8150", "\u677F\u8C46\u8150", "\u4F20\u7EDF\u8C46\u8150"], en: "firm tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 87, protein: 8.5, fat: 3.4, carbs: 6, minG: 80, maxG: 300, tags: ["soy"], source: { kind: "tw", code: "R4700901", name: "\u50B3\u7D71\u8C46\u8150" } },
+  { id: "soft_tofu", zh: "\u5AE9\u8C46\u8150", aliases: ["\u5357\u8C46\u8150", "\u5185\u916F\u8C46\u8150"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 51, protein: 4.9, fat: 3, carbs: 1.6, minG: 100, maxG: 350, tags: ["soy"], source: { kind: "tw", code: "R4701201", name: "\u5AE9\u8C46\u8150" } },
+  { id: "frozen_tofu", zh: "\u51BB\u8C46\u8150", aliases: [], en: "tofu", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 127, protein: 12.9, fat: 7.1, carbs: 3.9, minG: 80, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "R4701001", name: "\u51B7\u51CD\u8C46\u8150" } },
+  { id: "dried_tofu", zh: "\u8C46\u5E72", aliases: ["\u8C46\u8150\u5E72", "\u767D\u5E72"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 155, protein: 17.4, fat: 8.6, carbs: 3.5, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700203", name: "\u5C0F\u65B9\u8C46\u5E72" } },
+  { id: "spiced_dried_tofu", zh: "\u4E94\u9999\u8C46\u5E72", aliases: ["\u9999\u5E72"], en: "tofu", roles: ["protein"], category: "protein", keeps: "d3-5", kcal: 192, protein: 19.3, fat: 10.6, carbs: 6.2, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "R4700202", name: "\u4E94\u9999\u8C46\u5E72" } },
+  { id: "tofu_skin", zh: "\u8C46\u8150\u76AE", aliases: ["\u6CB9\u76AE", "\u8150\u76AE"], en: "tofu skin", roles: ["protein"], category: "protein", keeps: "w1", kcal: 208, protein: 25.3, fat: 11, carbs: 2.4, minG: 30, maxG: 120, tags: ["soy"], source: { kind: "tw", code: "R4700401", name: "\u8C46\u8150\u76AE" } },
+  { id: "soy_milk_unsweetened", zh: "\u65E0\u7CD6\u8C46\u6D46", aliases: ["\u8C46\u6D46", "\u8C46\u5976"], en: "soya milk", roles: ["protein", "dairy"], category: "dairy", keeps: "d3-5", kcal: 32, protein: 3.6, fat: 1.9, carbs: 0.7, minG: 200, maxG: 500, tags: ["soy"], source: { kind: "tw", code: "H1150201", name: "\u8C46\u6F3F(\u7121\u7CD6)" } },
+  { id: "frozen_edamame", zh: "\u51B7\u51BB\u6BDB\u8C46\u4EC1", aliases: ["\u6BDB\u8C46", "\u6BDB\u8C46\u4EC1", "\u9752\u8C46"], en: "edamame", roles: ["protein", "veg"], category: "frozen", keeps: "w2plus", kcal: 121, protein: 12.5, fat: 6.1, carbs: 9.8, minG: 50, maxG: 200, tags: ["soy"], source: { kind: "tw", code: "H1100301", name: "\u51B7\u51CD\u6BDB\u8C46\u4EC1" } },
+  { id: "greek_yogurt", zh: "\u65E0\u7CD6\u5E0C\u814A\u9178\u5976", aliases: ["\u5E0C\u814A\u9178\u5976", "\u5E0C\u814A\u5F0F\u9178\u5976"], en: "greek yogurt", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 59, protein: 10.2, fat: 0.4, carbs: 3.6, minG: 100, maxG: 350, tags: ["dairy"], source: { kind: "usda", fdcId: 170894, dataset: "SR Legacy", name: "Yogurt, Greek, plain, nonfat (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "plain_yogurt", zh: "\u65E0\u7CD6\u9178\u5976", aliases: ["\u539F\u5473\u9178\u5976", "\u9178\u5976"], en: "yogurt", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 63, protein: 5.2, fat: 1.6, carbs: 7, minG: 100, maxG: 300, tags: ["dairy"], source: { kind: "usda", fdcId: 170886, dataset: "SR Legacy", name: "Yogurt, plain, low fat" } },
+  { id: "low_fat_milk", zh: "\u4F4E\u8102\u725B\u5976", aliases: ["\u4F4E\u8102\u5976", "\u725B\u5976"], en: "milk", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 43, protein: 3.3, fat: 1.1, carbs: 5, minG: 200, maxG: 500, tags: ["dairy"], source: { kind: "tw", code: "L0106101", name: "\u4F4E\u8102\u9BAE\u4E73" } },
+  { id: "whole_milk", zh: "\u5168\u8102\u725B\u5976", aliases: ["\u7EAF\u725B\u5976", "\u9C9C\u725B\u5976"], en: "milk", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 63, protein: 3.2, fat: 3.6, carbs: 4.6, minG: 200, maxG: 500, tags: ["dairy"], source: { kind: "tw", code: "L0102103", name: "\u5168\u8102\u9BAE\u4E73(6\u6708\u53D6\u6A23)" } },
+  { id: "cottage_cheese", zh: "\u8305\u5C4B\u5976\u916A", aliases: ["\u519C\u5BB6\u5976\u916A", "\u767D\u8F6F\u5E72\u916A"], en: "cheese", roles: ["protein", "dairy"], category: "dairy", keeps: "w1", kcal: 81, protein: 10.4, fat: 2.3, carbs: 4.8, minG: 80, maxG: 250, tags: ["dairy"], source: { kind: "usda", fdcId: 172182, dataset: "SR Legacy", name: "Cheese, cottage, lowfat, 2% milkfat" } },
+  { id: "cheese_slice", zh: "\u5976\u916A\u7247", aliases: ["\u829D\u58EB\u7247", "\u8D77\u53F8\u7247"], en: "cheese", roles: ["dairy", "fat"], category: "dairy", keeps: "w2plus", kcal: 309, protein: 18.3, fat: 23.7, carbs: 5.9, minG: 10, maxG: 40, unit: { grams: 20, label: "\u7247" }, tags: ["dairy"], source: { kind: "tw", code: "L0500101", name: "\u5207\u7247\u4E7E\u916A" } },
+  { id: "low_fat_cheese_slice", zh: "\u4F4E\u8102\u5976\u916A\u7247", aliases: ["\u4F4E\u8102\u829D\u58EB\u7247"], en: "cheese", roles: ["dairy", "protein"], category: "dairy", keeps: "w2plus", kcal: 241, protein: 21.7, fat: 13, carbs: 8.8, minG: 10, maxG: 40, unit: { grams: 20, label: "\u7247" }, tags: ["dairy"], source: { kind: "tw", code: "L0500201", name: "\u5207\u7247\u4E7E\u916A(\u4F4E\u8102)" } },
+  { id: "mozzarella", zh: "\u9A6C\u82CF\u91CC\u62C9\u5976\u916A", aliases: ["\u9A6C\u82CF\u91CC\u62C9", "\u62C9\u4E1D\u5976\u916A"], en: "mozzarella", roles: ["dairy", "fat"], category: "dairy", keeps: "w2plus", kcal: 254, protein: 24.3, fat: 15.9, carbs: 2.8, minG: 15, maxG: 60, tags: ["dairy"], source: { kind: "usda", fdcId: 170847, dataset: "SR Legacy", name: "Cheese, mozzarella, part skim milk" } },
+  { id: "canned_tuna_water", zh: "\u6C34\u6D78\u91D1\u67AA\u9C7C\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u91D1\u67AA\u9C7C\u7F50\u5934", "\u541E\u62FF\u9C7C\u7F50\u5934", "\u6C34\u6D78\u91D1\u67AA\u9C7C"], en: "tuna", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 86, protein: 19.4, fat: 1, carbs: 0, minG: 60, maxG: 250, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 173709, dataset: "SR Legacy", name: "Fish, tuna, light, canned in water, drained solids (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "canned_salmon", zh: "\u4E09\u6587\u9C7C\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u7F50\u5934\u4E09\u6587\u9C7C"], en: "salmon", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 167, protein: 23.6, fat: 7.4, carbs: 0, minG: 60, maxG: 200, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 173693, dataset: "SR Legacy", name: "Fish, salmon, sockeye, canned, drained solids" } },
+  { id: "canned_sardine", zh: "\u6CB9\u6D78\u6C99\u4E01\u9C7C\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u6C99\u4E01\u9C7C\u7F50\u5934", "\u6C99\u4E01\u9C7C"], en: "sardines", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 208, protein: 24.6, fat: 11.4, carbs: 0, minG: 50, maxG: 150, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 175139, dataset: "SR Legacy", name: "Fish, sardine, Atlantic, canned in oil, drained solids with bone" } },
+  { id: "canned_mackerel_tomato", zh: "\u8304\u6C41\u9CAD\u9C7C\u7F50\u5934", aliases: ["\u8304\u6C41\u9752\u82B1\u9C7C\u7F50\u5934", "\u8304\u6C41\u9CAD\u9C7C"], en: "mackerel", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 115, protein: 17.6, fat: 3.8, carbs: 2.8, minG: 60, maxG: 200, tags: ["seafood", "fish"], source: { kind: "tw", code: "R6900201", name: "\u8304\u6C41\u9BD6\u9B5A\u7F50\u982D" } },
+  { id: "salmon", zh: "\u4E09\u6587\u9C7C", aliases: ["\u9C91\u9C7C", "\u4E09\u6587\u9C7C\u5757"], en: "salmon", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 174, protein: 20.7, fat: 9.5, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0402402", name: "\u5927\u897F\u6D0B\u9BAD\u9B5A\u5207\u7247(\u4E2D\u6BB5)" } },
+  { id: "frozen_tilapia_fillet", zh: "\u51B7\u51BB\u9CB7\u9C7C\u7247", aliases: ["\u9CB7\u9C7C\u7247", "\u7F57\u975E\u9C7C\u7247", "\u51B7\u51BB\u9C7C\u7247"], en: "white fish fillets", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 110, protein: 18.2, fat: 3.6, carbs: 2.5, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0412002", name: "\u53F0\u7063\u9BDB\u9B5A\u7247(\u751F)" } },
+  { id: "cod", zh: "\u9CD5\u9C7C", aliases: ["\u51B7\u51BB\u9CD5\u9C7C", "\u94F6\u9CD5\u9C7C"], en: "cod", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 82, protein: 17.8, fat: 0.7, carbs: 0, minG: 80, maxG: 300, tags: ["seafood", "fish"], source: { kind: "usda", fdcId: 171955, dataset: "SR Legacy", name: "Fish, cod, Atlantic, raw" } },
+  { id: "hairtail", zh: "\u5E26\u9C7C", aliases: ["\u767D\u5E26\u9C7C"], en: "beltfish", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 102, protein: 19.6, fat: 2, carbs: 0, minG: 80, maxG: 250, tags: ["seafood", "fish"], source: { kind: "tw", code: "J0413801", name: "\u767D\u5E36\u9B5A" } },
+  { id: "scallop", zh: "\u6247\u8D1D\u8089", aliases: ["\u6247\u8D1D", "\u5E26\u5B50"], en: "scallops", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 70, protein: 13.7, fat: 1.2, carbs: 2.3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100401", name: "\u8766\u5937\u6D77\u6247\u86E4" } },
+  { id: "clam", zh: "\u82B1\u86E4\uFF08\u53BB\u58F3\uFF09", aliases: ["\u86E4\u870A", "\u82B1\u7532"], en: "clams", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 37, protein: 7.5, fat: 0.5, carbs: 4.1, minG: 80, maxG: 300, tags: ["seafood"], source: { kind: "tw", code: "J3101201", name: "\u83F2\u5F8B\u8CD3\u7C3E\u86E4" } },
+  { id: "mussel", zh: "\u9752\u53E3\uFF08\u53BB\u58F3\uFF09", aliases: ["\u6DE1\u83DC", "\u8D3B\u8D1D"], en: "mussels", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 96, protein: 17.8, fat: 2.2, carbs: 2.6, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3100501", name: "\u7DA0\u6BBC\u83DC\u86E4" } },
+  { id: "squid", zh: "\u9C7F\u9C7C", aliases: ["\u9C7F\u9C7C\u5708", "\u9C7F\u9C7C\u987B"], en: "squid", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 50, protein: 11.3, fat: 0.2, carbs: 3, minG: 80, maxG: 250, tags: ["seafood"], source: { kind: "tw", code: "J3500401", name: "\u6CE1\u9B77\u9B5A" } },
+  { id: "chicken_breast", zh: "\u9E21\u80F8\u8089\uFF08\u751F\uFF09", aliases: ["\u9E21\u80F8", "\u9E21\u5927\u80F8"], en: "chicken breast", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 117, protein: 23.3, fat: 1.9, carbs: 0.6, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0402402", name: "\u53BB\u76AE\u6E05\u8089(\u8089\u96DE)" } },
+  { id: "chicken_thigh", zh: "\u53BB\u76AE\u9E21\u817F\u8089\uFF08\u751F\uFF09", aliases: ["\u9E21\u817F\u8089", "\u9E21\u817F\u6392", "\u53BB\u9AA8\u9E21\u817F"], en: "chicken thighs", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 165, protein: 19.8, fat: 8.9, carbs: 0, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0404501", name: "\u53BB\u76AE\u53BB\u9AA8\u96DE\u817F(\u8089\u96DE)" } },
+  { id: "chicken_tender", zh: "\u9E21\u91CC\u810A\uFF08\u751F\uFF09", aliases: ["\u9E21\u67F3", "\u9E21\u5C0F\u80F8"], en: "chicken tender", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 106, protein: 23.7, fat: 0.6, carbs: 0, minG: 80, maxG: 250, tags: ["poultry"], source: { kind: "tw", code: "I0402102", name: "\u91CC\u808C\u8089(\u8089\u96DE)" } },
+  { id: "pork_tenderloin", zh: "\u732A\u91CC\u810A\uFF08\u751F\uFF09", aliases: ["\u91CC\u810A\u8089", "\u732A\u5C0F\u91CC\u810A", "\u732A\u67F3"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 139, protein: 21.1, fat: 5.4, carbs: 0, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0306101", name: "\u8C6C\u5C0F\u91CC\u808C" } },
+  { id: "pork_loin", zh: "\u732A\u5927\u6392\uFF08\u751F\uFF09", aliases: ["\u732A\u5916\u810A", "\u732A\u5927\u91CC\u810A"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 212, protein: 19.2, fat: 14.4, carbs: 0, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0304101", name: "\u8C6C\u5927\u91CC\u808C" } },
+  { id: "lean_pork_leg", zh: "\u732A\u540E\u817F\u7626\u8089\uFF08\u751F\uFF09", aliases: ["\u7626\u732A\u8089", "\u732A\u7626\u8089"], en: "pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 120, protein: 21.1, fat: 3.4, carbs: 0.3, minG: 80, maxG: 250, tags: ["pork"], source: { kind: "tw", code: "I0302301", name: "\u8C6C\u5F8C\u817F\u7626\u8089" } },
+  { id: "ground_pork", zh: "\u732A\u8089\u672B\uFF08\u751F\uFF09", aliases: ["\u732A\u7EDE\u8089", "\u8089\u672B"], en: "minced pork", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 205, protein: 18.5, fat: 14, carbs: 0, minG: 50, maxG: 200, tags: ["pork"], source: { kind: "tw", code: "I0310402", name: "\u8C6C\u7D5E\u8089(90\uFF05\u7626\u8089\u7387)" } },
+  { id: "lean_beef", zh: "\u725B\u540E\u817F\u8089\uFF08\u751F\uFF09", aliases: ["\u7626\u725B\u8089", "\u725B\u91CC\u810A", "\u725B\u8089"], en: "beef", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 122, protein: 19.4, fat: 4.3, carbs: 3.7, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0108101", name: "\u725B\u5F8C\u817F\u8089" } },
+  { id: "beef_shank_raw", zh: "\u725B\u8171\u5B50\uFF08\u751F\uFF09", aliases: ["\u725B\u8171", "\u8171\u5B50\u8089"], en: "beef", roles: ["protein"], category: "protein", keeps: "d1-2", kcal: 151, protein: 23.7, fat: 5.5, carbs: 4, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0108302", name: "\u725B\u5F8C\u817F\u8171\u5B50\u5FC3(2022\u5E74\u53D6\u6A23)" } },
+  { id: "beef_hotpot_slices", zh: "\u725B\u8089\u7247\uFF08\u706B\u9505\u7247\uFF09", aliases: ["\u80A5\u725B\u7247", "\u725B\u8089\u5377"], en: "beef", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 120, protein: 20.3, fat: 3.7, carbs: 0.9, minG: 80, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0110103", name: "\u725B\u6885\u82B1\u8089\u706B\u934B\u7247" } },
+  { id: "sirloin_steak", zh: "\u897F\u51B7\u725B\u6392\uFF08\u751F\uFF09", aliases: ["\u725B\u6392", "\u6C99\u6717\u725B\u6392"], en: "beef", roles: ["protein"], category: "frozen", keeps: "w2plus", kcal: 162, protein: 20.4, fat: 8.3, carbs: 1.5, minG: 100, maxG: 250, tags: ["beef"], source: { kind: "tw", code: "I0100301", name: "\u6C99\u6717\u725B\u6392" } },
+  { id: "canned_chickpeas", zh: "\u9E70\u5634\u8C46\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u9E70\u5634\u8C46"], en: "chickpeas", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 138, protein: 7, fat: 2.5, carbs: 22.9, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 173801, dataset: "SR Legacy", name: "Chickpeas (garbanzo beans, bengal gram), mature seeds, canned, drained, rinsed in tap water" } },
+  { id: "canned_black_beans", zh: "\u9ED1\u8C46\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u9ED1\u8C46"], en: "black beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 118, protein: 6.9, fat: 1.3, carbs: 19.8, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 2644285, dataset: "Foundation", name: "Beans, black, canned, sodium added, drained and rinsed" } },
+  { id: "canned_kidney_beans", zh: "\u7EA2\u8170\u8C46\u7F50\u5934\uFF08\u6CA5\u5E72\uFF09", aliases: ["\u7EA2\u8170\u8C46", "\u82B8\u8C46"], en: "kidney beans", roles: ["protein", "staple"], category: "pantry", keeps: "pantry", kcal: 121, protein: 8.1, fat: 0.9, carbs: 20.8, minG: 50, maxG: 250, tags: [], source: { kind: "usda", fdcId: 175243, dataset: "SR Legacy", name: "Beans, kidney, red, mature seeds, canned, drained solids, rinsed in tap water" } },
+  { id: "frozen_peas", zh: "\u51B7\u51BB\u8C4C\u8C46", aliases: ["\u9752\u8C4C\u8C46", "\u8C4C\u8C46\u7C92"], en: "frozen peas", roles: ["staple", "veg"], category: "frozen", keeps: "w2plus", kcal: 79, protein: 6.1, fat: 0.6, carbs: 17.1, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "H1200501", name: "\u51B7\u51CD\u8C4C\u8C46\u4EC1" } },
+  { id: "soybean_dry", zh: "\u9EC4\u8C46\uFF08\u5E72\uFF09", aliases: ["\u5927\u8C46"], en: "soya bean", roles: ["protein"], category: "pantry", keeps: "pantry", kcal: 359, protein: 35.6, fat: 15.7, carbs: 33, minG: 20, maxG: 60, tags: ["soy"], source: { kind: "tw", code: "H1105101", name: "\u9EC3\u8C46" } },
+  { id: "microwave_grain_rice", zh: "\u5373\u98DF\u6742\u7CAE\u996D", aliases: ["\u6742\u7CAE\u996D", "\u5FAE\u6CE2\u6742\u7CAE\u996D", "\u81EA\u70ED\u6742\u7CAE\u996D"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 150, protein: 3.5, fat: 1, carbs: 32, minG: 80, maxG: 400, tags: [], source: { kind: "label", note: "Typical microwavable mixed-grain rice pouch" } },
+  { id: "instant_white_rice", zh: "\u5373\u98DF\u767D\u7C73\u996D", aliases: ["\u5FAE\u6CE2\u7C73\u996D", "\u81EA\u70ED\u7C73\u996D"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 167, protein: 3.2, fat: 0.3, carbs: 37.1, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "R1100101", name: "\u514D\u716E\u98EF" } },
+  { id: "rice_cooked", zh: "\u7C73\u996D", aliases: ["\u767D\u7C73\u996D", "\u5927\u7C73\u996D"], en: "rice", roles: ["staple"], category: "grains", keeps: "d1-2", kcal: 182, protein: 3.1, fat: 0.3, carbs: 41, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "A0550601", name: "\u767D\u98EF" } },
+  { id: "brown_rice_cooked", zh: "\u7CD9\u7C73\u996D", aliases: [], en: "brown rice", roles: ["staple"], category: "grains", keeps: "d1-2", kcal: 123, protein: 2.7, fat: 1, carbs: 25.6, minG: 80, maxG: 400, tags: [], source: { kind: "usda", fdcId: 169704, dataset: "SR Legacy", name: "Rice, brown, long-grain, cooked (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "multigrain_rice_raw", zh: "\u4E94\u8C37\u6742\u7CAE\u7C73\uFF08\u751F\uFF09", aliases: ["\u6742\u7CAE\u7C73", "\u4E94\u8C37\u7C73"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 348, protein: 8.7, fat: 2.9, carbs: 72.9, minG: 30, maxG: 130, tags: [], source: { kind: "tw", code: "A0510301", name: "\u4E94\u7A40\u7C73" } },
+  { id: "black_rice_raw", zh: "\u7D2B\u7C73\uFF08\u751F\uFF09", aliases: ["\u9ED1\u7C73", "\u9ED1\u7CEF\u7C73"], en: "rice", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 350, protein: 10.1, fat: 3.5, carbs: 70.1, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0500801", name: "\u9ED1\u79C8\u7CEF\u7CD9\u7C73" } },
+  { id: "millet_raw", zh: "\u5C0F\u7C73\uFF08\u751F\uFF09", aliases: ["\u9EC4\u5C0F\u7C73"], en: "millet", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 365, protein: 11.3, fat: 3.7, carbs: 71.7, minG: 20, maxG: 100, tags: [], source: { kind: "tw", code: "A0200101", name: "\u5C0F\u7C73" } },
+  { id: "quinoa_cooked", zh: "\u85DC\u9EA6\uFF08\u719F\uFF09", aliases: ["\u85DC\u9EA6\u996D"], en: "quinoa", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 120, protein: 4.4, fat: 1.9, carbs: 21.3, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 168917, dataset: "SR Legacy", name: "Quinoa, cooked" } },
+  { id: "oats", zh: "\u5373\u98DF\u71D5\u9EA6\u7247", aliases: ["\u71D5\u9EA6\u7247", "\u71D5\u9EA6", "\u5FEB\u719F\u71D5\u9EA6"], en: "oats", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 383, protein: 12.3, fat: 9.7, carbs: 64.1, minG: 20, maxG: 120, tags: ["gluten"], source: { kind: "tw", code: "A0810101", name: "\u71D5\u9EA5\u7247" } },
+  { id: "whole_wheat_toast", zh: "\u5168\u9EA6\u5410\u53F8", aliases: ["\u5168\u9EA6\u9762\u5305", "\u5168\u9EA6\u5207\u7247\u9762\u5305"], en: "bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 252, protein: 12.4, fat: 3.5, carbs: 42.7, minG: 35, maxG: 180, tags: ["gluten"], source: { kind: "usda", fdcId: 172688, dataset: "SR Legacy", name: "Bread, whole-wheat, commercially prepared" } },
+  { id: "wholegrain_toast", zh: "\u542B\u5168\u8C37\u5410\u53F8", aliases: ["\u6742\u7CAE\u5410\u53F8"], en: "bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 283, protein: 10, fat: 6.1, carbs: 49.2, minG: 35, maxG: 180, tags: ["gluten", "dairy"], source: { kind: "tw", code: "Q1000201", name: "\u571F\u53F8(\u542B\u5168\u7A40\u7C89)" } },
+  { id: "white_toast", zh: "\u767D\u5410\u53F8", aliases: ["\u5410\u53F8", "\u5207\u7247\u9762\u5305"], en: "white bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 283, protein: 9.5, fat: 6.3, carbs: 48.6, minG: 35, maxG: 180, tags: ["gluten", "dairy"], source: { kind: "tw", code: "Q1000101", name: "\u571F\u53F8" } },
+  { id: "whole_wheat_tortilla", zh: "\u5168\u9EA6\u5377\u997C\u76AE", aliases: ["\u5168\u9EA6\u997C\u76AE", "\u58A8\u897F\u54E5\u5377\u997C\u76AE"], en: "flour tortilla", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 310, protein: 9.8, fat: 9.8, carbs: 45.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174081, dataset: "SR Legacy", name: "Tortillas, ready-to-bake or -fry, whole wheat" } },
+  { id: "whole_wheat_pita", zh: "\u5168\u9EA6\u53E3\u888B\u997C", aliases: ["\u76AE\u5854\u997C"], en: "pita bread", roles: ["staple"], category: "grains", keeps: "w1", kcal: 262, protein: 9.8, fat: 1.7, carbs: 55.9, minG: 40, maxG: 150, tags: ["gluten"], source: { kind: "usda", fdcId: 174916, dataset: "SR Legacy", name: "Bread, pita, whole-wheat" } },
+  { id: "steamed_bun", zh: "\u9992\u5934", aliases: ["\u767D\u9992\u5934"], en: "steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 246, protein: 8.1, fat: 1.2, carbs: 51.3, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "tw", code: "R2400201", name: "\u767D\u9945\u982D" } },
+  { id: "whole_wheat_bun", zh: "\u5168\u9EA6\u9992\u5934", aliases: ["\u6742\u7CAE\u9992\u5934"], en: "whole-wheat steamed bun", roles: ["staple"], category: "grains", keeps: "w2plus", kcal: 225, protein: 8, fat: 1.5, carbs: 46, minG: 50, maxG: 250, tags: ["gluten"], source: { kind: "label", note: "Typical whole-wheat steamed bun (label)" } },
+  { id: "whole_wheat_pasta_dry", zh: "\u5168\u9EA6\u610F\u9762\uFF08\u5E72\uFF09", aliases: ["\u5168\u9EA6\u610F\u5927\u5229\u9762", "\u5168\u9EA6\u901A\u5FC3\u7C89"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 352, protein: 13.9, fat: 2.9, carbs: 73.4, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169738, dataset: "SR Legacy", name: "Pasta, whole-wheat, dry (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "pasta_dry", zh: "\u610F\u9762\uFF08\u5E72\uFF09", aliases: ["\u610F\u5927\u5229\u9762", "\u901A\u5FC3\u7C89"], en: "spaghetti", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 371, protein: 13, fat: 1.5, carbs: 74.7, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "usda", fdcId: 169736, dataset: "SR Legacy", name: "Pasta, dry, enriched" } },
+  { id: "soba_dry", zh: "\u835E\u9EA6\u9762\uFF08\u5E72\uFF09", aliases: ["\u835E\u9EA6\u6302\u9762", "\u65E5\u5F0F\u835E\u9EA6\u9762"], en: "dry soba noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 341, protein: 12.7, fat: 1.7, carbs: 70.6, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2001501", name: "\u854E\u9EA5\u9EB5(\u4E7E)" } },
+  { id: "soba_fresh", zh: "\u835E\u9EA6\u9762\uFF08\u9C9C\uFF09", aliases: ["\u9C9C\u835E\u9EA6\u9762", "\u6E7F\u835E\u9EA6\u9762"], en: "fresh soba noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 148, protein: 6.3, fat: 1.5, carbs: 28.6, minG: 80, maxG: 350, tags: ["gluten"], source: { kind: "tw", code: "R2001502", name: "\u854E\u9EA5\u9EB5(\u6FD5)" } },
+  { id: "dried_noodles", zh: "\u6302\u9762\uFF08\u5E72\uFF09", aliases: ["\u9762\u6761", "\u5E72\u9762\u6761"], en: "noodles", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 347, protein: 11.6, fat: 1.5, carbs: 72.5, minG: 40, maxG: 160, tags: ["gluten"], source: { kind: "tw", code: "R2000101", name: "\u4E7E\u9EB5\u689D" } },
+  { id: "fresh_noodles", zh: "\u9C9C\u9762\u6761", aliases: ["\u62C9\u9762", "\u6E7F\u9762\u6761"], en: "noodles", roles: ["staple"], category: "grains", keeps: "d3-5", kcal: 290, protein: 9.1, fat: 0.8, carbs: 62.1, minG: 80, maxG: 300, tags: ["gluten"], source: { kind: "tw", code: "R2000901", name: "\u62C9\u9EB5" } },
+  { id: "rice_noodles_dry", zh: "\u7C73\u7C89\uFF08\u5E72\uFF09", aliases: ["\u7C73\u7EBF", "\u5E72\u7C73\u7C89"], en: "rice vermicelli", roles: ["staple"], category: "grains", keeps: "pantry", kcal: 353, protein: 0.4, fat: 0.6, carbs: 87.2, minG: 40, maxG: 150, tags: [], source: { kind: "tw", code: "R1100301", name: "\u7D30\u7C73\u7C89" } },
+  { id: "sweet_potato", zh: "\u7EA2\u85AF", aliases: ["\u5730\u74DC", "\u756A\u85AF", "\u7518\u85AF", "\u9EC4\u5FC3\u7EA2\u85AF"], en: "sweet potato", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 115, protein: 1.3, fat: 0.2, carbs: 27.8, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "B0400601", name: "\u9EC3\u8089\u7518\u85F7" } },
+  { id: "purple_sweet_potato", zh: "\u7D2B\u85AF", aliases: ["\u7EA2\u5FC3\u7EA2\u85AF"], en: "sweet potato", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 109, protein: 1.8, fat: 0.2, carbs: 25.4, minG: 80, maxG: 400, tags: [], source: { kind: "tw", code: "B0400401", name: "\u7D05\u8089\u7518\u85F7" } },
+  { id: "potato", zh: "\u571F\u8C46", aliases: ["\u9A6C\u94C3\u85AF", "\u6D0B\u828B"], en: "potatoes", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 74, protein: 2.6, fat: 0.2, carbs: 15.8, minG: 100, maxG: 500, tags: [], source: { kind: "tw", code: "B0700201", name: "\u99AC\u9234\u85AF" } },
+  { id: "baby_potato", zh: "\u5C0F\u571F\u8C46", aliases: ["\u8FF7\u4F60\u571F\u8C46"], en: "potatoes", roles: ["staple"], category: "produce", keeps: "w2plus", kcal: 57, protein: 1.7, fat: 0, carbs: 12.8, minG: 100, maxG: 500, tags: [], source: { kind: "tw", code: "B0700301", name: "\u5C0F\u99AC\u9234\u85AF(\u73CD\u73E0\u99AC\u9234\u85AF)" } },
+  { id: "sweet_corn_cob", zh: "\u751C\u7389\u7C73", aliases: ["\u7389\u7C73", "\u7389\u7C73\u68D2"], en: "sweetcorn", roles: ["staple", "veg"], category: "produce", keeps: "d3-5", kcal: 97, protein: 3.3, fat: 2.5, carbs: 17.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400301", name: "\u751C\u7389\u7C73" } },
+  { id: "waxy_corn_cob", zh: "\u7CEF\u7389\u7C73", aliases: ["\u9ECF\u7389\u7C73"], en: "sweetcorn", roles: ["staple"], category: "produce", keeps: "d3-5", kcal: 165, protein: 4.7, fat: 1.9, carbs: 33.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "A0400501", name: "\u7CEF\u7389\u7C73" } },
+  { id: "frozen_corn", zh: "\u51B7\u51BB\u7389\u7C73\u7C92", aliases: ["\u7389\u7C73\u7C92"], en: "sweetcorn", roles: ["staple", "veg"], category: "frozen", keeps: "w2plus", kcal: 88, protein: 3, fat: 0.8, carbs: 20.7, minG: 40, maxG: 200, tags: [], source: { kind: "usda", fdcId: 168398, dataset: "SR Legacy", name: "Corn, sweet, yellow, frozen, kernels cut off cob, unprepared (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "chinese_yam", zh: "\u5C71\u836F", aliases: ["\u94C1\u68CD\u5C71\u836F", "\u6DEE\u5C71"], en: "Chinese yam", roles: ["staple", "veg"], category: "produce", keeps: "w1", kcal: 72, protein: 2.5, fat: 0.1, carbs: 15.7, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0100208", name: "\u5C71\u85E5(\u767D\u76AE\u524A)" } },
+  { id: "taro", zh: "\u828B\u5934", aliases: ["\u828B\u827F"], en: "taro", roles: ["staple"], category: "produce", keeps: "w1", kcal: 123, protein: 2.5, fat: 1.1, carbs: 26.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "B0500101", name: "\u828B\u982D" } },
+  { id: "broccoli", zh: "\u897F\u5170\u82B1", aliases: ["\u897F\u84DD\u82B1", "\u9752\u82B1\u83DC"], en: "broccoli", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 3.4, fat: 0.4, carbs: 6.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800402", name: "\u9752\u82B1\u83DC(2021\u5E74\u53D6\u6A23)" } },
+  { id: "frozen_broccoli", zh: "\u51B7\u51BB\u897F\u5170\u82B1", aliases: ["\u51BB\u897F\u5170\u82B1"], en: "broccoli", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 19, protein: 2.5, fat: 0.2, carbs: 4.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800501", name: "\u51B7\u51CD\u9752\u82B1\u83DC" } },
+  { id: "cauliflower", zh: "\u83DC\u82B1", aliases: ["\u82B1\u6930\u83DC", "\u82B1\u83DC"], en: "cauliflower", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 19, protein: 1.8, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800101", name: "\u82B1\u6930\u83DC" } },
+  { id: "frozen_cauliflower", zh: "\u51B7\u51BB\u83DC\u82B1", aliases: ["\u51B7\u51BB\u82B1\u6930\u83DC"], en: "frozen cauliflower", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 15, protein: 1.3, fat: 0.1, carbs: 4.5, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5800201", name: "\u51B7\u51CD\u82B1\u6930\u83DC" } },
+  { id: "spinach", zh: "\u83E0\u83DC", aliases: [], en: "spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 14, protein: 2.2, fat: 0.3, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000101", name: "\u83E0\u83DC" } },
+  { id: "frozen_spinach", zh: "\u51B7\u51BB\u83E0\u83DC", aliases: ["\u51BB\u83E0\u83DC"], en: "spinach", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 13, protein: 2.1, fat: 0, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5000301", name: "\u51B7\u51CD\u83E0\u83DC" } },
+  { id: "carrot", zh: "\u80E1\u841D\u535C", aliases: ["\u7EA2\u841D\u535C"], en: "carrots", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 32, protein: 1, fat: 0.2, carbs: 8.5, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E0200101", name: "\u80E1\u863F\u8514" } },
+  { id: "onion", zh: "\u6D0B\u8471", aliases: ["\u9EC4\u6D0B\u8471", "\u5706\u8471"], en: "onion", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 39, protein: 1, fat: 0.2, carbs: 9.5, minG: 20, maxG: 150, tags: [], source: { kind: "tw", code: "E2400301", name: "\u9EC3\u6D0B\u8525" } },
+  { id: "red_onion", zh: "\u7D2B\u6D0B\u8471", aliases: ["\u7EA2\u6D0B\u8471"], en: "red onions", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 29, protein: 0.9, fat: 0.1, carbs: 7.3, minG: 20, maxG: 150, tags: [], source: { kind: "tw", code: "E2400201", name: "\u7D2B\u6D0B\u8525" } },
+  { id: "cabbage", zh: "\u5706\u767D\u83DC", aliases: ["\u5377\u5FC3\u83DC", "\u5305\u83DC", "\u7518\u84DD", "\u9AD8\u4E3D\u83DC"], en: "cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 22, protein: 1.4, fat: 0.2, carbs: 4.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3000103", name: "\u7518\u85CD(\u5713\u7403\u5F62)" } },
+  { id: "red_cabbage", zh: "\u7D2B\u7518\u84DD", aliases: ["\u7D2B\u6930\u83DC"], en: "red cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 24, protein: 1.5, fat: 0.2, carbs: 5.9, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E3000201", name: "\u7D2B\u8272\u7518\u85CD" } },
+  { id: "napa_cabbage", zh: "\u5927\u767D\u83DC", aliases: ["\u767D\u83DC", "\u7ED3\u7403\u767D\u83DC"], en: "napa cabbage", roles: ["veg"], category: "produce", keeps: "w1", kcal: 15, protein: 1.2, fat: 0.3, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E33001", name: "\u7D50\u7403\u767D\u83DC\u5E73\u5747\u503C" } },
+  { id: "bok_choy", zh: "\u4E0A\u6D77\u9752", aliases: ["\u9752\u6C5F\u83DC", "\u5C0F\u6CB9\u83DC", "\u6CB9\u83DC"], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 1.4, fat: 0.2, carbs: 2.4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201302", name: "\u9752\u6C5F\u83DC(\u6C34\u8015)(4\u6708\u53D6\u6A23)" } },
+  { id: "pak_choi_white", zh: "\u5C0F\u767D\u83DC", aliases: [], en: "bok choy", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 10, protein: 1.1, fat: 0.3, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3200704", name: "\u5C0F\u767D\u83DC(\u6C34\u8015)(10\u6708\u53D6\u6A23)" } },
+  { id: "water_spinach", zh: "\u7A7A\u5FC3\u83DC", aliases: ["\u8579\u83DC", "\u901A\u83DC"], en: "water spinach", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 17, protein: 2.2, fat: 0.3, carbs: 3.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E5600204", name: "\u8579\u83DC(\u6C34\u8015)(10\u6708\u53D6\u6A23)" } },
+  { id: "choy_sum", zh: "\u83DC\u5FC3", aliases: ["\u6CB9\u83DC\u5FC3", "\u83DC\u82D4"], en: "choy sum", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.2, fat: 0.9, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3201001", name: "\u6CB9\u83DC\u5FC3" } },
+  { id: "gai_lan", zh: "\u82A5\u84DD", aliases: ["\u82A5\u5170"], en: "gai lan", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 16, protein: 1.7, fat: 0.3, carbs: 3.2, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E3900101", name: "\u82A5\u85CD\u83DC" } },
+  { id: "eggplant", zh: "\u8304\u5B50", aliases: ["\u957F\u8304\u5B50", "\u7D2B\u8304\u5B50"], en: "eggplant", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 25, protein: 1, fat: 0.2, carbs: 5.9, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 169228, dataset: "SR Legacy", name: "Eggplant, raw" } },
+  { id: "green_pepper", zh: "\u9752\u6912", aliases: ["\u67FF\u5B50\u6912", "\u83DC\u6912"], en: "green pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 19, protein: 0.8, fat: 0.3, carbs: 4.9, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500101", name: "\u751C\u6912(\u9752\u76AE)" } },
+  { id: "red_bell_pepper", zh: "\u7EA2\u5F69\u6912", aliases: ["\u5F69\u6912", "\u7EA2\u751C\u6912", "\u751C\u6912"], en: "bell pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 30, protein: 0.8, fat: 0.5, carbs: 7.1, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500201", name: "\u751C\u6912(\u7D05\u76AE)" } },
+  { id: "yellow_bell_pepper", zh: "\u9EC4\u5F69\u6912", aliases: ["\u9EC4\u751C\u6912"], en: "yellow pepper", roles: ["veg"], category: "produce", keeps: "w1", kcal: 25, protein: 0.8, fat: 0.3, carbs: 6, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E7500301", name: "\u751C\u6912(\u9EC3\u76AE)" } },
+  { id: "cucumber", zh: "\u9EC4\u74DC", aliases: ["\u5C0F\u9EC4\u74DC", "\u9752\u74DC", "\u80E1\u74DC"], en: "cucumber", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.7, fat: 0.1, carbs: 2.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6400101", name: "\u80E1\u74DC" } },
+  { id: "loofah", zh: "\u4E1D\u74DC", aliases: [], en: "loofah", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 1.1, fat: 0.1, carbs: 3.9, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E6800101", name: "\u7D72\u74DC" } },
+  { id: "winter_melon", zh: "\u51AC\u74DC", aliases: [], en: "winter melon", roles: ["veg"], category: "produce", keeps: "w1", kcal: 9, protein: 0.4, fat: 0.1, carbs: 2.4, minG: 100, maxG: 350, tags: [], source: { kind: "tw", code: "E62001", name: "\u51AC\u74DC\u5E73\u5747\u503C" } },
+  { id: "bitter_melon", zh: "\u82E6\u74DC", aliases: ["\u51C9\u74DC"], en: "bitter melon", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 13, protein: 0.9, fat: 0.1, carbs: 4.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "E6500201", name: "\u82E6\u74DC(\u9752\u76AE)" } },
+  { id: "zucchini", zh: "\u897F\u846B\u82A6", aliases: ["\u7EFF\u897F\u846B\u82A6", "\u89D2\u74DC"], en: "zucchini", roles: ["veg"], category: "produce", keeps: "w1", kcal: 11, protein: 2.2, fat: 0, carbs: 1.8, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7100201", name: "\u7DA0\u6ADB\u74DC" } },
+  { id: "green_beans", zh: "\u56DB\u5B63\u8C46", aliases: ["\u8C46\u89D2", "\u82B8\u8C46\u89D2", "\u6241\u8C46"], en: "green beans", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.7, fat: 0.2, carbs: 5.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "H1000201", name: "\u654F\u8C46\u83A2" } },
+  { id: "frozen_green_beans", zh: "\u51B7\u51BB\u56DB\u5B63\u8C46", aliases: ["\u51BB\u8C46\u89D2"], en: "green beans", roles: ["veg"], category: "frozen", keeps: "w2plus", kcal: 33, protein: 1.8, fat: 0.2, carbs: 7.5, minG: 80, maxG: 250, tags: [], source: { kind: "usda", fdcId: 169962, dataset: "SR Legacy", name: "Beans, snap, green, frozen, all styles, unprepared (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "snow_peas", zh: "\u8377\u5170\u8C46", aliases: ["\u751C\u8C46", "\u8C4C\u8C46\u835A"], en: "snow peas", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 44, protein: 2.4, fat: 0, carbs: 9.9, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "H1200301", name: "\u9AD8\u5C71\u5927\u8C4C\u8C46\u83A2" } },
+  { id: "asparagus", zh: "\u82A6\u7B0B", aliases: ["\u7EFF\u82A6\u7B0B"], en: "asparagus", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 20, protein: 1.3, fat: 0.2, carbs: 4.5, minG: 60, maxG: 200, tags: [], source: { kind: "tw", code: "E1700201", name: "\u7DA0\u8606\u7B4D" } },
+  { id: "okra", zh: "\u79CB\u8475", aliases: ["\u9EC4\u79CB\u8475"], en: "okra", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 28, protein: 2.1, fat: 0.1, carbs: 7.5, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E7600101", name: "\u9EC3\u79CB\u8475" } },
+  { id: "shiitake", zh: "\u9999\u83C7", aliases: ["\u9C9C\u9999\u83C7", "\u51AC\u83C7"], en: "shiitake", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 31, protein: 3, fat: 0.2, carbs: 7.1, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0800101", name: "\u9999\u83C7(\u5927)" } },
+  { id: "king_oyster_mushroom", zh: "\u674F\u9C8D\u83C7", aliases: [], en: "king oyster mushrooms", roles: ["veg"], category: "produce", keeps: "w1", kcal: 35, protein: 2.7, fat: 0.2, carbs: 8.3, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G13002", name: "\u674F\u9B91\u83C7\u5E73\u5747\u503C" } },
+  { id: "enoki", zh: "\u91D1\u9488\u83C7", aliases: [], en: "enoki", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 33, protein: 2.6, fat: 0.3, carbs: 7.2, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G1600101", name: "\u91D1\u91DD\u83C7" } },
+  { id: "button_mushroom", zh: "\u767D\u8611\u83C7", aliases: ["\u53E3\u8611", "\u8611\u83C7", "\u6D0B\u83C7"], en: "mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 23, protein: 3, fat: 0.2, carbs: 3.8, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "G2000101", name: "\u6D0B\u83C7" } },
+  { id: "wood_ear", zh: "\u6728\u8033\uFF08\u6CE1\u53D1\uFF09", aliases: ["\u9ED1\u6728\u8033", "\u6728\u8033"], en: "wood ear mushrooms", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 24, protein: 0.9, fat: 0.1, carbs: 8.8, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "G0100101", name: "\u6728\u8033" } },
+  { id: "kelp_knot", zh: "\u6D77\u5E26\u7ED3", aliases: ["\u6D77\u5E26", "\u6D77\u5E26\u4E1D"], en: "kelp knot", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.8, fat: 0.1, carbs: 3.6, minG: 50, maxG: 200, tags: ["seafood"], source: { kind: "tw", code: "F0700104", name: "\u6D77\u5E36\u7D50" } },
+  { id: "wakame", zh: "\u88D9\u5E26\u83DC", aliases: ["\u6D77\u5E26\u82BD"], en: "wakame", roles: ["veg"], category: "pantry", keeps: "w1", kcal: 39, protein: 5, fat: 0, carbs: 11.6, minG: 20, maxG: 100, tags: ["seafood"], source: { kind: "tw", code: "F0800101", name: "\u88D9\u5E36\u83DC" } },
+  { id: "nori", zh: "\u7D2B\u83DC\uFF08\u5E72\uFF09", aliases: ["\u6D77\u82D4", "\u7D2B\u83DC"], en: "dried nori", roles: ["veg"], category: "pantry", keeps: "pantry", kcal: 212, protein: 28.1, fat: 0.9, carbs: 47.9, minG: 2, maxG: 10, tags: ["seafood"], source: { kind: "tw", code: "F0210101", name: "\u7D2B\u83DC" } },
+  { id: "tomato", zh: "\u756A\u8304", aliases: ["\u897F\u7EA2\u67FF", "\u5927\u756A\u8304"], en: "tomato", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 17, protein: 0.7, fat: 0.1, carbs: 4, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E7400101", name: "\u725B\u756A\u8304" } },
+  { id: "cherry_tomato", zh: "\u5C0F\u756A\u8304", aliases: ["\u5723\u5973\u679C", "\u6A31\u6843\u756A\u8304", "\u5C0F\u897F\u7EA2\u67FF"], en: "cherry tomatoes", roles: ["veg", "fruit"], category: "produce", keeps: "d3-5", kcal: 31, protein: 1.1, fat: 0.5, carbs: 6.9, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E7400401", name: "\u8056\u5973\u5C0F\u756A\u8304" } },
+  { id: "romaine", zh: "\u7F57\u9A6C\u751F\u83DC", aliases: ["\u751F\u83DC", "\u957F\u53F6\u751F\u83DC"], en: "lettuce", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 11, protein: 1, fat: 0.2, carbs: 2.3, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E5300104", name: "\u863F\u7F8E\u8435\u82E3" } },
+  { id: "iceberg_lettuce", zh: "\u7403\u751F\u83DC", aliases: ["\u897F\u751F\u83DC", "\u7ED3\u7403\u751F\u83DC"], en: "iceberg lettuce", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 12, protein: 0.7, fat: 0.1, carbs: 2.8, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E5300601", name: "\u7D50\u7403\u8435\u82E3" } },
+  { id: "mung_bean_sprouts", zh: "\u7EFF\u8C46\u82BD", aliases: ["\u8C46\u82BD"], en: "bean sprouts", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 21, protein: 2.3, fat: 0.2, carbs: 4.1, minG: 50, maxG: 250, tags: [], source: { kind: "tw", code: "E7700701", name: "\u7DA0\u8C46\u82BD" } },
+  { id: "soybean_sprouts", zh: "\u9EC4\u8C46\u82BD", aliases: [], en: "bean sprouts", roles: ["veg", "protein"], category: "produce", keeps: "d1-2", kcal: 41, protein: 5.3, fat: 1.6, carbs: 5, minG: 50, maxG: 250, tags: ["soy"], source: { kind: "tw", code: "E7700401", name: "\u9EC3\u8C46\u82BD" } },
+  { id: "celery", zh: "\u82B9\u83DC", aliases: ["\u897F\u82B9", "\u65F1\u82B9"], en: "celery", roles: ["veg"], category: "produce", keeps: "w1", kcal: 13, protein: 0.8, fat: 0.1, carbs: 3.1, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E37002", name: "\u82B9\u83DC\u5E73\u5747\u503C" } },
+  { id: "chinese_chives", zh: "\u97ED\u83DC", aliases: [], en: "chives", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 18, protein: 1.9, fat: 0.4, carbs: 3.9, minG: 30, maxG: 200, tags: [], source: { kind: "tw", code: "E2600201", name: "\u97EE\u83DC" } },
+  { id: "garlic_sprouts", zh: "\u849C\u82D7", aliases: ["\u849C\u85B9", "\u9752\u849C"], en: "garlic shoots", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 47, protein: 2.2, fat: 0.1, carbs: 12, minG: 30, maxG: 150, tags: [], source: { kind: "tw", code: "E2100301", name: "\u849C\u82D7" } },
+  { id: "scallion", zh: "\u5C0F\u8471", aliases: ["\u9999\u8471", "\u8471"], en: "spring onion", roles: ["veg"], category: "produce", keeps: "d3-5", kcal: 26, protein: 1.1, fat: 0.2, carbs: 6.8, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "E2300101", name: "\u9752\u8525(\u6709\u6A5F)" } },
+  { id: "leek", zh: "\u5927\u8471", aliases: ["\u4EAC\u8471"], en: "leek", roles: ["veg"], category: "produce", keeps: "w1", kcal: 28, protein: 1.3, fat: 0.1, carbs: 6.7, minG: 10, maxG: 80, tags: [], source: { kind: "tw", code: "E2300102", name: "\u5C71\u6771\u5927\u8525" } },
+  { id: "ginger", zh: "\u59DC", aliases: ["\u751F\u59DC", "\u8001\u59DC"], en: "ginger", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 47, protein: 1.1, fat: 0.5, carbs: 11.7, minG: 2, maxG: 20, tags: [], source: { kind: "tw", code: "E1900103", name: "\u8001\u8591" } },
+  { id: "garlic", zh: "\u5927\u849C", aliases: ["\u849C", "\u849C\u5934", "\u849C\u74E3"], en: "garlic", roles: ["veg"], category: "produce", keeps: "w2plus", kcal: 115, protein: 6.7, fat: 0.2, carbs: 26.4, minG: 3, maxG: 20, tags: [], source: { kind: "tw", code: "E2100101", name: "\u5927\u849C" } },
+  { id: "white_radish", zh: "\u767D\u841D\u535C", aliases: ["\u841D\u535C"], en: "daikon radish", roles: ["veg"], category: "produce", keeps: "w1", kcal: 14, protein: 0.7, fat: 0.1, carbs: 3.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E0400101", name: "\u767D\u863F\u8514" } },
+  { id: "lotus_root", zh: "\u83B2\u85D5", aliases: ["\u85D5"], en: "lotus root", roles: ["veg", "staple"], category: "produce", keeps: "w1", kcal: 58, protein: 2, fat: 0.2, carbs: 13.5, minG: 60, maxG: 250, tags: [], source: { kind: "tw", code: "B0900101", name: "\u84EE\u85D5" } },
+  { id: "pumpkin", zh: "\u5357\u74DC", aliases: ["\u8D1D\u8D1D\u5357\u74DC"], en: "pumpkin", roles: ["veg", "staple"], category: "produce", keeps: "w2plus", kcal: 69, protein: 1.9, fat: 0.2, carbs: 17.3, minG: 80, maxG: 300, tags: [], source: { kind: "tw", code: "E63001", name: "\u5357\u74DC\u5E73\u5747\u503C" } },
+  { id: "pea_shoots", zh: "\u8C4C\u8C46\u82D7", aliases: ["\u8C46\u82D7"], en: "pea shoots", roles: ["veg"], category: "produce", keeps: "d1-2", kcal: 27, protein: 3.7, fat: 0.5, carbs: 4.4, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "E5400101", name: "\u8C4C\u8C46\u82D7" } },
+  { id: "frozen_mixed_veg", zh: "\u51B7\u51BB\u4EC0\u9526\u852C\u83DC", aliases: ["\u4EC0\u9526\u852C\u83DC", "\u51B7\u51BB\u6742\u83DC", "\u4E09\u8272\u852C\u83DC"], en: "frozen mixed vegetables", roles: ["veg", "staple"], category: "frozen", keeps: "w2plus", kcal: 72, protein: 3.3, fat: 0.5, carbs: 13.5, minG: 80, maxG: 300, tags: [], source: { kind: "usda", fdcId: 170471, dataset: "SR Legacy", name: "Vegetables, mixed, frozen, unprepared" } },
+  { id: "banana", zh: "\u9999\u8549", aliases: [], en: "banana", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 89, protein: 1.6, fat: 0.2, carbs: 23.7, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D0800102", name: "\u5317\u8549(5\u6708\u53D6\u6A23)" } },
+  { id: "apple", zh: "\u82F9\u679C", aliases: ["\u5BCC\u58EB\u82F9\u679C"], en: "apples", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 47, protein: 0.2, fat: 0.1, carbs: 13.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3200404", name: "\u5BCC\u58EB\u860B\u679C" } },
+  { id: "blueberries", zh: "\u84DD\u8393", aliases: [], en: "blueberries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 51, protein: 0.5, fat: 0.3, carbs: 13.6, minG: 50, maxG: 200, tags: [], source: { kind: "tw", code: "D5000101", name: "\u85CD\u8393(\u53F0\u7063)" } },
+  { id: "frozen_blueberries", zh: "\u51B7\u51BB\u84DD\u8393", aliases: ["\u51BB\u84DD\u8393"], en: "blueberries", roles: ["fruit"], category: "frozen", keeps: "w2plus", kcal: 51, protein: 0.4, fat: 0.6, carbs: 12.2, minG: 50, maxG: 200, tags: [], source: { kind: "usda", fdcId: 173950, dataset: "SR Legacy", name: "Blueberries, frozen, unsweetened (Includes foods for USDA's Food Distribution Program)" } },
+  { id: "kiwi", zh: "\u7315\u7334\u6843", aliases: ["\u5947\u5F02\u679C"], en: "kiwi", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 52, protein: 1.1, fat: 0.3, carbs: 14, minG: 70, maxG: 250, tags: [], source: { kind: "tw", code: "D0500201", name: "\u5947\u7570\u679C" } },
+  { id: "orange", zh: "\u6A59\u5B50", aliases: ["\u6A59", "\u751C\u6A59"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.8, fat: 0.1, carbs: 11, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3600101", name: "\u67F3\u6A59" } },
+  { id: "mandarin", zh: "\u6A58\u5B50", aliases: ["\u7802\u7CD6\u6A58", "\u67D1\u6A58", "\u6854\u5B50"], en: "orange", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 38, protein: 0.8, fat: 0.2, carbs: 10, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3400101", name: "\u692A\u67D1" } },
+  { id: "grapes", zh: "\u8461\u8404", aliases: ["\u5DE8\u5CF0\u8461\u8404"], en: "grapes", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 63, protein: 0.5, fat: 0.3, carbs: 16.6, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1700201", name: "\u5DE8\u5CF0\u8461\u8404" } },
+  { id: "strawberries", zh: "\u8349\u8393", aliases: [], en: "strawberries", roles: ["fruit"], category: "produce", keeps: "d1-2", kcal: 36, protein: 1, fat: 0.2, carbs: 9.3, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1400101", name: "\u8349\u8393" } },
+  { id: "pear", zh: "\u68A8", aliases: ["\u96EA\u68A8", "\u9E2D\u68A8"], en: "pears", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 40, protein: 0.3, fat: 0.1, carbs: 11.1, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3000202", name: "\u5927\u96EA\u68A8" } },
+  { id: "peach", zh: "\u6C34\u871C\u6843", aliases: ["\u6843\u5B50", "\u6843"], en: "peach", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 37, protein: 0.9, fat: 0.2, carbs: 9.7, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D28001", name: "\u6C34\u871C\u6843\u5E73\u5747\u503C" } },
+  { id: "mango", zh: "\u8292\u679C", aliases: [], en: "mango", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 41, protein: 0.4, fat: 0.2, carbs: 11, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D2100204", name: "\u611B\u6587\u8292\u679C" } },
+  { id: "dragon_fruit", zh: "\u706B\u9F99\u679C", aliases: ["\u767D\u5FC3\u706B\u9F99\u679C"], en: "dragon fruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 49, protein: 0.9, fat: 0.4, carbs: 12.4, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D0700101", name: "\u7D05\u9F8D\u679C(\u767D\u8089)" } },
+  { id: "watermelon", zh: "\u897F\u74DC", aliases: [], en: "watermelon", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 0.8, fat: 0.1, carbs: 8, minG: 150, maxG: 400, tags: [], source: { kind: "tw", code: "D19002", name: "\u897F\u74DC\u5E73\u5747\u503C(\u7D05\u8089\u5C0F\u74DC)" } },
+  { id: "cantaloupe", zh: "\u54C8\u5BC6\u74DC", aliases: ["\u751C\u74DC", "\u9999\u74DC"], en: "cantaloupe", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 32, protein: 1.1, fat: 0, carbs: 8.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D2000406", name: "\u85CD\u5BF6\u77F3\u6D0B\u9999\u74DC" } },
+  { id: "papaya", zh: "\u6728\u74DC", aliases: [], en: "papaya", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.9, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D02001", name: "\u6728\u74DC\u5E73\u5747\u503C" } },
+  { id: "pineapple", zh: "\u83E0\u841D", aliases: ["\u51E4\u68A8"], en: "pineapple chunks", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 49, protein: 0.5, fat: 0.1, carbs: 13.2, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D1100203", name: "\u91D1\u947D\u9CF3\u68A8" } },
+  { id: "pomelo", zh: "\u67DA\u5B50", aliases: ["\u767D\u67DA", "\u871C\u67DA"], en: "pomelo", roles: ["fruit"], category: "produce", keeps: "w2plus", kcal: 36, protein: 0.6, fat: 0.1, carbs: 9.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3500201", name: "\u767D\u67DA" } },
+  { id: "grapefruit", zh: "\u897F\u67DA", aliases: ["\u8461\u8404\u67DA"], en: "grapefruit", roles: ["fruit"], category: "produce", keeps: "w1", kcal: 35, protein: 0.7, fat: 0.2, carbs: 9.2, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D3700401", name: "\u9EC3\u76AE\u8461\u8404\u67DA" } },
+  { id: "guava", zh: "\u756A\u77F3\u69B4", aliases: ["\u82AD\u4E50"], en: "guava", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 36, protein: 0.7, fat: 0.2, carbs: 10.6, minG: 100, maxG: 300, tags: [], source: { kind: "tw", code: "D1500203", name: "\u73CD\u73E0\u82AD\u6A02" } },
+  { id: "cherries", zh: "\u6A31\u6843", aliases: ["\u8F66\u5398\u5B50"], en: "cherries", roles: ["fruit"], category: "produce", keeps: "d3-5", kcal: 73, protein: 1.2, fat: 0.3, carbs: 19.1, minG: 80, maxG: 250, tags: [], source: { kind: "tw", code: "D3300101", name: "\u6AFB\u6843" } },
+  { id: "avocado", zh: "\u725B\u6CB9\u679C", aliases: ["\u9CC4\u68A8", "\u916A\u68A8"], en: "avocado", roles: ["fat", "fruit"], category: "produce", keeps: "d3-5", kcal: 80, protein: 1.4, fat: 6.8, carbs: 6.3, minG: 30, maxG: 150, defaultG: 50, tags: [], source: { kind: "tw", code: "D0900301", name: "\u916A\u68A8(\u5BA4\u6EAB\u5B58\u653E3\u5929)" } },
+  { id: "olive_oil", zh: "\u6A44\u6984\u6CB9", aliases: [], en: "olive oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 884, protein: 0, fat: 100, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "M2700101", name: "\u6A44\u6B16\u6CB9" } },
+  { id: "sesame_oil", zh: "\u9999\u6CB9", aliases: ["\u829D\u9EBB\u6CB9", "\u9EBB\u6CB9"], en: "sesame seed oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 884, protein: 0.1, fat: 100, carbs: 0, minG: 0, maxG: 15, defaultG: 5, tags: [], source: { kind: "tw", code: "M1500101", name: "\u767D\u829D\u9EBB\u6CB9" } },
+  { id: "peanut_oil", zh: "\u82B1\u751F\u6CB9", aliases: [], en: "peanut oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 883, protein: 0, fat: 99.9, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "M1600101", name: "\u82B1\u751F\u6CB9" } },
+  { id: "canola_oil", zh: "\u83DC\u7C7D\u6CB9", aliases: ["\u83DC\u6CB9", "\u98DF\u7528\u6CB9"], en: "rapeseed oil", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 883, protein: 0, fat: 99.9, carbs: 0, minG: 0, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "M1700101", name: "\u6CB9\u83DC\u7C7D\u6CB9" } },
+  { id: "butter", zh: "\u9EC4\u6CB9", aliases: ["\u725B\u6CB9"], en: "butter", roles: ["fat"], category: "dairy", keeps: "w2plus", kcal: 733, protein: 0.6, fat: 82.7, carbs: 0.9, minG: 0, maxG: 15, defaultG: 5, tags: ["dairy"], source: { kind: "tw", code: "M0900101", name: "\u5976\u6CB9(\u56FA\u614B,\u4E0D\u52A0\u9E7D)" } },
+  { id: "peanut_butter", zh: "\u82B1\u751F\u9171", aliases: [], en: "peanut butter", roles: ["fat", "sauce"], category: "pantry", keeps: "pantry", kcal: 635, protein: 24, fat: 54.3, carbs: 17.9, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "P1300901", name: "\u82B1\u751F\u91AC" } },
+  { id: "sesame_paste", zh: "\u829D\u9EBB\u9171", aliases: ["\u9EBB\u9171"], en: "chinese sesame sauce", roles: ["fat", "sauce"], category: "pantry", keeps: "pantry", kcal: 620, protein: 20.8, fat: 52.8, carbs: 21.3, minG: 5, maxG: 30, defaultG: 15, tags: [], source: { kind: "tw", code: "P1000901", name: "\u9EBB\u91AC" } },
+  { id: "walnuts", zh: "\u6838\u6843", aliases: ["\u6838\u6843\u4EC1"], en: "walnuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 655, protein: 15.4, fat: 67.9, carbs: 11.2, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0405101", name: "\u751F\u6838\u6843" } },
+  { id: "almonds", zh: "\u674F\u4EC1", aliases: ["\u5DF4\u65E6\u6728", "\u6241\u6843\u4EC1"], en: "almonds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 550, protein: 27.3, fat: 47.8, carbs: 17, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0105101", name: "\u7518\u6241\u6843\u4EC1\u7247(\u751F)" } },
+  { id: "cashews", zh: "\u8170\u679C", aliases: [], en: "cashew nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 556, protein: 16.4, fat: 43.7, carbs: 35.2, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0810101", name: "\u539F\u5473\u8170\u679C" } },
+  { id: "peanuts", zh: "\u82B1\u751F\u7C73\uFF08\u70E4\uFF09", aliases: ["\u82B1\u751F", "\u82B1\u751F\u4EC1"], en: "peanuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 587, protein: 24.4, fat: 49.7, carbs: 21.3, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "usda", fdcId: 173806, dataset: "SR Legacy", name: "Peanuts, all types, dry-roasted, without salt" } },
+  { id: "pistachios", zh: "\u5F00\u5FC3\u679C\uFF08\u53BB\u58F3\uFF09", aliases: ["\u5F00\u5FC3\u679C"], en: "pistachios", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 573, protein: 22.4, fat: 52.7, carbs: 20.1, minG: 5, maxG: 30, defaultG: 10, tags: ["nuts"], source: { kind: "tw", code: "C0710101", name: "\u958B\u5FC3\u679C" } },
+  { id: "mixed_nuts", zh: "\u6BCF\u65E5\u575A\u679C", aliases: ["\u6DF7\u5408\u575A\u679C", "\u575A\u679C"], en: "mixed nuts", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 607, protein: 19.5, fat: 53.5, carbs: 22.4, minG: 10, maxG: 30, defaultG: 25, tags: ["nuts"], source: { kind: "usda", fdcId: 170585, dataset: "SR Legacy", name: "Nuts, mixed nuts, dry roasted, with peanuts, without salt added" } },
+  { id: "chia_seeds", zh: "\u5947\u4E9A\u7C7D", aliases: [], en: "chia seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 486, protein: 16.5, fat: 30.7, carbs: 42.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "usda", fdcId: 170554, dataset: "SR Legacy", name: "Seeds, chia seeds, dried" } },
+  { id: "flaxseed", zh: "\u4E9A\u9EBB\u7C7D", aliases: ["\u4E9A\u9EBB\u7C7D\u7C89", "\u80E1\u9EBB\u7C7D"], en: "flaxseed", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 476, protein: 20.8, fat: 40.3, carbs: 28.1, minG: 5, maxG: 20, defaultG: 10, tags: [], source: { kind: "tw", code: "C1305101", name: "\u4E9E\u9EBB\u4EC1\u7C7D" } },
+  { id: "pumpkin_seeds", zh: "\u5357\u74DC\u5B50\uFF08\u53BB\u58F3\uFF09", aliases: ["\u5357\u74DC\u5B50\u4EC1"], en: "pumpkin seeds", roles: ["fat"], category: "pantry", keeps: "pantry", kcal: 594, protein: 25.9, fat: 47.2, carbs: 19.5, minG: 5, maxG: 30, defaultG: 10, tags: [], source: { kind: "tw", code: "R7101602", name: "\u8ABF\u5473\u5357\u74DC\u5B50(\u5E36\u6BBC)" } },
+  { id: "light_soy_sauce", zh: "\u751F\u62BD", aliases: ["\u9171\u6CB9", "\u5473\u6781\u9C9C"], en: "soy sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 90, protein: 7.8, fat: 0, carbs: 14.7, minG: 5, maxG: 20, tags: ["soy", "gluten"], source: { kind: "tw", code: "P0700101", name: "\u91AC\u6CB9" } },
+  { id: "rice_vinegar", zh: "\u767D\u918B", aliases: ["\u7C73\u918B"], en: "rice vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 10, protein: 0, fat: 0, carbs: 2.4, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600101", name: "\u7C73\u918B" } },
+  { id: "black_vinegar", zh: "\u9999\u918B", aliases: ["\u9648\u918B", "\u9ED1\u918B"], en: "balsamic vinegar", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 37, protein: 0.5, fat: 0, carbs: 8.7, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "P0600701", name: "\u70CF\u918B" } },
+  { id: "oyster_sauce", zh: "\u869D\u6CB9", aliases: [], en: "oyster sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 156, protein: 6.5, fat: 0.1, carbs: 32.2, minG: 5, maxG: 20, tags: ["seafood"], source: { kind: "tw", code: "P0800301", name: "\u8814\u6CB9" } },
+  { id: "doubanjiang", zh: "\u8C46\u74E3\u9171", aliases: ["\u90EB\u53BF\u8C46\u74E3"], en: "chilli bean paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 170, protein: 14.2, fat: 8.1, carbs: 12.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], source: { kind: "tw", code: "P1004101", name: "\u8C46\u74E3\u91AC" } },
+  { id: "chili_sauce", zh: "\u8FA3\u6912\u9171", aliases: ["\u5241\u6912", "\u8FA3\u9171"], en: "chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 73, protein: 2.6, fat: 2.9, carbs: 11.5, minG: 5, maxG: 20, tags: ["spicy"], source: { kind: "tw", code: "P1003201", name: "\u8FA3\u6912\u91AC" } },
+  { id: "sweet_chili_sauce", zh: "\u751C\u8FA3\u9171", aliases: ["\u6CF0\u5F0F\u751C\u8FA3\u9171"], en: "sweet chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 115, protein: 1, fat: 0, carbs: 28.1, minG: 5, maxG: 30, tags: ["spicy"], source: { kind: "tw", code: "P1002501", name: "\u751C\u8FA3\u91AC" } },
+  { id: "garlic_chili_sauce", zh: "\u849C\u84C9\u8FA3\u9171", aliases: [], en: "chilli sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 69, protein: 2.3, fat: 4.2, carbs: 7.8, minG: 5, maxG: 20, tags: ["spicy"], source: { kind: "tw", code: "P1003101", name: "\u8FA3\u849C\u84C9\u91AC" } },
+  { id: "ketchup", zh: "\u756A\u8304\u9171", aliases: ["\u756A\u8304\u6C99\u53F8"], en: "tomato ketchup", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 111, protein: 1.6, fat: 0.1, carbs: 26.7, minG: 5, maxG: 30, tags: [], source: { kind: "tw", code: "P1003501", name: "\u8543\u8304\u91AC" } },
+  { id: "teriyaki_sauce", zh: "\u7167\u70E7\u6C41", aliases: ["\u7167\u70E7\u9171"], en: "teriyaki sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 227, protein: 3, fat: 0.5, carbs: 52.6, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002901", name: "\u65E5\u5F0F\u7167\u71D2\u91AC" } },
+  { id: "curry_roux", zh: "\u5496\u55B1\u5757", aliases: ["\u65E5\u5F0F\u5496\u55B1\u5757", "\u5496\u55B1"], en: "curry roux", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 505, protein: 5.6, fat: 34.5, carbs: 45.4, minG: 10, maxG: 40, tags: ["gluten", "dairy"], source: { kind: "tw", code: "P0200501", name: "\u5496\u54E9\u584A" } },
+  { id: "miso", zh: "\u5473\u564C", aliases: ["\u5473\u564C\u9171"], en: "miso paste", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 206, protein: 10.6, fat: 4.5, carbs: 33.1, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1200101", name: "\u5473\u564C" } },
+  { id: "satay_sauce", zh: "\u6C99\u8336\u9171", aliases: [], en: "satay sauce", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 721, protein: 10.2, fat: 71.8, carbs: 10.4, minG: 5, maxG: 20, tags: ["seafood", "spicy"], source: { kind: "tw", code: "P1001701", name: "\u6C99\u8336\u91AC" } },
+  { id: "bbq_sauce", zh: "\u70E7\u70E4\u9171", aliases: ["\u70E4\u8089\u9171"], en: "barbeque sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 155, protein: 5.2, fat: 0.8, carbs: 32.1, minG: 10, maxG: 30, tags: ["soy", "gluten"], source: { kind: "tw", code: "P1002301", name: "\u70E4\u8089\u91AC" } },
+  { id: "mapo_sauce", zh: "\u9EBB\u5A46\u8C46\u8150\u9171", aliases: ["\u9EBB\u5A46\u9171"], en: "mapo tofu sauce", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 185, protein: 2.9, fat: 9.5, carbs: 23.1, minG: 20, maxG: 60, tags: ["soy", "spicy"], source: { kind: "tw", code: "P1004601", name: "\u9EBB\u5A46\u91AC" } },
+  { id: "tomato_pasta_sauce", zh: "\u756A\u8304\u610F\u9762\u9171", aliases: ["\u610F\u9762\u9171", "\u756A\u8304\u9171\u6599"], en: "passata", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 67, protein: 3.2, fat: 2.5, carbs: 8.9, minG: 50, maxG: 150, tags: [], source: { kind: "tw", code: "P1001301", name: "\u8543\u8304\u7FA9\u5927\u5229\u9EB5\u91AC" } },
+  { id: "pesto", zh: "\u9752\u9171", aliases: ["\u7F57\u52D2\u9171"], en: "pesto", roles: ["sauce", "fat"], category: "pantry", keeps: "w1", kcal: 79, protein: 0.9, fat: 5.4, carbs: 7.7, minG: 15, maxG: 50, tags: ["dairy", "nuts"], source: { kind: "tw", code: "P1001201", name: "\u9752\u91AC" } },
+  { id: "mayonnaise", zh: "\u6C99\u62C9\u9171", aliases: ["\u86CB\u9EC4\u9171", "\u7F8E\u4E43\u6ECB"], en: "mayonnaise", roles: ["sauce", "fat"], category: "pantry", keeps: "pantry", kcal: 644, protein: 1.9, fat: 65.7, carbs: 11.4, minG: 5, maxG: 20, tags: ["egg"], source: { kind: "tw", code: "P1100101", name: "\u6C99\u62C9\u91AC" } },
+  { id: "japanese_dressing", zh: "\u548C\u98CE\u6C99\u62C9\u6C41", aliases: ["\u6CB9\u918B\u6C41", "\u548C\u98CE\u6C41"], en: "Japanese sesame dressing", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 128, protein: 2.1, fat: 1.7, carbs: 26.3, minG: 10, maxG: 30, tags: ["soy"], source: { kind: "tw", code: "P1100401", name: "\u548C\u98A8\u6C99\u62C9\u91AC" } },
+  { id: "honey", zh: "\u8702\u871C", aliases: [], en: "honey", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 0.2, fat: 0.2, carbs: 79.6, minG: 5, maxG: 20, tags: [], source: { kind: "tw", code: "N0700201", name: "\u8702\u871C(\u6625\u871C)" } },
+  { id: "curry_powder", zh: "\u5496\u55B1\u7C89", aliases: [], en: "curry powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 344, protein: 13.9, fat: 14.1, carbs: 58.5, minG: 2, maxG: 10, tags: [], source: { kind: "tw", code: "P0200401", name: "\u5496\u54E9\u7C89" } },
+  { id: "ground_cumin", zh: "\u5B5C\u7136\u7C89", aliases: ["\u5B5C\u7136"], en: "ground cumin", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 342, protein: 19.5, fat: 25.8, carbs: 37, minG: 1, maxG: 5, tags: [], source: { kind: "tw", code: "P0100201", name: "\u5C0F\u8334\u9999\u7C89" } },
+  { id: "ground_black_pepper", zh: "\u9ED1\u80E1\u6912\u7C89", aliases: ["\u9ED1\u80E1\u6912", "\u9ED1\u6912\u7C89"], en: "black pepper", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 325, protein: 11.6, fat: 6.7, carbs: 67.7, minG: 1, maxG: 4, tags: [], source: { kind: "tw", code: "P0101301", name: "\u9ED1\u80E1\u6912\u7C89" } },
+  { id: "garlic_powder", zh: "\u849C\u7C89", aliases: ["\u5927\u849C\u7C89"], en: "garlic powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 300, protein: 18.1, fat: 0.4, carbs: 71.9, minG: 1, maxG: 5, tags: [], source: { kind: "tw", code: "P0101701", name: "\u849C\u7C89" } },
+  { id: "five_spice_powder", zh: "\u4E94\u9999\u7C89", aliases: [], en: "five spice powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 268, protein: 8.7, fat: 8.9, carbs: 68.1, minG: 1, maxG: 3, tags: [], source: { kind: "tw", code: "P0100401", name: "\u4E94\u9999\u7C89" } },
+  { id: "ground_cinnamon", zh: "\u8089\u6842\u7C89", aliases: ["\u6842\u76AE\u7C89"], en: "ground cinnamon", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 241, protein: 4.2, fat: 2.9, carbs: 78.8, minG: 1, maxG: 3, tags: [], source: { kind: "tw", code: "P0100601", name: "\u8089\u6842\u7C89" } },
+  { id: "smoked_paprika", zh: "\u70DF\u718F\u7EA2\u6912\u7C89", aliases: ["\u7EA2\u6912\u7C89", "\u751C\u6912\u7C89"], en: "smoked paprika", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 14.1, fat: 12.9, carbs: 54, minG: 2, maxG: 6, tags: [], source: { kind: "usda", fdcId: 171329, dataset: "SR Legacy", name: "Spices, paprika" } },
+  { id: "chili_powder_blend", zh: "\u7F8E\u5F0F\u8FA3\u6912\u7C89\uFF08\u6DF7\u5408\uFF09", aliases: ["\u58A8\u897F\u54E5\u8FA3\u6912\u7C89"], en: "chili powder", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 13.5, fat: 14.3, carbs: 49.7, minG: 2, maxG: 6, tags: ["spicy"], source: { kind: "usda", fdcId: 171319, dataset: "SR Legacy", name: "Spices, chili powder" } },
+  { id: "poultry_seasoning", zh: "\u9E21\u8089\u9999\u8349\u8C03\u5473\u7C89", aliases: ["\u79BD\u8089\u8C03\u5473\u7C89"], en: "poultry seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 307, protein: 9.6, fat: 7.5, carbs: 65.6, minG: 1, maxG: 4, tags: [], source: { kind: "usda", fdcId: 171331, dataset: "SR Legacy", name: "Spices, poultry seasoning" } },
+  { id: "dried_oregano", zh: "\u725B\u81F3\u788E\uFF08\u5E72\uFF09", aliases: ["\u725B\u81F3"], en: "dried oregano", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 265, protein: 9, fat: 4.3, carbs: 68.9, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171328, dataset: "SR Legacy", name: "Spices, oregano, dried" } },
+  { id: "dried_dill", zh: "\u83B3\u841D\u788E\uFF08\u5E72\uFF09", aliases: ["\u83B3\u841D"], en: "dried dill", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 253, protein: 20, fat: 4.4, carbs: 55.8, minG: 1, maxG: 3, tags: [], source: { kind: "usda", fdcId: 171322, dataset: "SR Legacy", name: "Spices, dill weed, dried" } },
+  { id: "cajun_seasoning", zh: "\u5361\u6D25\u8C03\u5473\u7C89", aliases: ["\u5361\u771F\u7C89", "\u5361\u90E1\u7C89"], en: "cajun", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 276, protein: 8.8, fat: 6.8, carbs: 38, minG: 2, maxG: 5, tags: ["spicy"], source: { kind: "label", note: "Schwartz Cajun Seasoning, UK label per 100 g (Open Food Facts 50020737)" } },
+  { id: "lemon_pepper_seasoning", zh: "\u67E0\u6AAC\u80E1\u6912\u8C03\u5473\u7C89", aliases: ["\u67E0\u6AAC\u80E1\u6912"], en: "lemon pepper seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 225, protein: 6, fat: 2, carbs: 44, minG: 1, maxG: 4, tags: [], source: { kind: "label", note: "MasterFoods Lemon Pepper Seasoning, Australian label per 100 g (Open Food Facts 93716956)" } },
+  { id: "garlic_herb_seasoning", zh: "\u849C\u9999\u9999\u8349\u8C03\u5473\u7C89", aliases: ["\u849C\u9999\u9999\u8349\u7C89"], en: "garlic herb seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 308, protein: 14.4, fat: 3.4, carbs: 57.3, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Mingle Garlic & Herb Seasoning, Australian label per 100 g (Open Food Facts 9350465009904)" } },
+  { id: "italian_seasoning", zh: "\u610F\u5F0F\u9999\u8349\u8C03\u5473\u6599", aliases: ["\u610F\u5927\u5229\u9999\u8349", "\u610F\u5F0F\u9999\u8349"], en: "italian seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 346, protein: 12.6, fat: 1.9, carbs: 67.1, minG: 2, maxG: 6, tags: [], source: { kind: "label", note: "Schwartz Garlic Italian Seasoning, UK label per 100 g (Open Food Facts 50225552)" } },
+  { id: "fajita_seasoning", zh: "\u6CD5\u5409\u5854\u8C03\u5473\u7C89", aliases: ["\u6CD5\u5409\u5854\u8C03\u5473\u6599"], en: "fajita seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 282, protein: 7.7, fat: 3.7, carbs: 48.7, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Sainsbury's Fajita Seasoning Mix, UK label per 100 g (Open Food Facts 00322003)" } },
+  { id: "taco_seasoning", zh: "\u5854\u53EF\u8C03\u5473\u7C89", aliases: ["\u5854\u53EF\u8C03\u5473\u6599"], en: "taco seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 317, protein: 8.4, fat: 6.2, carbs: 48, minG: 3, maxG: 10, tags: ["spicy"], source: { kind: "label", note: "Asda Taco Seasoning, UK label per 100 g (Open Food Facts 5054781749493)" } },
+  { id: "bbq_seasoning", zh: "\u70E7\u70E4\u8C03\u5473\u7C89", aliases: ["\u70E7\u70E4\u7C89"], en: "bbq seasoning", roles: ["sauce"], category: "pantry", keeps: "pantry", kcal: 277, protein: 9, fat: 6.1, carbs: 38, minG: 2, maxG: 6, tags: ["dairy", "spicy"], source: { kind: "label", note: "Schwartz BBQ Seasoning (its flavouring contains milk), Irish label per 100 g (Open Food Facts 5000225016850)" } }
 ];
 
 // src/cooking/nutrition/seasonings.ts
 var pantry = { category: "pantry", keeps: "pantry" };
 var COMPOUND_SEASONINGS = [
-  { id: "garlic_paste", zh: "蒜蓉（管装）", aliases: ["蒜泥", "管装蒜蓉", "蒜蓉酱"], en: "garlic paste", ...pantry, roles: ["sauce"], kcal: 101, protein: 3.8, fat: 0.4, carbs: 19.9, minG: 2, maxG: 10, tags: [], sodium: 393, addedSugar: 4.7, source: { kind: "label", note: "Tesco Crushed Garlic, UK label per 100 g (Open Food Facts 5053947370366)" } },
-  { id: "ginger_paste", zh: "姜蓉（管装）", aliases: ["姜泥", "管装姜蓉", "姜蓉"], en: "ginger paste", ...pantry, roles: ["sauce"], kcal: 21, protein: 0.7, fat: 0.5, carbs: 2.8, minG: 2, maxG: 10, tags: [], sodium: 332, addedSugar: 0.5, source: { kind: "label", note: "Tesco Ginger Paste, UK label per 100 g (Open Food Facts 5053947370311)" } },
-  { id: "ground_ginger", zh: "姜粉", aliases: ["生姜粉"], en: "ground ginger", ...pantry, roles: ["sauce"], kcal: 335, protein: 9, fat: 4.2, carbs: 71.6, minG: 1, maxG: 3, tags: [], sodium: 27, addedSugar: 0, source: { kind: "usda", fdcId: 170926, dataset: "SR Legacy", name: "Spices, ginger, ground" } },
-  { id: "sichuan_pepper_powder", zh: "花椒粉", aliases: [], en: "Sichuan pepper powder", ...pantry, roles: ["sauce"], kcal: 271, protein: 10, fat: 9.2, carbs: 63.2, minG: 1, maxG: 3, tags: ["spicy"], sodium: 565, addedSugar: 0, source: { kind: "tw", code: "P0100801", name: "花椒粉" } },
-  { id: "reduced_salt_soy_sauce", zh: "减盐酱油", aliases: ["减盐生抽", "低钠酱油", "薄盐酱油"], en: "reduced-sodium soy sauce", ...pantry, roles: ["sauce"], kcal: 57, protein: 9.1, fat: 0.3, carbs: 5.6, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 3598, addedSugar: 0.5, source: { kind: "usda", fdcId: 172473, dataset: "SR Legacy", name: "Soy sauce made from soy and wheat (shoyu), low sodium" } },
-  { id: "hoisin_sauce", zh: "海鲜酱", aliases: ["海鲜酱汁"], en: "hoisin sauce", ...pantry, roles: ["sauce"], kcal: 220, protein: 3.3, fat: 3.4, carbs: 44.1, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 1615, addedSugar: 27.3, source: { kind: "usda", fdcId: 172886, dataset: "SR Legacy", name: "Sauce, hoisin, ready-to-serve" } },
-  { id: "fish_sauce", zh: "鱼露", aliases: [], en: "fish sauce", ...pantry, roles: ["sauce"], kcal: 64, protein: 10.2, fat: 0.2, carbs: 5.3, minG: 2, maxG: 10, tags: ["seafood", "fish"], sodium: 8908, addedSugar: 5, source: { kind: "tw", code: "P0800401", name: "魚露" } },
-  { id: "mirin", zh: "味醂", aliases: ["味淋", "日式甜料酒"], en: "mirin", ...pantry, roles: ["sauce"], kcal: 212, protein: 0, fat: 0, carbs: 53, minG: 5, maxG: 20, tags: [], sodium: 20, addedSugar: 53, source: { kind: "label", note: "Yutaka Mirin, label per 100 g (Open Food Facts 5014276512018)" } },
-  { id: "white_sugar", zh: "白砂糖", aliases: ["白糖", "砂糖"], en: "granulated sugar", ...pantry, roles: ["sauce"], kcal: 387, protein: 0, fat: 0, carbs: 100, minG: 1, maxG: 10, tags: [], sodium: 1, addedSugar: 100, source: { kind: "usda", fdcId: 169655, dataset: "SR Legacy", name: "Sugars, granulated" } },
-  { id: "gochujang", zh: "韩式辣酱", aliases: ["苦椒酱", "韩国辣椒酱"], en: "gochujang", ...pantry, roles: ["sauce"], kcal: 233, protein: 5, fat: 2.2, carbs: 42.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], sodium: 2640, addedSugar: 25.2, source: { kind: "label", note: "Sempio Gochujang Korean Chili Paste, label per 100 g (Open Food Facts 8801005000178)" } },
-  { id: "chili_crisp", zh: "油辣椒（辣椒脆）", aliases: ["老干妈", "香辣脆"], en: "chili crisp", ...pantry, roles: ["sauce", "fat"], kcal: 617, protein: 12.8, fat: 60.2, carbs: 8.1, minG: 3, maxG: 15, tags: ["soy", "spicy"], sodium: 2360, addedSugar: 2, source: { kind: "label", note: "Lao Gan Ma Spicy Sauce, label per 100 g (Open Food Facts 6921804700207)" } },
-  { id: "sriracha", zh: "是拉差辣椒酱", aliases: ["是拉差"], en: "sriracha", ...pantry, roles: ["sauce"], kcal: 139, protein: 2.3, fat: 1.2, carbs: 28, minG: 3, maxG: 15, tags: ["spicy"], sodium: 2872, addedSugar: 22, source: { kind: "label", note: "Flying Goose Sriracha, label per 100 g (Open Food Facts 8853662056005)" } },
-  { id: "red_curry_paste", zh: "泰式红咖喱酱", aliases: ["红咖喱酱"], en: "Thai red curry paste", ...pantry, roles: ["sauce"], kcal: 136, protein: 6.1, fat: 1.6, carbs: 24.2, minG: 5, maxG: 30, tags: ["seafood", "spicy"], sodium: 5586, addedSugar: 7.3, source: { kind: "label", note: "Mae Ploy Red Curry Paste, label per 100 g (Open Food Facts 0044738102346)" } },
-  { id: "tikka_masala_paste", zh: "印度玛莎拉咖喱酱", aliases: ["提卡玛莎拉酱"], en: "tikka masala paste", ...pantry, roles: ["sauce"], kcal: 270, protein: 3, fat: 22.9, carbs: 7.8, minG: 10, maxG: 40, tags: [], sodium: 1880, addedSugar: 0.8, source: { kind: "label", note: "Patak's Tikka Masala Spice Paste, label per 100 g (Open Food Facts 5011308000994)" } },
-  { id: "harissa", zh: "哈里萨辣酱", aliases: ["哈里萨"], en: "harissa", ...pantry, roles: ["sauce"], kcal: 72, protein: 2.9, fat: 1, carbs: 11, minG: 5, maxG: 20, tags: ["spicy"], sodium: 680, addedSugar: 6.9, source: { kind: "label", note: "Le Phare du Cap Bon Harissa, label per 100 g (Open Food Facts 6194049100013)" } },
-  { id: "zaatar", zh: "扎塔香料", aliases: ["扎塔尔"], en: "za'atar", ...pantry, roles: ["sauce"], kcal: 337, protein: 11, fat: 8.8, carbs: 49, minG: 2, maxG: 6, tags: [], sodium: 1600, addedSugar: 0, source: { kind: "label", note: "Euroma Za'atar, Dutch label per 100 g (Open Food Facts 8717600176913)" } }
+  { id: "garlic_paste", zh: "\u849C\u84C9\uFF08\u7BA1\u88C5\uFF09", aliases: ["\u849C\u6CE5", "\u7BA1\u88C5\u849C\u84C9", "\u849C\u84C9\u9171"], en: "garlic paste", ...pantry, roles: ["sauce"], kcal: 101, protein: 3.8, fat: 0.4, carbs: 19.9, minG: 2, maxG: 10, tags: [], sodium: 393, addedSugar: 4.7, source: { kind: "label", note: "Tesco Crushed Garlic, UK label per 100 g (Open Food Facts 5053947370366)" } },
+  { id: "ginger_paste", zh: "\u59DC\u84C9\uFF08\u7BA1\u88C5\uFF09", aliases: ["\u59DC\u6CE5", "\u7BA1\u88C5\u59DC\u84C9", "\u59DC\u84C9"], en: "ginger paste", ...pantry, roles: ["sauce"], kcal: 21, protein: 0.7, fat: 0.5, carbs: 2.8, minG: 2, maxG: 10, tags: [], sodium: 332, addedSugar: 0.5, source: { kind: "label", note: "Tesco Ginger Paste, UK label per 100 g (Open Food Facts 5053947370311)" } },
+  { id: "ground_ginger", zh: "\u59DC\u7C89", aliases: ["\u751F\u59DC\u7C89"], en: "ground ginger", ...pantry, roles: ["sauce"], kcal: 335, protein: 9, fat: 4.2, carbs: 71.6, minG: 1, maxG: 3, tags: [], sodium: 27, addedSugar: 0, source: { kind: "usda", fdcId: 170926, dataset: "SR Legacy", name: "Spices, ginger, ground" } },
+  { id: "sichuan_pepper_powder", zh: "\u82B1\u6912\u7C89", aliases: [], en: "Sichuan pepper powder", ...pantry, roles: ["sauce"], kcal: 271, protein: 10, fat: 9.2, carbs: 63.2, minG: 1, maxG: 3, tags: ["spicy"], sodium: 565, addedSugar: 0, source: { kind: "tw", code: "P0100801", name: "\u82B1\u6912\u7C89" } },
+  { id: "reduced_salt_soy_sauce", zh: "\u51CF\u76D0\u9171\u6CB9", aliases: ["\u51CF\u76D0\u751F\u62BD", "\u4F4E\u94A0\u9171\u6CB9", "\u8584\u76D0\u9171\u6CB9"], en: "reduced-sodium soy sauce", ...pantry, roles: ["sauce"], kcal: 57, protein: 9.1, fat: 0.3, carbs: 5.6, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 3598, addedSugar: 0.5, source: { kind: "usda", fdcId: 172473, dataset: "SR Legacy", name: "Soy sauce made from soy and wheat (shoyu), low sodium" } },
+  { id: "hoisin_sauce", zh: "\u6D77\u9C9C\u9171", aliases: ["\u6D77\u9C9C\u9171\u6C41"], en: "hoisin sauce", ...pantry, roles: ["sauce"], kcal: 220, protein: 3.3, fat: 3.4, carbs: 44.1, minG: 5, maxG: 20, tags: ["soy", "gluten"], sodium: 1615, addedSugar: 27.3, source: { kind: "usda", fdcId: 172886, dataset: "SR Legacy", name: "Sauce, hoisin, ready-to-serve" } },
+  { id: "fish_sauce", zh: "\u9C7C\u9732", aliases: [], en: "fish sauce", ...pantry, roles: ["sauce"], kcal: 64, protein: 10.2, fat: 0.2, carbs: 5.3, minG: 2, maxG: 10, tags: ["seafood", "fish"], sodium: 8908, addedSugar: 5, source: { kind: "tw", code: "P0800401", name: "\u9B5A\u9732" } },
+  { id: "mirin", zh: "\u5473\u9182", aliases: ["\u5473\u6DCB", "\u65E5\u5F0F\u751C\u6599\u9152"], en: "mirin", ...pantry, roles: ["sauce"], kcal: 212, protein: 0, fat: 0, carbs: 53, minG: 5, maxG: 20, tags: [], sodium: 20, addedSugar: 53, source: { kind: "label", note: "Yutaka Mirin, label per 100 g (Open Food Facts 5014276512018)" } },
+  { id: "white_sugar", zh: "\u767D\u7802\u7CD6", aliases: ["\u767D\u7CD6", "\u7802\u7CD6"], en: "granulated sugar", ...pantry, roles: ["sauce"], kcal: 387, protein: 0, fat: 0, carbs: 100, minG: 1, maxG: 10, tags: [], sodium: 1, addedSugar: 100, source: { kind: "usda", fdcId: 169655, dataset: "SR Legacy", name: "Sugars, granulated" } },
+  { id: "gochujang", zh: "\u97E9\u5F0F\u8FA3\u9171", aliases: ["\u82E6\u6912\u9171", "\u97E9\u56FD\u8FA3\u6912\u9171"], en: "gochujang", ...pantry, roles: ["sauce"], kcal: 233, protein: 5, fat: 2.2, carbs: 42.2, minG: 5, maxG: 20, tags: ["soy", "gluten", "spicy"], sodium: 2640, addedSugar: 25.2, source: { kind: "label", note: "Sempio Gochujang Korean Chili Paste, label per 100 g (Open Food Facts 8801005000178)" } },
+  { id: "chili_crisp", zh: "\u6CB9\u8FA3\u6912\uFF08\u8FA3\u6912\u8106\uFF09", aliases: ["\u8001\u5E72\u5988", "\u9999\u8FA3\u8106"], en: "chili crisp", ...pantry, roles: ["sauce", "fat"], kcal: 617, protein: 12.8, fat: 60.2, carbs: 8.1, minG: 3, maxG: 15, tags: ["soy", "spicy"], sodium: 2360, addedSugar: 2, source: { kind: "label", note: "Lao Gan Ma Spicy Sauce, label per 100 g (Open Food Facts 6921804700207)" } },
+  { id: "sriracha", zh: "\u662F\u62C9\u5DEE\u8FA3\u6912\u9171", aliases: ["\u662F\u62C9\u5DEE"], en: "sriracha", ...pantry, roles: ["sauce"], kcal: 139, protein: 2.3, fat: 1.2, carbs: 28, minG: 3, maxG: 15, tags: ["spicy"], sodium: 2872, addedSugar: 22, source: { kind: "label", note: "Flying Goose Sriracha, label per 100 g (Open Food Facts 8853662056005)" } },
+  { id: "red_curry_paste", zh: "\u6CF0\u5F0F\u7EA2\u5496\u55B1\u9171", aliases: ["\u7EA2\u5496\u55B1\u9171"], en: "Thai red curry paste", ...pantry, roles: ["sauce"], kcal: 136, protein: 6.1, fat: 1.6, carbs: 24.2, minG: 5, maxG: 30, tags: ["seafood", "spicy"], sodium: 5586, addedSugar: 7.3, source: { kind: "label", note: "Mae Ploy Red Curry Paste, label per 100 g (Open Food Facts 0044738102346)" } },
+  { id: "tikka_masala_paste", zh: "\u5370\u5EA6\u739B\u838E\u62C9\u5496\u55B1\u9171", aliases: ["\u63D0\u5361\u739B\u838E\u62C9\u9171"], en: "tikka masala paste", ...pantry, roles: ["sauce"], kcal: 270, protein: 3, fat: 22.9, carbs: 7.8, minG: 10, maxG: 40, tags: [], sodium: 1880, addedSugar: 0.8, source: { kind: "label", note: "Patak's Tikka Masala Spice Paste, label per 100 g (Open Food Facts 5011308000994)" } },
+  { id: "harissa", zh: "\u54C8\u91CC\u8428\u8FA3\u9171", aliases: ["\u54C8\u91CC\u8428"], en: "harissa", ...pantry, roles: ["sauce"], kcal: 72, protein: 2.9, fat: 1, carbs: 11, minG: 5, maxG: 20, tags: ["spicy"], sodium: 680, addedSugar: 6.9, source: { kind: "label", note: "Le Phare du Cap Bon Harissa, label per 100 g (Open Food Facts 6194049100013)" } },
+  { id: "zaatar", zh: "\u624E\u5854\u9999\u6599", aliases: ["\u624E\u5854\u5C14"], en: "za'atar", ...pantry, roles: ["sauce"], kcal: 337, protein: 11, fat: 8.8, carbs: 49, minG: 2, maxG: 6, tags: [], sodium: 1600, addedSugar: 0, source: { kind: "label", note: "Euroma Za'atar, Dutch label per 100 g (Open Food Facts 8717600176913)" } }
 ];
 
 // src/cooking/nutrition/foods.ts
@@ -1495,8 +1461,8 @@ function holdFoodOverrides(overrides) {
 function builtInFoodById(id) {
   return BY_ID2.get(id);
 }
-var norm = (s) => s.trim().replace(/\s+/g, "").replace(/\(/g, "（").replace(/\)/g, "）").toLowerCase();
-var stripNote = (s) => s.replace(/（[^）]*）$/, "");
+var norm = (s) => s.trim().replace(/\s+/g, "").replace(/\(/g, "\uFF08").replace(/\)/g, "\uFF09").toLowerCase();
+var stripNote = (s) => s.replace(/\uFF08[^\uFF09]*\uFF09$/, "");
 var BY_NAME = (() => {
   const m = new Map;
   const claim = (key, f) => {
@@ -1517,34 +1483,34 @@ function foodById(id) {
   return foodOverrideById.get(id) ?? BY_ID2.get(id) ?? userFoodById.get(id);
 }
 var GENERIC_CATEGORY_ALIASES = {
-  酱油: ["reduced_salt_soy_sauce", "light_soy_sauce"],
-  生抽: ["reduced_salt_soy_sauce", "light_soy_sauce"],
+  \u{9171}\u{6cb9}: ["reduced_salt_soy_sauce", "light_soy_sauce"],
+  \u{751f}\u{62bd}: ["reduced_salt_soy_sauce", "light_soy_sauce"],
   soysauce: ["reduced_salt_soy_sauce", "light_soy_sauce"],
-  醋: ["rice_vinegar", "black_vinegar"],
+  \u{918b}: ["rice_vinegar", "black_vinegar"],
   vinegar: ["rice_vinegar", "black_vinegar"],
-  油: ["olive_oil", "canola_oil", "peanut_oil"],
-  食用油: ["olive_oil", "canola_oil", "peanut_oil"],
-  炒菜油: ["olive_oil", "canola_oil", "peanut_oil"],
+  \u{6cb9}: ["olive_oil", "canola_oil", "peanut_oil"],
+  \u{98df}\u{7528}\u{6cb9}: ["olive_oil", "canola_oil", "peanut_oil"],
+  \u{7092}\u{83dc}\u{6cb9}: ["olive_oil", "canola_oil", "peanut_oil"],
   oil: ["olive_oil", "canola_oil", "peanut_oil"],
   cookingoil: ["olive_oil", "canola_oil", "peanut_oil"],
-  米: ["rice_cooked"],
-  大米: ["rice_cooked"],
-  白米: ["rice_cooked"],
-  白米饭: ["rice_cooked"],
+  \u{7c73}: ["rice_cooked"],
+  \u{5927}\u{7c73}: ["rice_cooked"],
+  \u{767d}\u{7c73}: ["rice_cooked"],
+  \u{767d}\u{7c73}\u{996d}: ["rice_cooked"],
   rice: ["rice_cooked"],
-  金枪鱼: ["canned_tuna_water"],
-  金枪鱼罐头: ["canned_tuna_water"],
+  \u{91d1}\u{67aa}\u{9c7c}: ["canned_tuna_water"],
+  \u{91d1}\u{67aa}\u{9c7c}\u{7f50}\u{5934}: ["canned_tuna_water"],
   tuna: ["canned_tuna_water"],
-  鸡里脊: ["chicken_tender"],
-  鸡里脊肉: ["chicken_tender"],
-  鸡小胸: ["chicken_tender"],
-  鸡肉丁: ["chicken_breast", "chicken_thigh"],
-  鸡丁: ["chicken_breast", "chicken_thigh"],
-  干黑豆: ["black_soybean_dry"],
-  "黑豆（干）": ["black_soybean_dry"],
-  干黄豆: ["soybean_dry"],
-  红菜椒: ["red_bell_pepper"],
-  红甜椒: ["red_bell_pepper"]
+  \u{9e21}\u{91cc}\u{810a}: ["chicken_tender"],
+  \u{9e21}\u{91cc}\u{810a}\u{8089}: ["chicken_tender"],
+  \u{9e21}\u{5c0f}\u{80f8}: ["chicken_tender"],
+  \u{9e21}\u{8089}\u{4e01}: ["chicken_breast", "chicken_thigh"],
+  \u{9e21}\u{4e01}: ["chicken_breast", "chicken_thigh"],
+  \u{5e72}\u{9ed1}\u{8c46}: ["black_soybean_dry"],
+  "\u9ED1\u8C46\uFF08\u5E72\uFF09": ["black_soybean_dry"],
+  \u{5e72}\u{9ec4}\u{8c46}: ["soybean_dry"],
+  \u{7ea2}\u{83dc}\u{6912}: ["red_bell_pepper"],
+  \u{7ea2}\u{751c}\u{6912}: ["red_bell_pepper"]
 };
 function isGenericCategoryQuery(query) {
   const ids = GENERIC_CATEGORY_ALIASES[norm(query)];
@@ -1642,7 +1608,7 @@ var OTHER_FORM = (() => {
   const m = new Map;
   for (const f of FOODS) {
     const name = stripNote(f.zh);
-    const base = name.replace(/^冷?冻/, "");
+    const base = name.replace(/^\u51B7?\u51BB/, "");
     if (base === name)
       continue;
     const fresh = BY_NAME.get(norm(base));
@@ -1678,17 +1644,17 @@ function foodsNamed(word) {
   return foods;
 }
 var ZH_DISLIKE_TAGS = {
-  海鲜: "seafood",
-  水产: "seafood",
-  鱼类: "fish",
-  辣: "spicy",
-  辛辣: "spicy",
-  乳制品: "dairy",
-  奶制品: "dairy",
-  坚果: "nuts",
-  麸质: "gluten",
-  豆制品: "soy",
-  禽肉: "poultry"
+  \u{6d77}\u{9c9c}: "seafood",
+  \u{6c34}\u{4ea7}: "seafood",
+  \u{9c7c}\u{7c7b}: "fish",
+  \u{8fa3}: "spicy",
+  \u{8f9b}\u{8fa3}: "spicy",
+  \u{4e73}\u{5236}\u{54c1}: "dairy",
+  \u{5976}\u{5236}\u{54c1}: "dairy",
+  \u{575a}\u{679c}: "nuts",
+  \u{9eb8}\u{8d28}: "gluten",
+  \u{8c46}\u{5236}\u{54c1}: "soy",
+  \u{79bd}\u{8089}: "poultry"
 };
 function dislikeTag(word) {
   const k = word.trim().toLowerCase();
@@ -1718,25 +1684,25 @@ var FRIDGE_DAYS_AFTER_COOK = 3;
 var COOKED = { fridgeDays: FRIDGE_DAYS_AFTER_COOK, freezeWeeks: 3 };
 var GRAIN = { fridgeDays: FRIDGE_DAYS_AFTER_COOK, freezeWeeks: 3 };
 var METHODS = [
-  { id: "stew", zh: "炖煮", storage: COOKED },
-  { id: "braise", zh: "卤", storage: COOKED },
-  { id: "pressure_cook", zh: "压力锅", storage: COOKED },
-  { id: "slow_cook", zh: "慢炖", storage: COOKED },
-  { id: "roast", zh: "烤盘、烤箱烤", storage: COOKED },
-  { id: "bake", zh: "焗烤", storage: COOKED },
-  { id: "steam", zh: "蒸", storage: COOKED },
-  { id: "simmer", zh: "煮（汤、白煮肉、手撕肉、煮蛋）", storage: COOKED },
-  { id: "grain", zh: "煮米饭和谷物", storage: GRAIN },
-  { id: "pan_fry", zh: "煎（含鱼、牛排）", storage: null },
-  { id: "stir_fry", zh: "少油炒", storage: null },
-  { id: "cold_dress", zh: "凉拌", storage: null },
-  { id: "pickle", zh: "醋渍", storage: null },
-  { id: "marinate", zh: "腌泡", storage: null },
-  { id: "greens", zh: "绿叶菜", storage: null },
-  { id: "salad", zh: "沙拉", storage: null },
-  { id: "microwave", zh: "微波加热", storage: null },
-  { id: "toast", zh: "烤面包", storage: null },
-  { id: "assemble", zh: "组装，不开火", storage: null }
+  { id: "stew", zh: "\u7096\u716E", storage: COOKED },
+  { id: "braise", zh: "\u5364", storage: COOKED },
+  { id: "pressure_cook", zh: "\u538B\u529B\u9505", storage: COOKED },
+  { id: "slow_cook", zh: "\u6162\u7096", storage: COOKED },
+  { id: "roast", zh: "\u70E4\u76D8\u3001\u70E4\u7BB1\u70E4", storage: COOKED },
+  { id: "bake", zh: "\u7117\u70E4", storage: COOKED },
+  { id: "steam", zh: "\u84B8", storage: COOKED },
+  { id: "simmer", zh: "\u716E\uFF08\u6C64\u3001\u767D\u716E\u8089\u3001\u624B\u6495\u8089\u3001\u716E\u86CB\uFF09", storage: COOKED },
+  { id: "grain", zh: "\u716E\u7C73\u996D\u548C\u8C37\u7269", storage: GRAIN },
+  { id: "pan_fry", zh: "\u714E\uFF08\u542B\u9C7C\u3001\u725B\u6392\uFF09", storage: null },
+  { id: "stir_fry", zh: "\u5C11\u6CB9\u7092", storage: null },
+  { id: "cold_dress", zh: "\u51C9\u62CC", storage: null },
+  { id: "pickle", zh: "\u918B\u6E0D", storage: null },
+  { id: "marinate", zh: "\u814C\u6CE1", storage: null },
+  { id: "greens", zh: "\u7EFF\u53F6\u83DC", storage: null },
+  { id: "salad", zh: "\u6C99\u62C9", storage: null },
+  { id: "microwave", zh: "\u5FAE\u6CE2\u52A0\u70ED", storage: null },
+  { id: "toast", zh: "\u70E4\u9762\u5305", storage: null },
+  { id: "assemble", zh: "\u7EC4\u88C5\uFF0C\u4E0D\u5F00\u706B", storage: null }
 ];
 var BREAKFAST_METHODS = ["assemble", "simmer", "microwave", "steam", "toast"];
 var BY_ID3 = new Map(METHODS.map((m) => [m.id, m]));
@@ -1981,13 +1947,13 @@ function canUseComponentFood(foodId, kind, mode) {
   if (food.proteinCategory === "seafood" || food.tags.includes("fish") || food.tags.includes("seafood")) {
     return {
       ok: false,
-      reason: `${food.zh} (${foodId}) is fish/seafood; reheating makes it dry and fishy, so cook it fresh in 3–5 min at the meal.`
+      reason: `${food.zh} (${foodId}) is fish/seafood; reheating makes it dry and fishy, so cook it fresh in 3\u20135 min at the meal.`
     };
   }
   if (foodId === "beef_hotpot_slices") {
     return {
       ok: false,
-      reason: `${food.zh} (${foodId}) is thin-sliced meat that turns tough when reheated; blanch/steam it fresh in 2–3 min at the meal.`
+      reason: `${food.zh} (${foodId}) is thin-sliced meat that turns tough when reheated; blanch/steam it fresh in 2\u20133 min at the meal.`
     };
   }
   if (BATCH_SET[kind].has(foodId))
@@ -2020,21 +1986,21 @@ function routesForFood(foodId, kind, grams) {
   const food = foodById(foodId);
   if (foodId === "quinoa_cooked") {
     return [
-      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 20, zh: "藜麦淘洗加水用电饭煲煮熟", en: "rinse and cook quinoa in rice cooker" },
-      { method: "simmer", device: "stove", activeMin: 3, waitMin: 15, zh: "藜麦淘洗加 2 倍水加盖小火焖煮 15 分钟", en: "simmer rinsed quinoa covered 15 min until tender" }
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 20, zh: "\u85DC\u9EA6\u6DD8\u6D17\u52A0\u6C34\u7528\u7535\u996D\u7172\u716E\u719F", en: "rinse and cook quinoa in rice cooker" },
+      { method: "simmer", device: "stove", activeMin: 3, waitMin: 15, zh: "\u85DC\u9EA6\u6DD8\u6D17\u52A0 2 \u500D\u6C34\u52A0\u76D6\u5C0F\u706B\u7116\u716E 15 \u5206\u949F", en: "simmer rinsed quinoa covered 15 min until tender" }
     ];
   }
   if (foodId === "oats") {
     return [
-      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "燕麦片加热水或牛奶微波 2 分钟", en: "microwave oats with hot water for 2 min" },
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "燕麦片加沸水小火煮 3 分钟", en: "simmer oats 3 min until soft" }
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "\u71D5\u9EA6\u7247\u52A0\u70ED\u6C34\u6216\u725B\u5976\u5FAE\u6CE2 2 \u5206\u949F", en: "microwave oats with hot water for 2 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "\u71D5\u9EA6\u7247\u52A0\u6CB8\u6C34\u5C0F\u706B\u716E 3 \u5206\u949F", en: "simmer oats 3 min until soft" }
     ];
   }
   if (foodId === "microwave_grain_rice" || foodId === "steamed_bun" || foodId === "whole_wheat_bun") {
     return [
-      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "微波炉高火加热 2 分钟", en: "microwave 2 min until steaming hot" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "上锅蒸 5–6 分钟热透", en: "steam 5–6 min until heated through" },
-      { method: "steam", device: "stove", activeMin: 2, waitMin: 6, zh: "加蒸笼热锅蒸 6 分钟", en: "steam over simmering water 6 min" }
+      { method: "microwave", device: "microwave", activeMin: 1, waitMin: 2, zh: "\u5FAE\u6CE2\u7089\u9AD8\u706B\u52A0\u70ED 2 \u5206\u949F", en: "microwave 2 min until steaming hot" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "\u4E0A\u9505\u84B8 5\u20136 \u5206\u949F\u70ED\u900F", en: "steam 5\u20136 min until heated through" },
+      { method: "steam", device: "stove", activeMin: 2, waitMin: 6, zh: "\u52A0\u84B8\u7B3C\u70ED\u9505\u84B8 6 \u5206\u949F", en: "steam over simmering water 6 min" }
     ];
   }
   if (foodId === "soba_fresh" || foodId === "whole_wheat_pasta_dry") {
@@ -2044,48 +2010,48 @@ function routesForFood(foodId, kind, grams) {
         device: "stove",
         activeMin: 3,
         waitMin: foodId === "whole_wheat_pasta_dry" ? 9 : 4,
-        zh: foodId === "whole_wheat_pasta_dry" ? "沸水下全麦意面煮 9 分钟捞出沥干" : "沸水下鲜荞麦面煮 3–4 分钟捞出过水",
-        en: foodId === "whole_wheat_pasta_dry" ? "boil whole-wheat pasta 9 min until al dente, drain" : "boil fresh soba 3–4 min and drain"
+        zh: foodId === "whole_wheat_pasta_dry" ? "\u6CB8\u6C34\u4E0B\u5168\u9EA6\u610F\u9762\u716E 9 \u5206\u949F\u635E\u51FA\u6CA5\u5E72" : "\u6CB8\u6C34\u4E0B\u9C9C\u835E\u9EA6\u9762\u716E 3\u20134 \u5206\u949F\u635E\u51FA\u8FC7\u6C34",
+        en: foodId === "whole_wheat_pasta_dry" ? "boil whole-wheat pasta 9 min until al dente, drain" : "boil fresh soba 3\u20134 min and drain"
       }
     ];
   }
   if (foodId === "kelp_knot") {
     return [
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "海带结洗净沸水煮 5–6 分钟捞出", en: "boil kelp knots 5–6 min until tender, drain" }
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 6, zh: "\u6D77\u5E26\u7ED3\u6D17\u51C0\u6CB8\u6C34\u716E 5\u20136 \u5206\u949F\u635E\u51FA", en: "boil kelp knots 5\u20136 min until tender, drain" }
     ];
   }
   if (foodId === "wood_ear") {
     return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "干木耳提前泡发洗净去蒂，沸水焯烫 2–3 分钟捞出沥干", en: "soak dried wood ear, wash, blanch 2–3 min in boiling water and drain" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "泡发木耳洗净加一勺水盖盖微波 2 分钟", en: "microwave soaked wood ear covered with a splash of water 2 min" }
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 3, zh: "\u5E72\u6728\u8033\u63D0\u524D\u6CE1\u53D1\u6D17\u51C0\u53BB\u8482\uFF0C\u6CB8\u6C34\u712F\u70EB 2\u20133 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "soak dried wood ear, wash, blanch 2\u20133 min in boiling water and drain" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 2, zh: "\u6CE1\u53D1\u6728\u8033\u6D17\u51C0\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2 2 \u5206\u949F", en: "microwave soaked wood ear covered with a splash of water 2 min" }
     ];
   }
   if (READY_TO_EAT.has(foodId)) {
     if (kind === "veg") {
-      return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "洗净切好直接拌汁", en: "wash and slice for the plate" }];
+      return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "\u6D17\u51C0\u5207\u597D\u76F4\u63A5\u62CC\u6C41", en: "wash and slice for the plate" }];
     }
-    return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "拆袋/切块直接分装", en: "slice/portion ready-to-eat" }];
+    return [{ method: "raw", device: "counter", activeMin: 2, waitMin: 0, zh: "\u62C6\u888B/\u5207\u5757\u76F4\u63A5\u5206\u88C5", en: "slice/portion ready-to-eat" }];
   }
   if (isRiceFood(foodId)) {
     return [
-      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 35, zh: "淘洗加水用电饭煲煮熟", en: "rinse and cook in rice cooker" },
-      { method: "pressure_cook", device: "pressure_cooker", activeMin: 3, waitMin: 20, zh: "淘洗加水用压力锅煮熟", en: "rinse and pressure-cook" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 25, zh: "加水煮开后小火焖熟", en: "simmer covered on stove until tender" }
+      { method: "simmer", device: "rice_cooker", activeMin: 3, waitMin: 35, zh: "\u6DD8\u6D17\u52A0\u6C34\u7528\u7535\u996D\u7172\u716E\u719F", en: "rinse and cook in rice cooker" },
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 3, waitMin: 20, zh: "\u6DD8\u6D17\u52A0\u6C34\u7528\u538B\u529B\u9505\u716E\u719F", en: "rinse and pressure-cook" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 25, zh: "\u52A0\u6C34\u716E\u5F00\u540E\u5C0F\u706B\u7116\u719F", en: "simmer covered on stove until tender" }
     ];
   }
   if (foodId === "beef_shank_raw" || foodId === "lean_beef") {
     return [
-      { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "切大块焯水后加姜葱料酒，压力锅压熟冷藏切片", en: "blanch and pressure-cook tender, chill for slicing" },
-      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "冷水焯水后加姜片、葱段与少许料酒去腥，小火慢炖至筷子可扎透，冷藏切片", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" }
+      { method: "pressure_cook", device: "pressure_cooker", activeMin: 8, waitMin: 35, zh: "\u5207\u5927\u5757\u712F\u6C34\u540E\u52A0\u59DC\u8471\u6599\u9152\uFF0C\u538B\u529B\u9505\u538B\u719F\u51B7\u85CF\u5207\u7247", en: "blanch and pressure-cook tender, chill for slicing" },
+      { method: "simmer", device: "stove", activeMin: 10, waitMin: 60, zh: "\u51B7\u6C34\u712F\u6C34\u540E\u52A0\u59DC\u7247\u3001\u8471\u6BB5\u4E0E\u5C11\u8BB8\u6599\u9152\u53BB\u8165\uFF0C\u5C0F\u706B\u6162\u7096\u81F3\u7B77\u5B50\u53EF\u624E\u900F\uFF0C\u51B7\u85CF\u5207\u7247", en: "blanch and simmer gently with ginger, scallion & cooking wine until tender, chill for slicing" }
     ];
   }
   if (foodId === "chicken_breast" || foodId === "chicken_thigh" || foodId === "chicken_tender" || foodId === "pork_tenderloin" || foodId === "lean_pork_leg") {
     return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，空气炸锅 185°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185°C until cooked through" },
-      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，烤箱 200°C 烤熟", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200°C until cooked through" },
-      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "切片/切块加料酒、姜蒜、黑胡椒与少许底盐抓匀，平底锅少油（从当餐油预算取约 3–5g/份）中小火双面煎至微焦熟透", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3–5g oil/portion over medium-low until lightly browned and cooked through" },
-      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "切块加姜片、葱段、料酒与少许底盐抓匀，上锅蒸 15 分钟至熟透", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
-      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "冷水下锅加姜片、葱段、料酒与少许花椒/底盐，微沸焖煮 12–15 分钟去腥熟透", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12–15 min until cooked through" }
+      { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 16, zh: "\u5207\u5757\u52A0\u6599\u9152\u3001\u59DC\u849C\u3001\u9ED1\u80E1\u6912\u4E0E\u5C11\u8BB8\u5E95\u76D0\u6293\u5300\uFF0C\u7A7A\u6C14\u70B8\u9505 185\xB0C \u70E4\u719F", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; air-fry at 185\xB0C until cooked through" },
+      { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "\u5207\u5757\u52A0\u6599\u9152\u3001\u59DC\u849C\u3001\u9ED1\u80E1\u6912\u4E0E\u5C11\u8BB8\u5E95\u76D0\u6293\u5300\uFF0C\u70E4\u7BB1 200\xB0C \u70E4\u719F", en: "toss with cooking wine, ginger-garlic, black pepper & a pinch of salt; roast at 200\xB0C until cooked through" },
+      { method: "pan_sear", device: "stove", activeMin: 6, waitMin: 10, zh: "\u5207\u7247/\u5207\u5757\u52A0\u6599\u9152\u3001\u59DC\u849C\u3001\u9ED1\u80E1\u6912\u4E0E\u5C11\u8BB8\u5E95\u76D0\u6293\u5300\uFF0C\u5E73\u5E95\u9505\u5C11\u6CB9\uFF08\u4ECE\u5F53\u9910\u6CB9\u9884\u7B97\u53D6\u7EA6 3\u20135g/\u4EFD\uFF09\u4E2D\u5C0F\u706B\u53CC\u9762\u714E\u81F3\u5FAE\u7126\u719F\u900F", en: "marinate with cooking wine, ginger-garlic, black pepper & a pinch of salt; pan-sear in ~3\u20135g oil/portion over medium-low until lightly browned and cooked through" },
+      { method: "steam", device: "steamer", activeMin: 5, waitMin: 15, zh: "\u5207\u5757\u52A0\u59DC\u7247\u3001\u8471\u6BB5\u3001\u6599\u9152\u4E0E\u5C11\u8BB8\u5E95\u76D0\u6293\u5300\uFF0C\u4E0A\u9505\u84B8 15 \u5206\u949F\u81F3\u719F\u900F", en: "toss with ginger, scallion, cooking wine & a pinch of salt; steam 15 min until cooked through" },
+      { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "\u51B7\u6C34\u4E0B\u9505\u52A0\u59DC\u7247\u3001\u8471\u6BB5\u3001\u6599\u9152\u4E0E\u5C11\u8BB8\u82B1\u6912/\u5E95\u76D0\uFF0C\u5FAE\u6CB8\u7116\u716E 12\u201315 \u5206\u949F\u53BB\u8165\u719F\u900F", en: "poach from cold water with ginger, scallion, cooking wine & a pinch of Sichuan pepper/salt at a bare simmer 12\u201315 min until cooked through" }
     ];
   }
   if (foodId === "egg") {
@@ -2095,7 +2061,7 @@ function routesForFood(foodId, kind, grams) {
         device: "stove",
         activeMin: 1,
         waitMin: 10,
-        zh: "冷水下锅水开后煮满 10 分钟至蛋黄完全凝固（勿做溏心），过凉水后带壳冷藏（吃前现剥）",
+        zh: "\u51B7\u6C34\u4E0B\u9505\u6C34\u5F00\u540E\u716E\u6EE1 10 \u5206\u949F\u81F3\u86CB\u9EC4\u5B8C\u5168\u51DD\u56FA\uFF08\u52FF\u505A\u6E8F\u5FC3\uFF09\uFF0C\u8FC7\u51C9\u6C34\u540E\u5E26\u58F3\u51B7\u85CF\uFF08\u5403\u524D\u73B0\u5265\uFF09",
         en: "boil 10 min until yolks are fully set (no runny yolks), cool in cold water, chill unpeeled (peel just before eating)"
       },
       {
@@ -2103,47 +2069,47 @@ function routesForFood(foodId, kind, grams) {
         device: "steamer",
         activeMin: 1,
         waitMin: 10,
-        zh: "带壳上汽蒸满 10 分钟至蛋黄完全凝固，过凉水后带壳冷藏（吃前现剥）",
+        zh: "\u5E26\u58F3\u4E0A\u6C7D\u84B8\u6EE1 10 \u5206\u949F\u81F3\u86CB\u9EC4\u5B8C\u5168\u51DD\u56FA\uFF0C\u8FC7\u51C9\u6C34\u540E\u5E26\u58F3\u51B7\u85CF\uFF08\u5403\u524D\u73B0\u5265\uFF09",
         en: "steam unpeeled 10 min until yolks are fully set, cool, chill unpeeled"
       }
     ];
   }
   if (foodId === "firm_tofu") {
     return [
-      { method: "steam", device: "steamer", activeMin: 3, waitMin: 10, zh: "北豆腐切大块蒸 10 分钟定型去豆腥", en: "cube firm tofu and steam 10 min" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "北豆腐切块盖盖微波 4 分钟定型", en: "cube firm tofu and microwave 4 min" },
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 6, zh: "北豆腐切块沸水焯煮 5 分钟捞出沥干", en: "blanch cubed firm tofu 5 min and drain" }
+      { method: "steam", device: "steamer", activeMin: 3, waitMin: 10, zh: "\u5317\u8C46\u8150\u5207\u5927\u5757\u84B8 10 \u5206\u949F\u5B9A\u578B\u53BB\u8C46\u8165", en: "cube firm tofu and steam 10 min" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "\u5317\u8C46\u8150\u5207\u5757\u76D6\u76D6\u5FAE\u6CE2 4 \u5206\u949F\u5B9A\u578B", en: "cube firm tofu and microwave 4 min" },
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 6, zh: "\u5317\u8C46\u8150\u5207\u5757\u6CB8\u6C34\u712F\u716E 5 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "blanch cubed firm tofu 5 min and drain" }
     ];
   }
   if (kind === "protein" && (food?.proteinCategory === "seafood" || foodId === "beef_hotpot_slices")) {
     return [
-      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "沸水加姜片、葱段与少许料酒烫/涮 2–3 分钟去腥至断生捞出", en: "blanch in simmering water with ginger, scallion & cooking wine 2–3 min until just cooked" },
-      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "铺姜片、葱段淋少许料酒上汽清蒸 6 分钟去腥至熟", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "加姜片与少许料酒盖盖微波高火 3 分钟去腥蒸熟", en: "microwave covered with ginger & cooking wine 3 min until cooked through" }
+      { method: "boil", device: "stove", activeMin: 3, waitMin: 2, zh: "\u6CB8\u6C34\u52A0\u59DC\u7247\u3001\u8471\u6BB5\u4E0E\u5C11\u8BB8\u6599\u9152\u70EB/\u6DAE 2\u20133 \u5206\u949F\u53BB\u8165\u81F3\u65AD\u751F\u635E\u51FA", en: "blanch in simmering water with ginger, scallion & cooking wine 2\u20133 min until just cooked" },
+      { method: "steam", device: "steamer", activeMin: 2, waitMin: 6, zh: "\u94FA\u59DC\u7247\u3001\u8471\u6BB5\u6DCB\u5C11\u8BB8\u6599\u9152\u4E0A\u6C7D\u6E05\u84B8 6 \u5206\u949F\u53BB\u8165\u81F3\u719F", en: "steam with ginger, scallion & cooking wine 6 min until opaque and tender" },
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 3, zh: "\u52A0\u59DC\u7247\u4E0E\u5C11\u8BB8\u6599\u9152\u76D6\u76D6\u5FAE\u6CE2\u9AD8\u706B 3 \u5206\u949F\u53BB\u8165\u84B8\u719F", en: "microwave covered with ginger & cooking wine 3 min until cooked through" }
     ];
   }
   if (kind === "staple") {
     if (grams !== undefined && grams > 500) {
       const batches = Math.ceil(grams / 450);
       return [
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "洗净切大块加水，电压力锅上汽压 12–15 分钟至软", en: "wash, chunk, and pressure-cook 12–15 min until tender" },
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上锅蒸约 25 分钟至筷子轻松扎透", en: "steam 25 min until fork-tender" },
-        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "洗净切块/整根上灶台蒸笼蒸约 25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket ~25 min until fork-tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "洗净切块冷水下锅煮约 20 分钟至软，沥干", en: "boil ~20 min until tender and drain" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 7 分钟至软`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 5, waitMin: 15, zh: "\u6D17\u51C0\u5207\u5927\u5757\u52A0\u6C34\uFF0C\u7535\u538B\u529B\u9505\u4E0A\u6C7D\u538B 12\u201315 \u5206\u949F\u81F3\u8F6F", en: "wash, chunk, and pressure-cook 12\u201315 min until tender" },
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 25, zh: "\u6D17\u51C0\u5207\u5757/\u6574\u6839\u4E0A\u9505\u84B8\u7EA6 25 \u5206\u949F\u81F3\u7B77\u5B50\u8F7B\u677E\u624E\u900F", en: "steam 25 min until fork-tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 25, zh: "\u6D17\u51C0\u5207\u5757/\u6574\u6839\u4E0A\u7076\u53F0\u84B8\u7B3C\u84B8\u7EA6 25 \u5206\u949F\u81F3\u7B77\u5B50\u8F7B\u677E\u624E\u900F", en: "steam on stove with steamer basket ~25 min until fork-tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 20, zh: "\u6D17\u51C0\u5207\u5757\u51B7\u6C34\u4E0B\u9505\u716E\u7EA6 20 \u5206\u949F\u81F3\u8F6F\uFF0C\u6CA5\u5E72", en: "boil ~20 min until tender and drain" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 7, zh: `\u5206 ${batches} \u6279\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2\uFF0C\u6BCF\u6279\u7EA6 7 \u5206\u949F\u81F3\u8F6F`, en: `microwave covered in ${batches} batches (~7 min each) until soft` }
       ];
     }
     return [
-      { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上锅蒸至筷子轻松扎透", en: "steam 20–25 min until fork-tender" },
-      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "洗净切块/整根上灶台蒸笼蒸 20–25 分钟至筷子轻松扎透", en: "steam on stove with steamer basket 20–25 min until fork-tender" },
-      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "加一勺水盖盖微波高火 7–8 分钟至软", en: "microwave covered with a splash of water 7–8 min until soft" },
-      { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "冷水下锅煮 15–18 分钟至软，沥干", en: "boil 15–18 min until tender and drain" }
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 22, zh: "\u6D17\u51C0\u5207\u5757/\u6574\u6839\u4E0A\u9505\u84B8\u81F3\u7B77\u5B50\u8F7B\u677E\u624E\u900F", en: "steam 20\u201325 min until fork-tender" },
+      { method: "steam", device: "stove", activeMin: 4, waitMin: 22, zh: "\u6D17\u51C0\u5207\u5757/\u6574\u6839\u4E0A\u7076\u53F0\u84B8\u7B3C\u84B8 20\u201325 \u5206\u949F\u81F3\u7B77\u5B50\u8F7B\u677E\u624E\u900F", en: "steam on stove with steamer basket 20\u201325 min until fork-tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 8, zh: "\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2\u9AD8\u706B 7\u20138 \u5206\u949F\u81F3\u8F6F", en: "microwave covered with a splash of water 7\u20138 min until soft" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 18, zh: "\u51B7\u6C34\u4E0B\u9505\u716E 15\u201318 \u5206\u949F\u81F3\u8F6F\uFF0C\u6CA5\u5E72", en: "boil 15\u201318 min until tender and drain" }
     ];
   }
   if (food?.category === "frozen") {
     return [
-      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "冷冻直接加一勺水盖盖微波 3–4 分钟", en: "microwave from frozen with a splash of water 3–4 min" },
-      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "开水直接焯熟 3 分钟捞出沥干", en: "blanch from frozen 3 min and drain" }
+      { method: "microwave", device: "microwave", activeMin: 2, waitMin: 4, zh: "\u51B7\u51BB\u76F4\u63A5\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2 3\u20134 \u5206\u949F", en: "microwave from frozen with a splash of water 3\u20134 min" },
+      { method: "boil", device: "stove", activeMin: 2, waitMin: 3, zh: "\u5F00\u6C34\u76F4\u63A5\u712F\u719F 3 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "blanch from frozen 3 min and drain" }
     ];
   }
   if (kind === "veg") {
@@ -2151,46 +2117,46 @@ function routesForFood(foodId, kind, grams) {
     if (isBatchVeg && grams !== undefined && grams > 600) {
       const batches = Math.ceil(grams / 500);
       return [
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
-        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "切块上灶台蒸笼蒸约 14 分钟至软", en: "cut and steam on stove with steamer basket ~14 min until tender" },
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
-        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "\u5207\u5757\u4E0A\u9505\u84B8\u7EA6 12 \u5206\u949F\u81F3\u8F6F", en: "cut and steam ~12 min until tender" },
+        { method: "steam", device: "stove", activeMin: 5, waitMin: 14, zh: "\u5207\u5757\u4E0A\u7076\u53F0\u84B8\u7B3C\u84B8\u7EA6 14 \u5206\u949F\u81F3\u8F6F", en: "cut and steam on stove with steamer basket ~14 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "\u5207\u5927\u5757\u52A0\u6C34\uFF0C\u7535\u538B\u529B\u9505\u4E0A\u6C7D\u538B 6\u20138 \u5206\u949F\u81F3\u8F6F", en: "chunk and pressure-cook 6\u20138 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "\u5207\u5757\u6CB8\u6C34\u716E 6\u20138 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "cut and simmer 6\u20138 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "\u5207\u5757\u5C11\u6CB9\u62CC\u5300\uFF0C\u7A7A\u6C14\u70B8\u9505 190\xB0C \u70E4\u719F", en: "cut, toss lightly, and air-fry at 190\xB0C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "\u5207\u5757\u94FA\u70E4\u76D8\uFF0C\u70E4\u7BB1 200\xB0C \u70E4\u81F3\u5FAE\u7126\u8F6F\u751C", en: "cut and roast at 200\xB0C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `\u5206 ${batches} \u6279\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2\uFF0C\u6BCF\u6279\u7EA6 5 \u5206\u949F\u81F3\u8F6F`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
       ];
     }
     if (grams !== undefined && grams > 600) {
       const batches = Math.ceil(grams / 500);
       return [
-        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "切块上锅蒸约 12 分钟至软", en: "cut and steam ~12 min until tender" },
-        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "切大块加水，电压力锅上汽压 6–8 分钟至软", en: "chunk and pressure-cook 6–8 min until tender" },
-        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "切块沸水煮 6–8 分钟捞出沥干", en: "cut and simmer 6–8 min until tender, drain" },
-        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `分 ${batches} 批加一勺水盖盖微波，每批约 5 分钟至软`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
+        { method: "steam", device: "steamer", activeMin: 5, waitMin: 12, zh: "\u5207\u5757\u4E0A\u9505\u84B8\u7EA6 12 \u5206\u949F\u81F3\u8F6F", en: "cut and steam ~12 min until tender" },
+        { method: "pressure_cook", device: "pressure_cooker", activeMin: 4, waitMin: 10, zh: "\u5207\u5927\u5757\u52A0\u6C34\uFF0C\u7535\u538B\u529B\u9505\u4E0A\u6C7D\u538B 6\u20138 \u5206\u949F\u81F3\u8F6F", en: "chunk and pressure-cook 6\u20138 min until tender" },
+        { method: "boil", device: "stove", activeMin: 5, waitMin: 8, zh: "\u5207\u5757\u6CB8\u6C34\u716E 6\u20138 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "cut and simmer 6\u20138 min until tender, drain" },
+        { method: "air_fryer", device: "air_fryer", activeMin: 5, waitMin: 14, zh: "\u5207\u5757\u5C11\u6CB9\u62CC\u5300\uFF0C\u7A7A\u6C14\u70B8\u9505 190\xB0C \u70E4\u719F", en: "cut, toss lightly, and air-fry at 190\xB0C until tender" },
+        { method: "roast", device: "oven", activeMin: 5, waitMin: 22, zh: "\u5207\u5757\u94FA\u70E4\u76D8\uFF0C\u70E4\u7BB1 200\xB0C \u70E4\u81F3\u5FAE\u7126\u8F6F\u751C", en: "cut and roast at 200\xB0C until tender" },
+        { method: "microwave", device: "microwave", activeMin: 4, waitMin: batches * 5, zh: `\u5206 ${batches} \u6279\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2\uFF0C\u6BCF\u6279\u7EA6 5 \u5206\u949F\u81F3\u8F6F`, en: `microwave covered in ${batches} batches (~5 min each) until tender` }
       ];
     }
     if (isBatchVeg) {
       return [
-        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
-        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "切块上灶台蒸笼蒸约 12 分钟至软", en: "cut and steam on stove with steamer basket ~12 min until tender" },
-        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
-        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
+        { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "\u5207\u5757\u5C11\u6CB9\u62CC\u5300\uFF0C\u7A7A\u6C14\u70B8\u9505 190\xB0C \u70E4\u719F", en: "cut, toss lightly, and air-fry at 190\xB0C until tender" },
+        { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "\u5207\u5757\u94FA\u70E4\u76D8\uFF0C\u70E4\u7BB1 200\xB0C \u70E4\u81F3\u5FAE\u7126\u8F6F\u751C", en: "cut and roast at 200\xB0C until tender" },
+        { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "\u5207\u5757\u4E0A\u9505\u84B8 10 \u5206\u949F\u81F3\u8F6F", en: "cut and steam 10 min until tender" },
+        { method: "steam", device: "stove", activeMin: 4, waitMin: 12, zh: "\u5207\u5757\u4E0A\u7076\u53F0\u84B8\u7B3C\u84B8\u7EA6 12 \u5206\u949F\u81F3\u8F6F", en: "cut and steam on stove with steamer basket ~12 min until tender" },
+        { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "\u5207\u5757\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2 5 \u5206\u949F", en: "cut and microwave covered 5 min" },
+        { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "\u5207\u5757\u6CB8\u6C34\u716E 5\u20136 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "cut and simmer 5\u20136 min until tender, drain" }
       ];
     }
     return [
-      { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "切块少油拌匀，空气炸锅 190°C 烤熟", en: "cut, toss lightly, and air-fry at 190°C until tender" },
-      { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "切块铺烤盘，烤箱 200°C 烤至微焦软甜", en: "cut and roast at 200°C until tender" },
-      { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "切块上锅蒸 10 分钟至软", en: "cut and steam 10 min until tender" },
-      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "切块加一勺水盖盖微波 5 分钟", en: "cut and microwave covered 5 min" },
-      { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "切块沸水煮 5–6 分钟捞出沥干", en: "cut and simmer 5–6 min until tender, drain" }
+      { method: "air_fryer", device: "air_fryer", activeMin: 4, waitMin: 12, zh: "\u5207\u5757\u5C11\u6CB9\u62CC\u5300\uFF0C\u7A7A\u6C14\u70B8\u9505 190\xB0C \u70E4\u719F", en: "cut, toss lightly, and air-fry at 190\xB0C until tender" },
+      { method: "roast", device: "oven", activeMin: 4, waitMin: 20, zh: "\u5207\u5757\u94FA\u70E4\u76D8\uFF0C\u70E4\u7BB1 200\xB0C \u70E4\u81F3\u5FAE\u7126\u8F6F\u751C", en: "cut and roast at 200\xB0C until tender" },
+      { method: "steam", device: "steamer", activeMin: 4, waitMin: 10, zh: "\u5207\u5757\u4E0A\u9505\u84B8 10 \u5206\u949F\u81F3\u8F6F", en: "cut and steam 10 min until tender" },
+      { method: "microwave", device: "microwave", activeMin: 3, waitMin: 5, zh: "\u5207\u5757\u52A0\u4E00\u52FA\u6C34\u76D6\u76D6\u5FAE\u6CE2 5 \u5206\u949F", en: "cut and microwave covered 5 min" },
+      { method: "boil", device: "stove", activeMin: 4, waitMin: 6, zh: "\u5207\u5757\u6CB8\u6C34\u716E 5\u20136 \u5206\u949F\u635E\u51FA\u6CA5\u5E72", en: "cut and simmer 5\u20136 min until tender, drain" }
     ];
   }
   return [
-    { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "锅中煮熟后沥干冷藏", en: "cook on stove until tender and chill" }
+    { method: "simmer", device: "stove", activeMin: 5, waitMin: 15, zh: "\u9505\u4E2D\u716E\u719F\u540E\u6CA5\u5E72\u51B7\u85CF", en: "cook on stove until tender and chill" }
   ];
 }
 function pickMethodForFood(foodId, kind, kitchen = DEFAULT_SET, requested, grams) {
@@ -2231,7 +2197,7 @@ function resolveSessionComponentRoutes(batches, kitchen, burners = 2) {
         device: "stove",
         activeMin: 5,
         waitMin: 25,
-        zh: "加水煮开后加盖小火焖熟（压力锅正炖肉，改用灶台并行煮饭省约 20 分钟）",
+        zh: "\u52A0\u6C34\u716E\u5F00\u540E\u52A0\u76D6\u5C0F\u706B\u7116\u719F\uFF08\u538B\u529B\u9505\u6B63\u7096\u8089\uFF0C\u6539\u7528\u7076\u53F0\u5E76\u884C\u716E\u996D\u7701\u7EA6 20 \u5206\u949F\uFF09",
         en: "bring to a boil and simmer covered on stove (runs in parallel while pressure cooker braises meat)"
       });
     } else {
@@ -2245,9 +2211,9 @@ function resolveSessionComponentRoutes(batches, kitchen, burners = 2) {
 }
 function freshFinishText(foodId, kind, kitchen, zh, requested) {
   const f = foodById(foodId);
-  const name = f ? zh ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id : foodId;
+  const name = f ? zh ? f.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, "") : f.en || f.id : foodId;
   const r = pickMethodForFood(foodId, kind, kitchen, requested);
-  return zh ? `${name}（${r.zh}）` : `${name} (${r.en})`;
+  return zh ? `${name}\uFF08${r.zh}\uFF09` : `${name} (${r.en})`;
 }
 function listCatalogFoods(lib, kind) {
   const kinds = kind ? [kind] : ["protein", "staple", "veg"];
@@ -2321,9 +2287,9 @@ function wayServing(serving, way) {
 var DIPPING_SAUCES = [
   {
     id: "chopped_chili_soy",
-    name: "剁椒蒜蓉汁",
+    name: "\u5241\u6912\u849C\u84C9\u6C41",
     nameEn: "Chopped Chili & Garlic Soy",
-    note: "经典小红书成分餐万能蘸水：剁椒蒜辣鲜香配香油。",
+    note: "\u7ECF\u5178\u5C0F\u7EA2\u4E66\u6210\u5206\u9910\u4E07\u80FD\u8638\u6C34\uFF1A\u5241\u6912\u849C\u8FA3\u9C9C\u9999\u914D\u9999\u6CB9\u3002",
     noteEn: "Classic chili-garlic soy dip with toasted sesame oil.",
     lines: [
       { food: "garlic_chili_sauce", grams: 5, role: "seasoning", flavor: "salinity" },
@@ -2335,9 +2301,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "sesame_soy",
-    name: "芝麻酱拌汁",
+    name: "\u829D\u9EBB\u9171\u62CC\u6C41",
     nameEn: "Sesame Soy Dressing",
-    note: "浓郁芝麻酱配薄盐酱油与米醋，富含健康脂肪且补钙。",
+    note: "\u6D53\u90C1\u829D\u9EBB\u9171\u914D\u8584\u76D0\u9171\u6CB9\u4E0E\u7C73\u918B\uFF0C\u5BCC\u542B\u5065\u5EB7\u8102\u80AA\u4E14\u8865\u9499\u3002",
     noteEn: "Rich sesame paste with reduced-salt soy, rice vinegar, and garlic.",
     lines: [
       { food: "sesame_paste", grams: 15, role: "oil", flavor: "fat" },
@@ -2348,9 +2314,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "thai_lime_chili",
-    name: "泰式青柠酸辣汁",
+    name: "\u6CF0\u5F0F\u9752\u67E0\u9178\u8FA3\u6C41",
     nameEn: "Thai Lime Chili Dip",
-    note: "青柠提酸解腻，极配白灼虾仁、鸡胸与清蒸蔬菜。",
+    note: "\u9752\u67E0\u63D0\u9178\u89E3\u817B\uFF0C\u6781\u914D\u767D\u707C\u867E\u4EC1\u3001\u9E21\u80F8\u4E0E\u6E05\u84B8\u852C\u83DC\u3002",
     noteEn: "Bright lime and chili soy dip, ideal for shrimp and steamed greens.",
     lines: [
       { food: "lime", grams: 12, role: "seasoning", flavor: "acid" },
@@ -2361,9 +2327,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "teriyaki_ginger",
-    name: "姜香照烧汁",
+    name: "\u59DC\u9999\u7167\u70E7\u6C41",
     nameEn: "Ginger Teriyaki Glaze",
-    note: "微甜咸鲜带姜香，适合鸡肉、三文鱼与烤根茎蔬菜。",
+    note: "\u5FAE\u751C\u54B8\u9C9C\u5E26\u59DC\u9999\uFF0C\u9002\u5408\u9E21\u8089\u3001\u4E09\u6587\u9C7C\u4E0E\u70E4\u6839\u830E\u852C\u83DC\u3002",
     noteEn: "Sweet-savory teriyaki glaze balanced with ginger, vinegar, and sesame.",
     lines: [
       { food: "teriyaki_sauce", grams: 10, role: "seasoning", flavor: "salinity" },
@@ -2374,9 +2340,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "black_pepper_garlic",
-    name: "蒜香黑椒油醋汁",
+    name: "\u849C\u9999\u9ED1\u6912\u6CB9\u918B\u6C41",
     nameEn: "Garlic Black Pepper Vinaigrette",
-    note: "无大豆无麸质不辣，橄榄油与香醋托出肉香。",
+    note: "\u65E0\u5927\u8C46\u65E0\u9EB8\u8D28\u4E0D\u8FA3\uFF0C\u6A44\u6984\u6CB9\u4E0E\u9999\u918B\u6258\u51FA\u8089\u9999\u3002",
     noteEn: "Soy-free, gluten-free, non-spicy olive oil & black pepper vinaigrette.",
     lines: [
       { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
@@ -2388,9 +2354,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "sichuan_chili_oil",
-    name: "川味香辣汁",
+    name: "\u5DDD\u5473\u9999\u8FA3\u6C41",
     nameEn: "Sichuan Chili Oil Dip",
-    note: "油辣椒配陈醋与花椒粉，麻辣鲜香、一口解乏。",
+    note: "\u6CB9\u8FA3\u6912\u914D\u9648\u918B\u4E0E\u82B1\u6912\u7C89\uFF0C\u9EBB\u8FA3\u9C9C\u9999\u3001\u4E00\u53E3\u89E3\u4E4F\u3002",
     noteEn: "Chili crisp, black vinegar, soy, and Sichuan peppercorn dip.",
     lines: [
       { food: "chili_crisp", grams: 7, role: "oil", flavor: "salinity" },
@@ -2401,9 +2367,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "lemon_herb_olive",
-    name: "地中海柠檬香草油",
+    name: "\u5730\u4E2D\u6D77\u67E0\u6AAC\u9999\u8349\u6CB9",
     nameEn: "Lemon Herb Olive Drizzle",
-    note: "无大豆无麸质不辣，柠檬清香配橄榄油与蒜香香草。",
+    note: "\u65E0\u5927\u8C46\u65E0\u9EB8\u8D28\u4E0D\u8FA3\uFF0C\u67E0\u6AAC\u6E05\u9999\u914D\u6A44\u6984\u6CB9\u4E0E\u849C\u9999\u9999\u8349\u3002",
     noteEn: "Soy-free, gluten-free Mediterranean olive oil, lemon, and herb drizzle.",
     lines: [
       { food: "olive_oil", grams: 7, role: "oil", flavor: "fat" },
@@ -2414,9 +2380,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "japanese_miso_sesame",
-    name: "日式味噌芝麻汁",
+    name: "\u65E5\u5F0F\u5473\u564C\u829D\u9EBB\u6C41",
     nameEn: "Miso Sesame Dressing",
-    note: "味噌咸鲜回甘，配姜蓉与香油，拌豆腐和杂粮极佳。",
+    note: "\u5473\u564C\u54B8\u9C9C\u56DE\u7518\uFF0C\u914D\u59DC\u84C9\u4E0E\u9999\u6CB9\uFF0C\u62CC\u8C46\u8150\u548C\u6742\u7CAE\u6781\u4F73\u3002",
     noteEn: "Umami miso, rice vinegar, sesame oil, and ginger dressing.",
     lines: [
       { food: "miso", grams: 7, role: "seasoning", flavor: "salinity" },
@@ -2427,9 +2393,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "korean_gochujang",
-    name: "韩式微辣拌汁",
+    name: "\u97E9\u5F0F\u5FAE\u8FA3\u62CC\u6C41",
     nameEn: "Gochujang Sesame Sauce",
-    note: "韩式辣酱加米醋和香油，适合鸡腿、牛肉与蒸土豆拌碗。",
+    note: "\u97E9\u5F0F\u8FA3\u9171\u52A0\u7C73\u918B\u548C\u9999\u6CB9\uFF0C\u9002\u5408\u9E21\u817F\u3001\u725B\u8089\u4E0E\u84B8\u571F\u8C46\u62CC\u7897\u3002",
     noteEn: "Sweet-spicy gochujang thinned with rice vinegar, sesame oil, and seeds.",
     lines: [
       { food: "gochujang", grams: 10, role: "seasoning", flavor: "salinity" },
@@ -2440,9 +2406,9 @@ var DIPPING_SAUCES = [
   },
   {
     id: "cumin_dry_rub",
-    name: "孜然香辣拌油",
+    name: "\u5B5C\u7136\u9999\u8FA3\u62CC\u6CB9",
     nameEn: "Cumin Spice & Oil Toss",
-    note: "孜然与美式辣椒粉配橄榄油，还原烧烤风味。",
+    note: "\u5B5C\u7136\u4E0E\u7F8E\u5F0F\u8FA3\u6912\u7C89\u914D\u6A44\u6984\u6CB9\uFF0C\u8FD8\u539F\u70E7\u70E4\u98CE\u5473\u3002",
     noteEn: "Smoky cumin, chili blend, olive oil, and sesame seeds.",
     lines: [
       { food: "olive_oil", grams: 6, role: "oil", flavor: "fat" },
@@ -2501,29 +2467,29 @@ var MEAL_MODES = ["make", "out", "delivery", "bought", "skip"];
 var MEAL_KEYS = ["breakfast", "lunch", "dinner", "snack"];
 var MAIN_MEAL_KEYS = ["breakfast", "lunch", "dinner"];
 var FLAVOURS = [
-  { id: "herb", zh: "香草", en: "Herbs" },
-  { id: "garlic", zh: "蒜香", en: "Garlic" },
-  { id: "lemon-pepper", zh: "柠檬胡椒", en: "Lemon pepper" },
-  { id: "black-pepper", zh: "黑椒", en: "Black pepper" },
-  { id: "cajun", zh: "卡津", en: "Cajun" },
-  { id: "tex-mex", zh: "墨西哥风味", en: "Tex-Mex" },
-  { id: "smoked-paprika", zh: "烟熏红椒", en: "Smoked paprika" },
-  { id: "cumin", zh: "孜然", en: "Cumin" },
-  { id: "bbq", zh: "烧烤", en: "BBQ" },
-  { id: "curry", zh: "咖喱", en: "Curry" },
-  { id: "tomato", zh: "番茄", en: "Tomato" },
-  { id: "pesto", zh: "青酱", en: "Pesto" },
-  { id: "vinaigrette", zh: "油醋", en: "Vinaigrette" },
-  { id: "sweet", zh: "甜口", en: "Sweet" },
-  { id: "plain", zh: "原味", en: "Plain" },
-  { id: "soy-ginger", zh: "姜葱酱油", en: "Soy & ginger", local: true },
-  { id: "scallion-oil", zh: "葱油", en: "Scallion oil", local: true },
-  { id: "sesame", zh: "麻酱", en: "Sesame", local: true },
-  { id: "teriyaki", zh: "照烧", en: "Teriyaki", local: true },
-  { id: "sweet-sour", zh: "糖醋", en: "Sweet & sour", local: true },
-  { id: "spicy-sichuan", zh: "麻辣", en: "Sichuan spicy", local: true },
-  { id: "hot-sour", zh: "酸辣", en: "Hot & sour", local: true },
-  { id: "miso", zh: "味噌", en: "Miso", local: true }
+  { id: "herb", zh: "\u9999\u8349", en: "Herbs" },
+  { id: "garlic", zh: "\u849C\u9999", en: "Garlic" },
+  { id: "lemon-pepper", zh: "\u67E0\u6AAC\u80E1\u6912", en: "Lemon pepper" },
+  { id: "black-pepper", zh: "\u9ED1\u6912", en: "Black pepper" },
+  { id: "cajun", zh: "\u5361\u6D25", en: "Cajun" },
+  { id: "tex-mex", zh: "\u58A8\u897F\u54E5\u98CE\u5473", en: "Tex-Mex" },
+  { id: "smoked-paprika", zh: "\u70DF\u718F\u7EA2\u6912", en: "Smoked paprika" },
+  { id: "cumin", zh: "\u5B5C\u7136", en: "Cumin" },
+  { id: "bbq", zh: "\u70E7\u70E4", en: "BBQ" },
+  { id: "curry", zh: "\u5496\u55B1", en: "Curry" },
+  { id: "tomato", zh: "\u756A\u8304", en: "Tomato" },
+  { id: "pesto", zh: "\u9752\u9171", en: "Pesto" },
+  { id: "vinaigrette", zh: "\u6CB9\u918B", en: "Vinaigrette" },
+  { id: "sweet", zh: "\u751C\u53E3", en: "Sweet" },
+  { id: "plain", zh: "\u539F\u5473", en: "Plain" },
+  { id: "soy-ginger", zh: "\u59DC\u8471\u9171\u6CB9", en: "Soy & ginger", local: true },
+  { id: "scallion-oil", zh: "\u8471\u6CB9", en: "Scallion oil", local: true },
+  { id: "sesame", zh: "\u9EBB\u9171", en: "Sesame", local: true },
+  { id: "teriyaki", zh: "\u7167\u70E7", en: "Teriyaki", local: true },
+  { id: "sweet-sour", zh: "\u7CD6\u918B", en: "Sweet & sour", local: true },
+  { id: "spicy-sichuan", zh: "\u9EBB\u8FA3", en: "Sichuan spicy", local: true },
+  { id: "hot-sour", zh: "\u9178\u8FA3", en: "Hot & sour", local: true },
+  { id: "miso", zh: "\u5473\u564C", en: "Miso", local: true }
 ];
 var CATEGORY_ORDER = [
   "produce",
@@ -3041,7 +3007,7 @@ var messages_en_default = {
   training: "Training",
   rest: "Rest",
   dailyTargets: "Daily targets",
-  howCalculated: "How it's calculated ›",
+  howCalculated: "How it's calculated \u203A",
   calories: "Calories",
   protein: "Protein",
   fat: "Fat",
@@ -3068,10 +3034,10 @@ var messages_en_default = {
   minutes: "{count} min",
   ingredient: "Ingredient",
   how: "How",
-  howTargetsWork: "How targets work ›",
+  howTargetsWork: "How targets work \u203A",
   "recipe.open": "Full recipe",
   "recipe.openAria": "{meal}: {name}, see the full recipe",
-  "recipe.writing": "Writing the steps for your kitchen…",
+  "recipe.writing": "Writing the steps for your kitchen\u2026",
   "recipe.failed": "The steps could not be written.",
   "recipe.retry": "Try again",
   "recipe.listSep": ", ",
@@ -3090,7 +3056,7 @@ var messages_en_default = {
   replayOnboarding: "Replay onboarding",
   shopping: "Shopping",
   bought: "Bought",
-  boughtDate: "Bought · {weekday}",
+  boughtDate: "Bought \xB7 {weekday}",
   askShopping: "Ask about shopping",
   progress: "{bought} of {total}",
   toGetOnWay: "To get on the way",
@@ -3106,9 +3072,9 @@ var messages_en_default = {
   yearsUnit: "yr",
   height: "Height",
   weight: "Weight",
-  bodyFatOptional: "Body fat · optional",
+  bodyFatOptional: "Body fat \xB7 optional",
   bodyFatUnknown: "Don't know body fat",
-  waistOptional: "Waist · optional",
+  waistOptional: "Waist \xB7 optional",
   waistFill: "Add waist",
   waistHint: "Waist is only kept as a trend. It does not enter the formulas.",
   days: "Days",
@@ -3132,7 +3098,7 @@ var messages_en_default = {
   "consent.whatValue": "Sex, age, height, weight, and your goal, training and kind of work. Body fat percentage and waist are optional; waist is not used in any calculation.",
   "consent.whyValue": "To work out your daily calories and protein, and from them your meal plan, portions and shopping list. The AI can also look it up when you ask about your meals.",
   "consent.whereValue": "On this device, and in your own Google Drive if you sync. Your goal, training days and daily targets go to your AI provider with each message in the Meals chat; the rest goes too when the AI looks it up. The developer does not receive it or use it for ads.",
-  "consent.undoValue": "You can change your answers at any time with “Replay onboarding” on the Meals screen. The app has no way yet to withdraw consent or delete this data; turning Meals off in Settings does not delete it.",
+  "consent.undoValue": "You can change your answers at any time with \u201CReplay onboarding\u201D on the Meals screen. The app has no way yet to withdraw consent or delete this data; turning Meals off in Settings does not delete it.",
   "onboarding.intro": "A few questions first, all taps, a minute or two. Once you answer, I work out your daily calories and protein, then plan the week.",
   "onboarding.noConsentReply": "OK, I won't save anything from these questions. Meals needs them to work out calories and plan. Answers saved earlier stay as they are. If you change your mind, tap Agree above.",
   "onboarding.q.consent": "Before planning I need your weight and body fat. Both count as health information, so I'm asking separately whether you want to share them.",
@@ -3215,8 +3181,8 @@ var messages_en_default = {
   "goal.cut": "Lose fat",
   "goal.gain": "Build muscle",
   "goal.steady": "Steady energy",
-  "keeps.d1-2": "1–2 days",
-  "keeps.d3-5": "3–5 days",
+  "keeps.d1-2": "1\u20132 days",
+  "keeps.d3-5": "3\u20135 days",
   "keeps.w1": "1 week",
   "keeps.w2plus": "2+ weeks",
   "keeps.pantry": "pantry",
@@ -3230,7 +3196,7 @@ var messages_en_default = {
   today: "Today",
   tomorrow: "Tomorrow",
   pictureDrawn: "AI-generated image",
-  shoppingNoteFreeze: "{keeps} · freeze on arrival",
+  shoppingNoteFreeze: "{keeps} \xB7 freeze on arrival",
   "targetsLine.cut": "Weekly average {avg} kcal a day, about {gap} under maintenance: roughly {kg} kg a week.",
   "targetsLine.gain": "Weekly average {avg} kcal a day, about {gap} over maintenance.",
   "targetsLine.steady": "Weekly average {avg} kcal a day, at maintenance.",
@@ -3241,7 +3207,7 @@ var messages_en_default = {
   cellsAriaLabel: "Protein {protein}, veg {veg}, carbs {carbs}",
   yes: "yes",
   no: "no",
-  mealAfterTraining: "{label} · after training",
+  mealAfterTraining: "{label} \xB7 after training",
   "tool.updatingTargets": "Updating your meal targets",
   "tool.recordingDeviation": "Recording what you ate instead",
   "tool.addingToList": "Adding to the shopping list",
@@ -3305,9 +3271,9 @@ var messages_en_default = {
   "abbr.protein": "P",
   "abbr.fat": "F",
   "abbr.carbs": "C",
-  guideLine: "Fat {fat} g · Carbs {carbs} g (guide {fatTarget} / {carbsTarget} g)",
+  guideLine: "Fat {fat} g \xB7 Carbs {carbs} g (guide {fatTarget} / {carbsTarget} g)",
   "shopping.left": "{count} left",
-  "shopping.bought": "Bought · {weekday}",
+  "shopping.bought": "Bought \xB7 {weekday}",
   "shopping.toGet": "{count} to get",
   "shopping.missed": "{count} you didn't get",
   "shopping.allGot": "Everything on the list.",
@@ -3333,8 +3299,8 @@ var messages_en_default = {
   "field.cookingOil": "Cooking oil",
   "field.notes": "Notes",
   listJoin: ", ",
-  "applied.week": "Saved the week · {count} to buy",
-  "applied.change": "Changed {meals} · {count} to buy",
+  "applied.week": "Saved the week \xB7 {count} to buy",
+  "applied.change": "Changed {meals} \xB7 {count} to buy",
   "applied.freeze": "{count} to freeze on arrival",
   "pack.box": { one: "{count} pack", other: "{count} packs" },
   "pack.bag": { one: "{count} bag", other: "{count} bags" },
@@ -3349,7 +3315,7 @@ var messages_en_default = {
   "pack.piece": { one: "{count} piece", other: "{count} pieces" },
   "pack.about": "{qty} (about {grams} g)",
   "pack.aboutWeight": "about {grams} g",
-  "pack.needOf": "about {grams} g needed · {buy}",
+  "pack.needOf": "about {grams} g needed \xB7 {buy}",
   "pack.onHand": "on hand",
   "pack.have": "{grams} g at home",
   "pack.freeze": "freeze in portions the day you buy it",
@@ -3372,7 +3338,7 @@ var messages_en_default = {
   "store.box.what": { one: "Only {dish}, {count} portion", other: "Only {dish}, {count} portions" },
   "store.box.whatRice": { one: "{dish}, {count} portion, and {rice}", other: "{dish}, {count} portions, and {rice}" },
   "store.box.with": "Made fresh at the meal: {items}",
-  "store.box.keep": "Fridge · eat by {meal}",
+  "store.box.keep": "Fridge \xB7 eat by {meal}",
   "store.container.name": "Large lidded containers",
   "store.container.detail": "one per pot, for what is left in it",
   "store.riceBox.name": "Lidded container for rice",
@@ -3380,18 +3346,18 @@ var messages_en_default = {
   "store.bag.name": "Freezer bags",
   "store.bag.detail": "to freeze raw meat and fish flat: {foods}",
   "store.fridgeLede": "Let the pots stop steaming, then cover them and put them in the fridge within 2 hours.",
-  "store.pot.boxed": { one: "{dish} · {count} box", other: "{dish} · {count} boxes" },
+  "store.pot.boxed": { one: "{dish} \xB7 {count} box", other: "{dish} \xB7 {count} boxes" },
   "store.pot.boxedDo": "Lids on, on the lower shelf of the fridge.",
-  "store.pot.left": { one: "{dish} · {count} portion left", other: "{dish} · {count} portions left" },
+  "store.pot.left": { one: "{dish} \xB7 {count} portion left", other: "{dish} \xB7 {count} portions left" },
   "store.pot.leftDo": "With its sauce into one lidded container, in the fridge. Spoon out one portion each time and heat it through.",
   "store.eatBy": "Eat by {meal}",
   "store.useOn": "For {when}",
   "store.useBy": "Use by day {day}",
-  "store.rice.left": { one: "{rice} · {count} portion", other: "{rice} · {count} portions" },
+  "store.rice.left": { one: "{rice} \xB7 {count} portion", other: "{rice} \xB7 {count} portions" },
   "store.rice.boxes": "Into the pot boxes. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
   "store.rice.split": "{boxes} into the pot boxes, the other {rest} into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; reheat until steaming hot.",
   "store.rice.container": "Into a lidded container. Spread it out to cool and get it in the fridge within 1 hour; take out one portion at a time and reheat it until steaming hot.",
-  "store.rice.cook": { one: "{rice} · one batch, {count} portion", other: "{rice} · one batch, {count} portions" },
+  "store.rice.cook": { one: "{rice} \xB7 one batch, {count} portion", other: "{rice} \xB7 one batch, {count} portions" },
   "store.rice.cookDo": "Cooked once at {when}, for {meals}",
   "store.raw.name": "{food} (raw)",
   "store.raw.do": "In its pack on the bottom shelf of the fridge.",
@@ -3401,9 +3367,9 @@ var messages_en_default = {
   "store.opened.bread": "Bag clipped shut, at room temperature.",
   "store.chilled.produce": "Vegetable drawer.",
   "store.chilled.other": "In the fridge.",
-  "store.jars.name": "{foods} · opened jars",
+  "store.jars.name": "{foods} \xB7 opened jars",
   "store.jars.do": "Lids tight, in the fridge.",
-  "store.leftover.name": "{food} (raw) · about {grams} g left",
+  "store.leftover.name": "{food} (raw) \xB7 about {grams} g left",
   "store.leftover.do": "Flat in a freezer bag, air pressed out, the date written on it.",
   "store.leftover.until": { one: "Use within {count} week", other: "Use within {count} weeks" },
   "store.frozen.portion": "The day you buy it, take out the portion for {meals}, freeze it flat in a dated bag, and move it to the fridge the night before.",
@@ -3439,7 +3405,7 @@ var messages_en_default = {
   "draft.with": "with {staple}",
   "draft.side": "plus {side}",
   "draft.prepAt": "Cook in the {part}",
-  "draft.prepTime": "{active} min hands-on · about {total} min",
+  "draft.prepTime": "{active} min hands-on \xB7 about {total} min",
   "draft.prepRice": "{rice}, one batch",
   "draft.part.morning": "morning",
   "draft.part.afternoon": "afternoon",
@@ -3500,7 +3466,7 @@ var messages_en_default = {
   "planNote.rule.other": "Something in the plan breaks a planning rule",
   "entry.kicker": "Batch cook",
   "entry.when": "{day}, {part}",
-  "entry.prepRow": "Prep · {part} · {active} min hands-on · {total} min in all",
+  "entry.prepRow": "Prep \xB7 {part} \xB7 {active} min hands-on \xB7 {total} min in all",
   "entry.noneTitle": "No batch cook planned",
   "entry.noneLine": "One shop and one cook cover the next 1 to 3 days.",
   "entry.plan": "Plan a batch cook",
@@ -3509,14 +3475,14 @@ var messages_en_default = {
   "entry.replan": "Re-plan",
   "entry.nextKicker": "Up next",
   "entry.nothingNext": "Nothing left to eat in this plan",
-  "entry.nextWhen": "{day} · {meal}",
+  "entry.nextWhen": "{day} \xB7 {meal}",
   "entry.prepList": "Prep list",
   "entry.planNext": "Plan the next batch cook",
   "entry.usedUpTitle": "This plan is used up",
   "entry.setup": "Set up meals",
   "entry.setupFoot": "A few questions, then a plan",
   "entry.tilePrep": "Prep: {when}",
-  "prep.title": "Prep · {date}",
+  "prep.title": "Prep \xB7 {date}",
   "prep.cooked": "What you cook",
   "prep.eats": "Eaten at",
   "prep.shop": "Have ready",
@@ -3524,7 +3490,7 @@ var messages_en_default = {
   "prep.packing": "Packing",
   "prep.fridge": "Into the fridge",
   "prep.evenings": "Breakfast and the evenings",
-  "prep.portion": "{kcal} kcal · protein {protein} g a portion",
+  "prep.portion": "{kcal} kcal \xB7 protein {protein} g a portion",
   "prep.forDishes": "for {dishes}",
   "prep.fromFreezer": "from the freezer",
   "prep.group.protein": "Meat, eggs and tofu",
@@ -3551,7 +3517,7 @@ var messages_en_default = {
   "timeline.sayLast": "That's the last step.",
   "timeline.sayDue": "{device} is done.",
   "timeline.title": "Timeline",
-  "timeline.writing": "Writing the steps…",
+  "timeline.writing": "Writing the steps\u2026",
   "timeline.start": "Start prep",
   "timeline.startedAt": "Started at {time}",
   "timeline.hands": "{minutes} min hands-on",
@@ -3571,7 +3537,7 @@ var messages_en_default = {
   "timeline.untilMinute": "until min {minute}",
   "timeline.untilClock": "until {time}",
   "timeline.handsTo": "Hands to: {pot}",
-  "timeline.mergeInto": "merges {from} → {to}",
+  "timeline.mergeInto": "merges {from} \u2192 {to}",
   "timeline.background": "Background: {device} {minutes} min, {until}",
   "timeline.thenWait": "Then: wait {minutes} min, {until}",
   "timeline.potDone": "{pot} done",
@@ -3598,7 +3564,7 @@ var messages_en_default = {
   "finish.portion": "a portion of {name}",
   "finish.and": "{a} and {b}",
   "finish.needBox": "{name} box",
-  "finish.needBoxes": "{name} box ×{count}",
+  "finish.needBoxes": "{name} box \xD7{count}",
   "finish.needContainer": "{name}, one portion from the big container",
   "finish.needRice": "{name}, one portion from the rice container",
   "finish.needPot": "{name}, one portion from the pot",
@@ -3618,10 +3584,10 @@ var messages_en_default = {
   "finish.prepSession": "prep session",
   "anchor.kickoff": "Plan this week.",
   "anchor.title": "Meals",
-  "anchor.placeholder": "Ask about meals…",
+  "anchor.placeholder": "Ask about meals\u2026",
   "anchor.noPlan": "No week planned yet",
   "anchor.thisWeek": "This week's meals",
-  "anchor.leftToBuy": { one: "This week's meals · {count} still to buy", other: "This week's meals · {count} still to buy" },
+  "anchor.leftToBuy": { one: "This week's meals \xB7 {count} still to buy", other: "This week's meals \xB7 {count} still to buy" },
   "ask.aboutMeals": "Ask about meals",
   "ask.aboutNumbers": "Ask about the numbers",
   "ask.aboutShopping": "Ask about shopping",
@@ -3634,254 +3600,254 @@ var messages_en_default = {
 
 // src/cooking/messages-zh.ts
 var messagesZh = {
-  "mode.make": "自己做",
-  "mode.out": "外食",
-  "mode.delivery": "外卖",
-  "mode.bought": "外购",
-  "mode.skip": "跳过",
-  "meal.breakfast": "早餐",
-  "meal.lunch": "午餐",
-  "meal.dinner": "晚餐",
-  "meal.snack": "加餐",
-  "goal.cut": "减脂",
-  "goal.gain": "增肌",
-  "goal.steady": "稳定精力",
-  "keeps.d1-2": "1–2 天",
-  "keeps.d3-5": "3–5 天",
-  "keeps.w1": "1 周",
-  "keeps.w2plus": "2 周以上",
-  "keeps.pantry": "常温",
-  "category.produce": "蔬果",
-  "category.protein": "蛋白",
-  "category.grains": "主食",
-  "category.dairy": "乳制品",
-  "category.pantry": "干货调味",
-  "category.frozen": "冷冻",
-  "category.other": "其他",
-  today: "今天",
-  tomorrow: "明天",
-  trainingDay: "训练日",
-  restDay: "休息日",
-  arrangementTraining: "加餐移到训练后紧接着吃；之后那一餐承担当天更多热量。",
-  arrangementRest: "今天不训练：食量略少，蛋白质不变。",
-  shoppingNoteFreeze: "{keeps} · 买回冷冻",
-  "targetsLine.cut": "周均每天 {avg} kcal，约低于维持热量 {gap} kcal：大约每周减 {kg} kg。",
-  "targetsLine.gain": "周均每天 {avg} kcal，约高于维持热量 {gap} kcal。",
-  "targetsLine.steady": "周均每天 {avg} kcal，按维持热量吃。",
-  overweightWarning: "BMI {bmi} 处于超重范围，通常先减脂或维持体重更合适。",
-  pinch: "少许",
-  "pot.label": "{name}这锅的 1/{count}",
+  "mode.make": "\u81EA\u5DF1\u505A",
+  "mode.out": "\u5916\u98DF",
+  "mode.delivery": "\u5916\u5356",
+  "mode.bought": "\u5916\u8D2D",
+  "mode.skip": "\u8DF3\u8FC7",
+  "meal.breakfast": "\u65E9\u9910",
+  "meal.lunch": "\u5348\u9910",
+  "meal.dinner": "\u665A\u9910",
+  "meal.snack": "\u52A0\u9910",
+  "goal.cut": "\u51CF\u8102",
+  "goal.gain": "\u589E\u808C",
+  "goal.steady": "\u7A33\u5B9A\u7CBE\u529B",
+  "keeps.d1-2": "1\u20132 \u5929",
+  "keeps.d3-5": "3\u20135 \u5929",
+  "keeps.w1": "1 \u5468",
+  "keeps.w2plus": "2 \u5468\u4EE5\u4E0A",
+  "keeps.pantry": "\u5E38\u6E29",
+  "category.produce": "\u852C\u679C",
+  "category.protein": "\u86CB\u767D",
+  "category.grains": "\u4E3B\u98DF",
+  "category.dairy": "\u4E73\u5236\u54C1",
+  "category.pantry": "\u5E72\u8D27\u8C03\u5473",
+  "category.frozen": "\u51B7\u51BB",
+  "category.other": "\u5176\u4ED6",
+  today: "\u4ECA\u5929",
+  tomorrow: "\u660E\u5929",
+  trainingDay: "\u8BAD\u7EC3\u65E5",
+  restDay: "\u4F11\u606F\u65E5",
+  arrangementTraining: "\u52A0\u9910\u79FB\u5230\u8BAD\u7EC3\u540E\u7D27\u63A5\u7740\u5403\uFF1B\u4E4B\u540E\u90A3\u4E00\u9910\u627F\u62C5\u5F53\u5929\u66F4\u591A\u70ED\u91CF\u3002",
+  arrangementRest: "\u4ECA\u5929\u4E0D\u8BAD\u7EC3\uFF1A\u98DF\u91CF\u7565\u5C11\uFF0C\u86CB\u767D\u8D28\u4E0D\u53D8\u3002",
+  shoppingNoteFreeze: "{keeps} \xB7 \u4E70\u56DE\u51B7\u51BB",
+  "targetsLine.cut": "\u5468\u5747\u6BCF\u5929 {avg} kcal\uFF0C\u7EA6\u4F4E\u4E8E\u7EF4\u6301\u70ED\u91CF {gap} kcal\uFF1A\u5927\u7EA6\u6BCF\u5468\u51CF {kg} kg\u3002",
+  "targetsLine.gain": "\u5468\u5747\u6BCF\u5929 {avg} kcal\uFF0C\u7EA6\u9AD8\u4E8E\u7EF4\u6301\u70ED\u91CF {gap} kcal\u3002",
+  "targetsLine.steady": "\u5468\u5747\u6BCF\u5929 {avg} kcal\uFF0C\u6309\u7EF4\u6301\u70ED\u91CF\u5403\u3002",
+  overweightWarning: "BMI {bmi} \u5904\u4E8E\u8D85\u91CD\u8303\u56F4\uFF0C\u901A\u5E38\u5148\u51CF\u8102\u6216\u7EF4\u6301\u4F53\u91CD\u66F4\u5408\u9002\u3002",
+  pinch: "\u5C11\u8BB8",
+  "pot.label": "{name}\u8FD9\u9505\u7684 1/{count}",
   "pot.box": "{weekday}{meal}",
-  "pot.thaw": "今晚把{name}的「{box}」盒从冷冻挪到冷藏。",
-  "flavour.soy-ginger": "姜葱酱油",
-  "flavour.garlic": "蒜香",
-  "flavour.scallion-oil": "葱油",
-  "flavour.tomato": "番茄",
-  "flavour.curry": "咖喱",
-  "flavour.sesame": "芝麻",
-  "flavour.teriyaki": "照烧",
-  "flavour.sweet-sour": "酸甜",
-  "flavour.spicy-sichuan": "川式麻辣",
-  "flavour.hot-sour": "酸辣",
-  "flavour.black-pepper": "黑椒",
-  "flavour.lemon-pepper": "柠檬黑椒",
-  "flavour.vinaigrette": "油醋汁",
-  "flavour.miso": "味噌",
-  "flavour.pesto": "青酱",
-  "flavour.sweet": "甜口",
-  "flavour.plain": "原味",
-  "flavour.herb": "香草",
-  "flavour.cajun": "卡真",
-  "flavour.tex-mex": "墨西哥风味",
-  "flavour.smoked-paprika": "烟熏红椒",
-  "flavour.cumin": "孜然",
-  "flavour.bbq": "烧烤",
-  listJoin: "、",
-  "applied.week": "已保存本周计划 · 需买 {count} 项",
-  "applied.change": "已修改{meals} · 需买 {count} 项",
-  "applied.freeze": "{count} 项买回需冷冻",
-  "pack.box": "{count} 盒",
-  "pack.bag": "{count} 袋",
-  "pack.block": "{count} 块",
-  "pack.carton": "{count} 盒",
-  "pack.head": "{count} 颗",
-  "pack.bunch": "{count} 把",
-  "pack.loaf": "{count} 袋",
-  "pack.can": "{count} 罐",
-  "pack.bottle": "{count} 瓶",
-  "pack.jar": "{count} 罐",
-  "pack.piece": "{count} 个",
-  "pack.about": "{qty}（约 {grams} g）",
-  "pack.aboutWeight": "约 {grams} g",
-  "pack.needOf": "需约 {grams} g · 买 {buy}",
-  "pack.onHand": "家里常备",
-  "pack.have": "家里已有 {grams} g",
-  "pack.freeze": "买回当天分装冷冻",
-  "pack.keepFrozen": "买冷冻装，直接冷冻",
-  "pack.leftover": "开封后约剩 {grams} g，{weekday}前用完",
-  "pack.pot": "一锅分 {count} 顿",
-  "store.place.fridge": "冷藏",
-  "store.place.freezer": "冷冻",
-  "store.place.cupboard": "常温",
-  "store.day": "第 {day} 天",
-  "store.meal": "第 {day} 天{slot}",
-  "store.prep": "第 {day} 天备餐",
-  "store.prepDay": "备餐日",
-  "store.prepDayPrep": "备餐日备餐时",
-  "store.prepDayMeal": "备餐日{slot}",
+  "pot.thaw": "\u4ECA\u665A\u628A{name}\u7684\u300C{box}\u300D\u76D2\u4ECE\u51B7\u51BB\u632A\u5230\u51B7\u85CF\u3002",
+  "flavour.soy-ginger": "\u59DC\u8471\u9171\u6CB9",
+  "flavour.garlic": "\u849C\u9999",
+  "flavour.scallion-oil": "\u8471\u6CB9",
+  "flavour.tomato": "\u756A\u8304",
+  "flavour.curry": "\u5496\u55B1",
+  "flavour.sesame": "\u829D\u9EBB",
+  "flavour.teriyaki": "\u7167\u70E7",
+  "flavour.sweet-sour": "\u9178\u751C",
+  "flavour.spicy-sichuan": "\u5DDD\u5F0F\u9EBB\u8FA3",
+  "flavour.hot-sour": "\u9178\u8FA3",
+  "flavour.black-pepper": "\u9ED1\u6912",
+  "flavour.lemon-pepper": "\u67E0\u6AAC\u9ED1\u6912",
+  "flavour.vinaigrette": "\u6CB9\u918B\u6C41",
+  "flavour.miso": "\u5473\u564C",
+  "flavour.pesto": "\u9752\u9171",
+  "flavour.sweet": "\u751C\u53E3",
+  "flavour.plain": "\u539F\u5473",
+  "flavour.herb": "\u9999\u8349",
+  "flavour.cajun": "\u5361\u771F",
+  "flavour.tex-mex": "\u58A8\u897F\u54E5\u98CE\u5473",
+  "flavour.smoked-paprika": "\u70DF\u718F\u7EA2\u6912",
+  "flavour.cumin": "\u5B5C\u7136",
+  "flavour.bbq": "\u70E7\u70E4",
+  listJoin: "\u3001",
+  "applied.week": "\u5DF2\u4FDD\u5B58\u672C\u5468\u8BA1\u5212 \xB7 \u9700\u4E70 {count} \u9879",
+  "applied.change": "\u5DF2\u4FEE\u6539{meals} \xB7 \u9700\u4E70 {count} \u9879",
+  "applied.freeze": "{count} \u9879\u4E70\u56DE\u9700\u51B7\u51BB",
+  "pack.box": "{count} \u76D2",
+  "pack.bag": "{count} \u888B",
+  "pack.block": "{count} \u5757",
+  "pack.carton": "{count} \u76D2",
+  "pack.head": "{count} \u9897",
+  "pack.bunch": "{count} \u628A",
+  "pack.loaf": "{count} \u888B",
+  "pack.can": "{count} \u7F50",
+  "pack.bottle": "{count} \u74F6",
+  "pack.jar": "{count} \u7F50",
+  "pack.piece": "{count} \u4E2A",
+  "pack.about": "{qty}\uFF08\u7EA6 {grams} g\uFF09",
+  "pack.aboutWeight": "\u7EA6 {grams} g",
+  "pack.needOf": "\u9700\u7EA6 {grams} g \xB7 \u4E70 {buy}",
+  "pack.onHand": "\u5BB6\u91CC\u5E38\u5907",
+  "pack.have": "\u5BB6\u91CC\u5DF2\u6709 {grams} g",
+  "pack.freeze": "\u4E70\u56DE\u5F53\u5929\u5206\u88C5\u51B7\u51BB",
+  "pack.keepFrozen": "\u4E70\u51B7\u51BB\u88C5\uFF0C\u76F4\u63A5\u51B7\u51BB",
+  "pack.leftover": "\u5F00\u5C01\u540E\u7EA6\u5269 {grams} g\uFF0C{weekday}\u524D\u7528\u5B8C",
+  "pack.pot": "\u4E00\u9505\u5206 {count} \u987F",
+  "store.place.fridge": "\u51B7\u85CF",
+  "store.place.freezer": "\u51B7\u51BB",
+  "store.place.cupboard": "\u5E38\u6E29",
+  "store.day": "\u7B2C {day} \u5929",
+  "store.meal": "\u7B2C {day} \u5929{slot}",
+  "store.prep": "\u7B2C {day} \u5929\u5907\u9910",
+  "store.prepDay": "\u5907\u9910\u65E5",
+  "store.prepDayPrep": "\u5907\u9910\u65E5\u5907\u9910\u65F6",
+  "store.prepDayMeal": "\u5907\u9910\u65E5{slot}",
   "store.count": "{count}",
-  "store.box.name": "分装餐盒",
-  "store.box.spec": "约 {ml} ml，带盖可微波，玻璃盒优先",
-  "store.box.split": "锅里共 {total} 份；备餐当天吃 {now} 份；分装 {count} 盒",
-  "store.box.what": "仅{dish}，{count} 份",
-  "store.box.whatRice": "{dish}（{count} 份）+ {rice}",
-  "store.box.with": "吃时现做：{items}",
-  "store.box.keep": "冷藏 · {meal}前吃完",
-  "store.container.name": "带盖大保鲜盒",
-  "store.container.detail": "每锅一个，装锅里剩下的份量",
-  "store.riceBox.name": "米饭保鲜盒",
-  "store.riceBox.detail": "{rice}，供{meals}吃",
-  "store.bag.name": "冷冻密封袋",
-  "store.bag.detail": "用于把生肉、生鱼压平冷冻：{foods}",
-  "store.fridgeLede": "等锅不再冒热气后加盖，2 小时内放进冷藏。",
-  "store.pot.boxed": "{dish} · {count} 盒",
-  "store.pot.boxedDo": "盖紧，放冷藏下层。",
-  "store.pot.left": "{dish} · 剩 {count} 份",
-  "store.pot.leftDo": "连汤汁倒进一个带盖保鲜盒冷藏，吃时按顿舀出热透。",
-  "store.eatBy": "{meal}前吃完",
-  "store.useOn": "用于{when}",
-  "store.useBy": "第 {day} 天前用完",
-  "store.rice.left": "{rice} · {count} 份",
-  "store.rice.boxes": "放进各菜餐盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
-  "store.rice.split": "{boxes} 份放进各菜餐盒，其余 {rest} 份放进带盖保鲜盒。摊凉后 1 小时内冷藏，吃前彻底热透。",
-  "store.rice.container": "装进带盖保鲜盒。摊凉后 1 小时内冷藏，吃时按顿取出彻底热透。",
-  "store.rice.cook": "{rice} · 一锅煮 {count} 份",
-  "store.rice.cookDo": "{when}一次煮好，供{meals}吃",
-  "store.raw.name": "{food}（生）",
-  "store.raw.do": "连原包装放冷藏最下层。",
-  "store.opened.produce": "开封后折口夹紧，放蔬果抽屉。",
-  "store.opened.water": "开封后浸清水放带盖盒冷藏，每天换水。",
-  "store.opened.lid": "开封后拧紧或盖紧，放冷藏。",
-  "store.opened.bread": "袋口夹紧，常温保存。",
-  "store.chilled.produce": "放蔬果抽屉。",
-  "store.chilled.other": "放冷藏。",
-  "store.jars.name": "{foods} · 已开封瓶罐",
-  "store.jars.do": "盖紧，放冷藏。",
-  "store.leftover.name": "{food}（生）· 约剩 {grams} g",
-  "store.leftover.do": "装进冷冻袋压平排空气，写上日期。",
-  "store.leftover.until": "{count} 周内用完",
-  "store.frozen.portion": "买回当天分出{meals}要用的份量，压平装袋标日期冷冻，前一晚挪到冷藏。",
-  "store.frozen.fish": "保持冷冻；前一晚挪到冷藏，或冷冻直接多煎几分钟。",
-  "store.frozen.keep": "保持冷冻；前一晚挪到冷藏。",
-  "store.frozen.other": "袋口夹紧，继续冷冻。",
-  "store.room.do": "不要放冷藏，放在阴凉通风处。",
-  "store.pantry.do": "盖紧或夹好袋口，放回橱柜。",
-  "store.night.title": "第 {day} 天晚上",
-  "store.night.prepDayTitle": "备餐日晚上",
-  "store.night.soyMilk": "把{foods}和水放进豆浆机，定时好（{meal}）",
-  "store.night.thawFish": "把{food}从冷冻挪到冷藏（{meal}）；忘了也可以冷冻直接煎熟",
-  "store.night.thaw": "把分装好的{food}从冷冻挪到冷藏（{meal}）",
-  "draft.part.morning": "上午",
-  "draft.part.afternoon": "下午",
-  "draft.part.evening": "晚上",
-  "equipment.stove": "灶台",
-  "equipment.oven": "烤箱",
-  "equipment.air_fryer": "空气炸锅",
-  "equipment.rice_cooker": "电饭煲",
-  "equipment.pressure_cooker": "电压力锅",
-  "equipment.slow_cooker": "慢炖锅",
-  "equipment.steamer": "蒸锅",
-  "equipment.microwave": "微波炉",
-  "equipment.kettle": "电热水壶",
-  "equipment.soy_milk_maker": "豆浆机",
-  "equipment.toaster": "烤面包机",
-  "cuisine.chinese": "中式",
-  "cuisine.japanese": "日式",
-  "cuisine.southeast_asian": "东南亚",
-  "cuisine.american": "美式",
-  "cuisine.mexican": "墨西哥",
-  "cuisine.italian": "意式",
-  "cuisine.mediterranean": "地中海",
-  "cuisine.other": "其他",
-  "timeline.counter": "操作台",
-  "timeline.packBoxes": "等锅不再冒热气后，2 小时内分装餐盒并全部收进冰箱。",
-  "timeline.packPots": "等锅不再冒热气后，2 小时内加盖并全部收进冰箱。",
-  "timeline.minutes": "{count} 分钟",
-  "timeline.sayNow": "现在：{step}",
-  "timeline.sayNext": "下一步：{step}",
-  "timeline.sayNextIn": "{minutes}后下一步：{step}",
-  "timeline.sayWaiting": "现在不用动手。{device}还要 {minutes}。",
-  "timeline.sayLeft": "大约还要 {minutes}，其中动手 {hands}，预计 {time} 完成。",
-  "timeline.sayLeftBefore": "全程 {minutes}，其中动手 {hands}。",
-  "timeline.sayDone": "全部步骤完成了，都收好就点「完成」。",
-  "timeline.sayLast": "这是最后一步。",
-  "timeline.sayDue": "{device}到点了。",
-  "timeline.title": "时间线",
-  "timeline.writing": "正在生成步骤…",
-  "timeline.start": "开始备餐",
-  "timeline.startedAt": "{time} 开始",
-  "timeline.hands": "动手 {minutes} 分钟",
-  "timeline.wait": "等待 {minutes} 分钟",
-  "timeline.started": "进行中",
-  "timeline.stepDone": "完成",
-  "timeline.late": "已超时",
-  "timeline.lateBy": "+{minutes} 分钟",
-  "timeline.ends": "{time} 结束",
-  "timeline.legendHands": "动手",
-  "timeline.resumeVoice": "恢复语音",
-  "timeline.voiceOff": "当前设备不支持语音，时间线将静音运行。",
-  "timeline.graph": "按锅查看步骤",
-  "timeline.legendBackground": "锅具自动运行",
-  "timeline.legendIdle": "等待其他锅完成",
-  "timeline.atMinute": "第 {minute} 分钟",
-  "timeline.untilMinute": "至第 {minute} 分钟",
-  "timeline.untilClock": "至 {time}",
-  "timeline.handsTo": "转手处理：{pot}",
-  "timeline.mergeInto": "合并 {from} → {to}",
-  "timeline.background": "后台：{device} {minutes} 分钟，{until}",
-  "timeline.thenWait": "随后等待 {minutes} 分钟，{until}",
-  "timeline.potDone": "{pot}完成",
-  "timeline.handsFree": "空手 {minutes} 分钟",
-  "timeline.handsFreeAway": "空手 {minutes} 分钟，可以先走开",
-  "timeline.readyAt": "{pot} {at} 就绪",
-  "timeline.backAt": "{at} 回来做第 {n} 步（{pot}）",
-  "timeline.riceShort": "米饭",
-  "timeline.cardHands": "动手",
-  "timeline.cardBackground": "后台",
-  "timeline.cardNext": "下一步",
-  "timeline.leftMin": "还剩 {minutes} 分钟",
-  "timeline.handsFreeNow": "现在空手，可以先走开",
-  "timeline.potRunning": "{device}，还剩 {minutes} 分钟",
-  "timeline.potIdle": "等待中，{at} 回来",
-  "timeline.potLater": "{at} 开始",
-  "timeline.potReady": "已完成",
-  "timeline.nextIn": "{minutes} 分钟后",
-  "timeline.nextRightAfter": "紧接着",
-  "timeline.allDone": "全部步骤已完成",
-  "finish.need": "先拿出",
-  "finish.potCook": "这锅怎么做的",
-  "finish.box": "{name}餐盒",
-  "finish.portion": "一份{name}",
-  "finish.and": "{a}和{b}",
-  "finish.needBox": "{name}餐盒",
-  "finish.needBoxes": "{name}餐盒 ×{count}",
-  "finish.needContainer": "{name}（从大保鲜盒取一份）",
-  "finish.needRice": "{name}（从米饭保鲜盒取一份）",
-  "finish.needPot": "{name}（从锅里盛一份）",
-  "finish.reheatMicrowave": "把{what}盖子留条缝放进微波炉{water}，高火 {min} 分钟，中间拌一次，热透到中心无凉意。",
-  "finish.reheatStove": "把{what}倒入锅中加一点水，加盖中小火加热 {min} 分钟，中间拌一次，彻底热透。",
-  "finish.riceWater": "，米饭上淋一点水",
-  "finish.ladle": "从锅里盛出{what}。",
-  "finish.lineLadle": "从锅里盛出{what}",
-  "finish.lineHeat": "{what}加热 {min} 分钟",
-  "finish.lineAct": "{act} {min} 分钟",
-  "finish.lineJoin": "，",
-  "finish.plate": "装盘即可。",
-  "finish.wrap": "把{what}和蔬菜卷进{staple}里。",
-  "finish.oil": "食用油",
-  "finish.tonightThaw": "今晚把明天{meal}要用的{food}从冷冻挪到冷藏。",
-  "finish.tonightSoyMilk": "今晚把{foods}和水放进豆浆机，定时明天早餐。",
-  "finish.prepSession": "备餐"
+  "store.box.name": "\u5206\u88C5\u9910\u76D2",
+  "store.box.spec": "\u7EA6 {ml} ml\uFF0C\u5E26\u76D6\u53EF\u5FAE\u6CE2\uFF0C\u73BB\u7483\u76D2\u4F18\u5148",
+  "store.box.split": "\u9505\u91CC\u5171 {total} \u4EFD\uFF1B\u5907\u9910\u5F53\u5929\u5403 {now} \u4EFD\uFF1B\u5206\u88C5 {count} \u76D2",
+  "store.box.what": "\u4EC5{dish}\uFF0C{count} \u4EFD",
+  "store.box.whatRice": "{dish}\uFF08{count} \u4EFD\uFF09+ {rice}",
+  "store.box.with": "\u5403\u65F6\u73B0\u505A\uFF1A{items}",
+  "store.box.keep": "\u51B7\u85CF \xB7 {meal}\u524D\u5403\u5B8C",
+  "store.container.name": "\u5E26\u76D6\u5927\u4FDD\u9C9C\u76D2",
+  "store.container.detail": "\u6BCF\u9505\u4E00\u4E2A\uFF0C\u88C5\u9505\u91CC\u5269\u4E0B\u7684\u4EFD\u91CF",
+  "store.riceBox.name": "\u7C73\u996D\u4FDD\u9C9C\u76D2",
+  "store.riceBox.detail": "{rice}\uFF0C\u4F9B{meals}\u5403",
+  "store.bag.name": "\u51B7\u51BB\u5BC6\u5C01\u888B",
+  "store.bag.detail": "\u7528\u4E8E\u628A\u751F\u8089\u3001\u751F\u9C7C\u538B\u5E73\u51B7\u51BB\uFF1A{foods}",
+  "store.fridgeLede": "\u7B49\u9505\u4E0D\u518D\u5192\u70ED\u6C14\u540E\u52A0\u76D6\uFF0C2 \u5C0F\u65F6\u5185\u653E\u8FDB\u51B7\u85CF\u3002",
+  "store.pot.boxed": "{dish} \xB7 {count} \u76D2",
+  "store.pot.boxedDo": "\u76D6\u7D27\uFF0C\u653E\u51B7\u85CF\u4E0B\u5C42\u3002",
+  "store.pot.left": "{dish} \xB7 \u5269 {count} \u4EFD",
+  "store.pot.leftDo": "\u8FDE\u6C64\u6C41\u5012\u8FDB\u4E00\u4E2A\u5E26\u76D6\u4FDD\u9C9C\u76D2\u51B7\u85CF\uFF0C\u5403\u65F6\u6309\u987F\u8200\u51FA\u70ED\u900F\u3002",
+  "store.eatBy": "{meal}\u524D\u5403\u5B8C",
+  "store.useOn": "\u7528\u4E8E{when}",
+  "store.useBy": "\u7B2C {day} \u5929\u524D\u7528\u5B8C",
+  "store.rice.left": "{rice} \xB7 {count} \u4EFD",
+  "store.rice.boxes": "\u653E\u8FDB\u5404\u83DC\u9910\u76D2\u3002\u644A\u51C9\u540E 1 \u5C0F\u65F6\u5185\u51B7\u85CF\uFF0C\u5403\u524D\u5F7B\u5E95\u70ED\u900F\u3002",
+  "store.rice.split": "{boxes} \u4EFD\u653E\u8FDB\u5404\u83DC\u9910\u76D2\uFF0C\u5176\u4F59 {rest} \u4EFD\u653E\u8FDB\u5E26\u76D6\u4FDD\u9C9C\u76D2\u3002\u644A\u51C9\u540E 1 \u5C0F\u65F6\u5185\u51B7\u85CF\uFF0C\u5403\u524D\u5F7B\u5E95\u70ED\u900F\u3002",
+  "store.rice.container": "\u88C5\u8FDB\u5E26\u76D6\u4FDD\u9C9C\u76D2\u3002\u644A\u51C9\u540E 1 \u5C0F\u65F6\u5185\u51B7\u85CF\uFF0C\u5403\u65F6\u6309\u987F\u53D6\u51FA\u5F7B\u5E95\u70ED\u900F\u3002",
+  "store.rice.cook": "{rice} \xB7 \u4E00\u9505\u716E {count} \u4EFD",
+  "store.rice.cookDo": "{when}\u4E00\u6B21\u716E\u597D\uFF0C\u4F9B{meals}\u5403",
+  "store.raw.name": "{food}\uFF08\u751F\uFF09",
+  "store.raw.do": "\u8FDE\u539F\u5305\u88C5\u653E\u51B7\u85CF\u6700\u4E0B\u5C42\u3002",
+  "store.opened.produce": "\u5F00\u5C01\u540E\u6298\u53E3\u5939\u7D27\uFF0C\u653E\u852C\u679C\u62BD\u5C49\u3002",
+  "store.opened.water": "\u5F00\u5C01\u540E\u6D78\u6E05\u6C34\u653E\u5E26\u76D6\u76D2\u51B7\u85CF\uFF0C\u6BCF\u5929\u6362\u6C34\u3002",
+  "store.opened.lid": "\u5F00\u5C01\u540E\u62E7\u7D27\u6216\u76D6\u7D27\uFF0C\u653E\u51B7\u85CF\u3002",
+  "store.opened.bread": "\u888B\u53E3\u5939\u7D27\uFF0C\u5E38\u6E29\u4FDD\u5B58\u3002",
+  "store.chilled.produce": "\u653E\u852C\u679C\u62BD\u5C49\u3002",
+  "store.chilled.other": "\u653E\u51B7\u85CF\u3002",
+  "store.jars.name": "{foods} \xB7 \u5DF2\u5F00\u5C01\u74F6\u7F50",
+  "store.jars.do": "\u76D6\u7D27\uFF0C\u653E\u51B7\u85CF\u3002",
+  "store.leftover.name": "{food}\uFF08\u751F\uFF09\xB7 \u7EA6\u5269 {grams} g",
+  "store.leftover.do": "\u88C5\u8FDB\u51B7\u51BB\u888B\u538B\u5E73\u6392\u7A7A\u6C14\uFF0C\u5199\u4E0A\u65E5\u671F\u3002",
+  "store.leftover.until": "{count} \u5468\u5185\u7528\u5B8C",
+  "store.frozen.portion": "\u4E70\u56DE\u5F53\u5929\u5206\u51FA{meals}\u8981\u7528\u7684\u4EFD\u91CF\uFF0C\u538B\u5E73\u88C5\u888B\u6807\u65E5\u671F\u51B7\u51BB\uFF0C\u524D\u4E00\u665A\u632A\u5230\u51B7\u85CF\u3002",
+  "store.frozen.fish": "\u4FDD\u6301\u51B7\u51BB\uFF1B\u524D\u4E00\u665A\u632A\u5230\u51B7\u85CF\uFF0C\u6216\u51B7\u51BB\u76F4\u63A5\u591A\u714E\u51E0\u5206\u949F\u3002",
+  "store.frozen.keep": "\u4FDD\u6301\u51B7\u51BB\uFF1B\u524D\u4E00\u665A\u632A\u5230\u51B7\u85CF\u3002",
+  "store.frozen.other": "\u888B\u53E3\u5939\u7D27\uFF0C\u7EE7\u7EED\u51B7\u51BB\u3002",
+  "store.room.do": "\u4E0D\u8981\u653E\u51B7\u85CF\uFF0C\u653E\u5728\u9634\u51C9\u901A\u98CE\u5904\u3002",
+  "store.pantry.do": "\u76D6\u7D27\u6216\u5939\u597D\u888B\u53E3\uFF0C\u653E\u56DE\u6A71\u67DC\u3002",
+  "store.night.title": "\u7B2C {day} \u5929\u665A\u4E0A",
+  "store.night.prepDayTitle": "\u5907\u9910\u65E5\u665A\u4E0A",
+  "store.night.soyMilk": "\u628A{foods}\u548C\u6C34\u653E\u8FDB\u8C46\u6D46\u673A\uFF0C\u5B9A\u65F6\u597D\uFF08{meal}\uFF09",
+  "store.night.thawFish": "\u628A{food}\u4ECE\u51B7\u51BB\u632A\u5230\u51B7\u85CF\uFF08{meal}\uFF09\uFF1B\u5FD8\u4E86\u4E5F\u53EF\u4EE5\u51B7\u51BB\u76F4\u63A5\u714E\u719F",
+  "store.night.thaw": "\u628A\u5206\u88C5\u597D\u7684{food}\u4ECE\u51B7\u51BB\u632A\u5230\u51B7\u85CF\uFF08{meal}\uFF09",
+  "draft.part.morning": "\u4E0A\u5348",
+  "draft.part.afternoon": "\u4E0B\u5348",
+  "draft.part.evening": "\u665A\u4E0A",
+  "equipment.stove": "\u7076\u53F0",
+  "equipment.oven": "\u70E4\u7BB1",
+  "equipment.air_fryer": "\u7A7A\u6C14\u70B8\u9505",
+  "equipment.rice_cooker": "\u7535\u996D\u7172",
+  "equipment.pressure_cooker": "\u7535\u538B\u529B\u9505",
+  "equipment.slow_cooker": "\u6162\u7096\u9505",
+  "equipment.steamer": "\u84B8\u9505",
+  "equipment.microwave": "\u5FAE\u6CE2\u7089",
+  "equipment.kettle": "\u7535\u70ED\u6C34\u58F6",
+  "equipment.soy_milk_maker": "\u8C46\u6D46\u673A",
+  "equipment.toaster": "\u70E4\u9762\u5305\u673A",
+  "cuisine.chinese": "\u4E2D\u5F0F",
+  "cuisine.japanese": "\u65E5\u5F0F",
+  "cuisine.southeast_asian": "\u4E1C\u5357\u4E9A",
+  "cuisine.american": "\u7F8E\u5F0F",
+  "cuisine.mexican": "\u58A8\u897F\u54E5",
+  "cuisine.italian": "\u610F\u5F0F",
+  "cuisine.mediterranean": "\u5730\u4E2D\u6D77",
+  "cuisine.other": "\u5176\u4ED6",
+  "timeline.counter": "\u64CD\u4F5C\u53F0",
+  "timeline.packBoxes": "\u7B49\u9505\u4E0D\u518D\u5192\u70ED\u6C14\u540E\uFF0C2 \u5C0F\u65F6\u5185\u5206\u88C5\u9910\u76D2\u5E76\u5168\u90E8\u6536\u8FDB\u51B0\u7BB1\u3002",
+  "timeline.packPots": "\u7B49\u9505\u4E0D\u518D\u5192\u70ED\u6C14\u540E\uFF0C2 \u5C0F\u65F6\u5185\u52A0\u76D6\u5E76\u5168\u90E8\u6536\u8FDB\u51B0\u7BB1\u3002",
+  "timeline.minutes": "{count} \u5206\u949F",
+  "timeline.sayNow": "\u73B0\u5728\uFF1A{step}",
+  "timeline.sayNext": "\u4E0B\u4E00\u6B65\uFF1A{step}",
+  "timeline.sayNextIn": "{minutes}\u540E\u4E0B\u4E00\u6B65\uFF1A{step}",
+  "timeline.sayWaiting": "\u73B0\u5728\u4E0D\u7528\u52A8\u624B\u3002{device}\u8FD8\u8981 {minutes}\u3002",
+  "timeline.sayLeft": "\u5927\u7EA6\u8FD8\u8981 {minutes}\uFF0C\u5176\u4E2D\u52A8\u624B {hands}\uFF0C\u9884\u8BA1 {time} \u5B8C\u6210\u3002",
+  "timeline.sayLeftBefore": "\u5168\u7A0B {minutes}\uFF0C\u5176\u4E2D\u52A8\u624B {hands}\u3002",
+  "timeline.sayDone": "\u5168\u90E8\u6B65\u9AA4\u5B8C\u6210\u4E86\uFF0C\u90FD\u6536\u597D\u5C31\u70B9\u300C\u5B8C\u6210\u300D\u3002",
+  "timeline.sayLast": "\u8FD9\u662F\u6700\u540E\u4E00\u6B65\u3002",
+  "timeline.sayDue": "{device}\u5230\u70B9\u4E86\u3002",
+  "timeline.title": "\u65F6\u95F4\u7EBF",
+  "timeline.writing": "\u6B63\u5728\u751F\u6210\u6B65\u9AA4\u2026",
+  "timeline.start": "\u5F00\u59CB\u5907\u9910",
+  "timeline.startedAt": "{time} \u5F00\u59CB",
+  "timeline.hands": "\u52A8\u624B {minutes} \u5206\u949F",
+  "timeline.wait": "\u7B49\u5F85 {minutes} \u5206\u949F",
+  "timeline.started": "\u8FDB\u884C\u4E2D",
+  "timeline.stepDone": "\u5B8C\u6210",
+  "timeline.late": "\u5DF2\u8D85\u65F6",
+  "timeline.lateBy": "+{minutes} \u5206\u949F",
+  "timeline.ends": "{time} \u7ED3\u675F",
+  "timeline.legendHands": "\u52A8\u624B",
+  "timeline.resumeVoice": "\u6062\u590D\u8BED\u97F3",
+  "timeline.voiceOff": "\u5F53\u524D\u8BBE\u5907\u4E0D\u652F\u6301\u8BED\u97F3\uFF0C\u65F6\u95F4\u7EBF\u5C06\u9759\u97F3\u8FD0\u884C\u3002",
+  "timeline.graph": "\u6309\u9505\u67E5\u770B\u6B65\u9AA4",
+  "timeline.legendBackground": "\u9505\u5177\u81EA\u52A8\u8FD0\u884C",
+  "timeline.legendIdle": "\u7B49\u5F85\u5176\u4ED6\u9505\u5B8C\u6210",
+  "timeline.atMinute": "\u7B2C {minute} \u5206\u949F",
+  "timeline.untilMinute": "\u81F3\u7B2C {minute} \u5206\u949F",
+  "timeline.untilClock": "\u81F3 {time}",
+  "timeline.handsTo": "\u8F6C\u624B\u5904\u7406\uFF1A{pot}",
+  "timeline.mergeInto": "\u5408\u5E76 {from} \u2192 {to}",
+  "timeline.background": "\u540E\u53F0\uFF1A{device} {minutes} \u5206\u949F\uFF0C{until}",
+  "timeline.thenWait": "\u968F\u540E\u7B49\u5F85 {minutes} \u5206\u949F\uFF0C{until}",
+  "timeline.potDone": "{pot}\u5B8C\u6210",
+  "timeline.handsFree": "\u7A7A\u624B {minutes} \u5206\u949F",
+  "timeline.handsFreeAway": "\u7A7A\u624B {minutes} \u5206\u949F\uFF0C\u53EF\u4EE5\u5148\u8D70\u5F00",
+  "timeline.readyAt": "{pot} {at} \u5C31\u7EEA",
+  "timeline.backAt": "{at} \u56DE\u6765\u505A\u7B2C {n} \u6B65\uFF08{pot}\uFF09",
+  "timeline.riceShort": "\u7C73\u996D",
+  "timeline.cardHands": "\u52A8\u624B",
+  "timeline.cardBackground": "\u540E\u53F0",
+  "timeline.cardNext": "\u4E0B\u4E00\u6B65",
+  "timeline.leftMin": "\u8FD8\u5269 {minutes} \u5206\u949F",
+  "timeline.handsFreeNow": "\u73B0\u5728\u7A7A\u624B\uFF0C\u53EF\u4EE5\u5148\u8D70\u5F00",
+  "timeline.potRunning": "{device}\uFF0C\u8FD8\u5269 {minutes} \u5206\u949F",
+  "timeline.potIdle": "\u7B49\u5F85\u4E2D\uFF0C{at} \u56DE\u6765",
+  "timeline.potLater": "{at} \u5F00\u59CB",
+  "timeline.potReady": "\u5DF2\u5B8C\u6210",
+  "timeline.nextIn": "{minutes} \u5206\u949F\u540E",
+  "timeline.nextRightAfter": "\u7D27\u63A5\u7740",
+  "timeline.allDone": "\u5168\u90E8\u6B65\u9AA4\u5DF2\u5B8C\u6210",
+  "finish.need": "\u5148\u62FF\u51FA",
+  "finish.potCook": "\u8FD9\u9505\u600E\u4E48\u505A\u7684",
+  "finish.box": "{name}\u9910\u76D2",
+  "finish.portion": "\u4E00\u4EFD{name}",
+  "finish.and": "{a}\u548C{b}",
+  "finish.needBox": "{name}\u9910\u76D2",
+  "finish.needBoxes": "{name}\u9910\u76D2 \xD7{count}",
+  "finish.needContainer": "{name}\uFF08\u4ECE\u5927\u4FDD\u9C9C\u76D2\u53D6\u4E00\u4EFD\uFF09",
+  "finish.needRice": "{name}\uFF08\u4ECE\u7C73\u996D\u4FDD\u9C9C\u76D2\u53D6\u4E00\u4EFD\uFF09",
+  "finish.needPot": "{name}\uFF08\u4ECE\u9505\u91CC\u76DB\u4E00\u4EFD\uFF09",
+  "finish.reheatMicrowave": "\u628A{what}\u76D6\u5B50\u7559\u6761\u7F1D\u653E\u8FDB\u5FAE\u6CE2\u7089{water}\uFF0C\u9AD8\u706B {min} \u5206\u949F\uFF0C\u4E2D\u95F4\u62CC\u4E00\u6B21\uFF0C\u70ED\u900F\u5230\u4E2D\u5FC3\u65E0\u51C9\u610F\u3002",
+  "finish.reheatStove": "\u628A{what}\u5012\u5165\u9505\u4E2D\u52A0\u4E00\u70B9\u6C34\uFF0C\u52A0\u76D6\u4E2D\u5C0F\u706B\u52A0\u70ED {min} \u5206\u949F\uFF0C\u4E2D\u95F4\u62CC\u4E00\u6B21\uFF0C\u5F7B\u5E95\u70ED\u900F\u3002",
+  "finish.riceWater": "\uFF0C\u7C73\u996D\u4E0A\u6DCB\u4E00\u70B9\u6C34",
+  "finish.ladle": "\u4ECE\u9505\u91CC\u76DB\u51FA{what}\u3002",
+  "finish.lineLadle": "\u4ECE\u9505\u91CC\u76DB\u51FA{what}",
+  "finish.lineHeat": "{what}\u52A0\u70ED {min} \u5206\u949F",
+  "finish.lineAct": "{act} {min} \u5206\u949F",
+  "finish.lineJoin": "\uFF0C",
+  "finish.plate": "\u88C5\u76D8\u5373\u53EF\u3002",
+  "finish.wrap": "\u628A{what}\u548C\u852C\u83DC\u5377\u8FDB{staple}\u91CC\u3002",
+  "finish.oil": "\u98DF\u7528\u6CB9",
+  "finish.tonightThaw": "\u4ECA\u665A\u628A\u660E\u5929{meal}\u8981\u7528\u7684{food}\u4ECE\u51B7\u51BB\u632A\u5230\u51B7\u85CF\u3002",
+  "finish.tonightSoyMilk": "\u4ECA\u665A\u628A{foods}\u548C\u6C34\u653E\u8FDB\u8C46\u6D46\u673A\uFF0C\u5B9A\u65F6\u660E\u5929\u65E9\u9910\u3002",
+  "finish.prepSession": "\u5907\u9910"
 };
 var messages_zh_default = messagesZh;
 
@@ -4124,7 +4090,7 @@ function shownName(food) {
   if (getLocale() !== "zh-CN") {
     return food.en || food.id.replace(/_/g, " ");
   }
-  return food.zh.replace(/（[^）]*）$/, "");
+  return food.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, "");
 }
 function boughtName(food) {
   if (getLocale() !== "zh-CN") {
@@ -4367,7 +4333,7 @@ var LINE_FOOD_ROLES = {
   fruit: ["fruit"],
   topping: ["fat", "dairy", "sauce"]
 };
-var MINCE_ZH = /肉末|肉馅|肉糜|绞肉|碎肉/;
+var MINCE_ZH = /\u8089\u672B|\u8089\u9985|\u8089\u7CDC|\u7EDE\u8089|\u788E\u8089/;
 var MINCE_EN = /\b(minced?|ground (pork|beef|turkey|chicken|lamb|meat))\b/i;
 function isMincedMeat(food) {
   if (!food.roles.includes("protein"))
@@ -4381,9 +4347,9 @@ function isFishOrSeafood(food) {
 var r1 = (n) => Math.round(n * 10) / 10;
 var FINISH_STEPS = { min: 1, max: 3, zhChars: 40, enChars: 160 };
 var FINISH_HOME = ["salt", "ground_black_pepper", "water", ...COOKING_OILS];
-var FINISH_BANNED = /温度计|说明书|thermometer|manual|\d+\s*(?:克|毫升|g\b|ml\b)/i;
+var FINISH_BANNED = /\u6E29\u5EA6\u8BA1|\u8BF4\u660E\u4E66|thermometer|manual|\d+\s*(?:\u514B|\u6BEB\u5347|g\b|ml\b)/i;
 function zhNames(food) {
-  return [food.zh, food.zh.replace(/（[^）]*）$/, ""), ...food.aliases].filter((n) => n.length >= 2);
+  return [food.zh, food.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, ""), ...food.aliases].filter((n) => n.length >= 2);
 }
 function checkFinish(finish, foods) {
   const out = [];
@@ -4497,10 +4463,10 @@ function checkDish(dish, opts = {}) {
     });
   }
   checkLines(dish.ingredients, INGREDIENT_ROLES);
-  if (dish.ingredients.some((i) => i.ground) && !(dish.summary.includes("现绞") && /ground fresh|freshly ground/i.test(dish.summaryEn))) {
+  if (dish.ingredients.some((i) => i.ground) && !(dish.summary.includes("\u73B0\u7EDE") && /ground fresh|freshly ground/i.test(dish.summaryEn))) {
     add({
       rule: "ground",
-      message: "a dish with a freshly ground cut says so in both summaries (现绞 / ground fresh), so the shopping list asks for it ground that day"
+      message: "a dish with a freshly ground cut says so in both summaries (\u73B0\u7EDE / ground fresh), so the shopping list asks for it ground that day"
     });
   }
   if (dish.ingredients.length === 0)
@@ -4741,7 +4707,7 @@ function fishMeals(plan) {
 }
 
 // src/cooking/dishes/user-dishes.ts
-import { join as join3 } from "node:path";
+import { join as join3 } from "path";
 
 // src/cooking/dishes/seed.ts
 var CREATED_AT = "2026-10-25T00:00:00.000Z";
@@ -4808,11 +4774,11 @@ var CORN = "steamed_waxy_corn";
 var STAPLES = [
   batchStaple({
     id: RICE,
-    zh: "米饭",
+    zh: "\u7C73\u996D",
     en: "Steamed white rice",
-    sum: "白米淘洗后加水，用电饭锅煮熟",
+    sum: "\u767D\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u7528\u7535\u996D\u9505\u716E\u719F",
     sumEn: "White rice rinsed and cooked with water in a rice cooker.",
-    taste: "味道清淡，软糯微甜，没有咸味。",
+    taste: "\u5473\u9053\u6E05\u6DE1\uFF0C\u8F6F\u7CEF\u5FAE\u751C\uFF0C\u6CA1\u6709\u54B8\u5473\u3002",
     tasteEn: "Plain and mild, soft and slightly sweet, with no salt.",
     c: "chinese",
     m: "grain",
@@ -4820,17 +4786,17 @@ var STAPLES = [
     t: [3, 40],
     i: [st("rice_cooked", 110)],
     routes: [
-      route(["pressure_cooker"], [3, 30], "白米淘洗后加等量水，压力锅高压 4 分钟，自然泄压 10 分钟", "White rice rinsed, with an equal volume of water, 4 minutes at high pressure, then 10 minutes natural release."),
-      route(["stove"], [5, 30], "白米淘洗后加水煮开，盖盖小火煮 15 分钟，关火焖 10 分钟", "White rice rinsed and brought to a boil, covered on low 15 minutes, then 10 minutes covered off the heat.")
+      route(["pressure_cooker"], [3, 30], "\u767D\u7C73\u6DD8\u6D17\u540E\u52A0\u7B49\u91CF\u6C34\uFF0C\u538B\u529B\u9505\u9AD8\u538B 4 \u5206\u949F\uFF0C\u81EA\u7136\u6CC4\u538B 10 \u5206\u949F", "White rice rinsed, with an equal volume of water, 4 minutes at high pressure, then 10 minutes natural release."),
+      route(["stove"], [5, 30], "\u767D\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\u716E\u5F00\uFF0C\u76D6\u76D6\u5C0F\u706B\u716E 15 \u5206\u949F\uFF0C\u5173\u706B\u7116 10 \u5206\u949F", "White rice rinsed and brought to a boil, covered on low 15 minutes, then 10 minutes covered off the heat.")
     ]
   }),
   batchStaple({
     id: BROWN,
-    zh: "糙米饭",
+    zh: "\u7CD9\u7C73\u996D",
     en: "Brown rice",
-    sum: "糙米淘洗后加水，用电饭锅煮熟",
+    sum: "\u7CD9\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u7528\u7535\u996D\u9505\u716E\u719F",
     sumEn: "Brown rice rinsed and cooked with water in a rice cooker.",
-    taste: "比白米饭更有嚼劲，带麸皮的谷物香，没有咸味。",
+    taste: "\u6BD4\u767D\u7C73\u996D\u66F4\u6709\u56BC\u52B2\uFF0C\u5E26\u9EB8\u76AE\u7684\u8C37\u7269\u9999\uFF0C\u6CA1\u6709\u54B8\u5473\u3002",
     tasteEn: "Chewier than white rice, with a bran-like grain flavour and no salt.",
     c: "chinese",
     m: "grain",
@@ -4838,17 +4804,17 @@ var STAPLES = [
     t: [3, 60],
     i: [st("brown_rice_cooked", 163)],
     routes: [
-      route(["pressure_cooker"], [3, 45], "糙米淘洗后加水，压力锅高压 22 分钟，自然泄压 10 分钟", "Brown rice rinsed, with water, 22 minutes at high pressure, then 10 minutes natural release."),
-      route(["stove"], [5, 60], "糙米淘洗后加水煮开，盖盖小火煮 40 分钟，关火焖 10 分钟", "Brown rice rinsed and brought to a boil, covered on low 40 minutes, then 10 minutes covered off the heat.")
+      route(["pressure_cooker"], [3, 45], "\u7CD9\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u538B\u529B\u9505\u9AD8\u538B 22 \u5206\u949F\uFF0C\u81EA\u7136\u6CC4\u538B 10 \u5206\u949F", "Brown rice rinsed, with water, 22 minutes at high pressure, then 10 minutes natural release."),
+      route(["stove"], [5, 60], "\u7CD9\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\u716E\u5F00\uFF0C\u76D6\u76D6\u5C0F\u706B\u716E 40 \u5206\u949F\uFF0C\u5173\u706B\u7116 10 \u5206\u949F", "Brown rice rinsed and brought to a boil, covered on low 40 minutes, then 10 minutes covered off the heat.")
     ]
   }),
   batchStaple({
     id: GRAINS,
-    zh: "五谷杂粮饭",
+    zh: "\u4E94\u8C37\u6742\u7CAE\u996D",
     en: "Multigrain rice",
-    sum: "杂粮米淘洗后加水，用电饭锅煮熟",
+    sum: "\u6742\u7CAE\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u7528\u7535\u996D\u9505\u716E\u719F",
     sumEn: "Mixed grains rinsed and cooked with water in a rice cooker.",
-    taste: "杂粮颗粒有嚼劲，比白米饭粗糙，带谷物香，没有咸味。",
+    taste: "\u6742\u7CAE\u9897\u7C92\u6709\u56BC\u52B2\uFF0C\u6BD4\u767D\u7C73\u996D\u7C97\u7CD9\uFF0C\u5E26\u8C37\u7269\u9999\uFF0C\u6CA1\u6709\u54B8\u5473\u3002",
     tasteEn: "Chewy mixed grains, coarser than white rice, with a grainy flavour and no salt.",
     c: "chinese",
     m: "grain",
@@ -4856,17 +4822,17 @@ var STAPLES = [
     t: [3, 50],
     i: [st("multigrain_rice_raw", 57)],
     routes: [
-      route(["pressure_cooker"], [3, 45], "杂粮米淘洗后加水，压力锅高压 20 分钟，自然泄压 10 分钟", "Mixed grains rinsed, with water, 20 minutes at high pressure, then 10 minutes natural release."),
-      route(["stove"], [5, 55], "杂粮米淘洗后加水煮开，盖盖小火煮 35 分钟，关火焖 10 分钟", "Mixed grains rinsed and brought to a boil, covered on low 35 minutes, then 10 minutes covered off the heat.")
+      route(["pressure_cooker"], [3, 45], "\u6742\u7CAE\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u538B\u529B\u9505\u9AD8\u538B 20 \u5206\u949F\uFF0C\u81EA\u7136\u6CC4\u538B 10 \u5206\u949F", "Mixed grains rinsed, with water, 20 minutes at high pressure, then 10 minutes natural release."),
+      route(["stove"], [5, 55], "\u6742\u7CAE\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\u716E\u5F00\uFF0C\u76D6\u76D6\u5C0F\u706B\u716E 35 \u5206\u949F\uFF0C\u5173\u706B\u7116 10 \u5206\u949F", "Mixed grains rinsed and brought to a boil, covered on low 35 minutes, then 10 minutes covered off the heat.")
     ]
   }),
   batchStaple({
     id: MILLET,
-    zh: "小米饭",
+    zh: "\u5C0F\u7C73\u996D",
     en: "Millet rice",
-    sum: "小米淘洗后加水，用电饭锅煮熟",
+    sum: "\u5C0F\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u7528\u7535\u996D\u9505\u716E\u719F",
     sumEn: "Millet rinsed and cooked with water in a rice cooker.",
-    taste: "小米颗粒细，软糯，带淡淡的谷物甜香，没有咸味。",
+    taste: "\u5C0F\u7C73\u9897\u7C92\u7EC6\uFF0C\u8F6F\u7CEF\uFF0C\u5E26\u6DE1\u6DE1\u7684\u8C37\u7269\u751C\u9999\uFF0C\u6CA1\u6709\u54B8\u5473\u3002",
     tasteEn: "Fine, soft grains with a faint sweet, grainy aroma and no salt.",
     c: "chinese",
     m: "grain",
@@ -4874,95 +4840,95 @@ var STAPLES = [
     t: [3, 35],
     i: [st("millet_raw", 55)],
     routes: [
-      route(["pressure_cooker"], [3, 30], "小米淘洗后加水，压力锅高压 10 分钟，自然泄压 10 分钟", "Millet rinsed, with water, 10 minutes at high pressure, then 10 minutes natural release."),
-      route(["stove"], [5, 30], "小米淘洗后加水煮开，盖盖小火煮 20 分钟，关火焖 5 分钟", "Millet rinsed and brought to a boil, covered on low 20 minutes, then 5 minutes covered off the heat.")
+      route(["pressure_cooker"], [3, 30], "\u5C0F\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u538B\u529B\u9505\u9AD8\u538B 10 \u5206\u949F\uFF0C\u81EA\u7136\u6CC4\u538B 10 \u5206\u949F", "Millet rinsed, with water, 10 minutes at high pressure, then 10 minutes natural release."),
+      route(["stove"], [5, 30], "\u5C0F\u7C73\u6DD8\u6D17\u540E\u52A0\u6C34\u716E\u5F00\uFF0C\u76D6\u76D6\u5C0F\u706B\u716E 20 \u5206\u949F\uFF0C\u5173\u706B\u7116 5 \u5206\u949F", "Millet rinsed and brought to a boil, covered on low 20 minutes, then 5 minutes covered off the heat.")
     ]
   }),
-  batchStaple({ id: QUINOA, zh: "藜麦饭", en: "Cooked quinoa", sum: "藜麦冲洗后加水煮 15 分钟，吸干水分", sumEn: "Quinoa rinsed and simmered in water for 15 minutes until the water is absorbed.", taste: "颗粒小，有嚼劲，带一点坚果香和泥土味，没有咸味。", tasteEn: "Small, chewy grains with a slight nutty, earthy flavour and no salt.", c: "mediterranean", m: "grain", t: [5, 20], i: [st("quinoa_cooked", 167)] }),
-  batchStaple({ id: PASTA, zh: "水煮意面", en: "Boiled pasta", sum: "意面下入沸盐水煮 10 分钟，捞出沥干", sumEn: "Pasta boiled in salted water for 10 minutes and drained.", taste: "味道清淡，煮到有嚼劲，盐水煮过略带咸味。", tasteEn: "Plain, cooked to a chewy bite and lightly salted from the cooking water.", c: "italian", m: "grain", t: [5, 15], i: [st("pasta_dry", 54)] }),
-  batchStaple({ id: WW_PASTA, zh: "水煮全麦意面", en: "Boiled whole-wheat pasta", sum: "全麦意面下入沸盐水煮 10 分钟，捞出沥干", sumEn: "Whole-wheat pasta boiled in salted water for 10 minutes and drained.", taste: "麦香比白意面重，更粗糙更有嚼劲，盐水煮过略带咸味。", tasteEn: "A stronger wheat flavour than white pasta, coarser and chewier, lightly salted from the cooking water.", c: "italian", m: "grain", t: [5, 15], i: [st("whole_wheat_pasta_dry", 57)] }),
-  batchStaple({ id: SOBA, zh: "水煮荞麦面", en: "Boiled soba noodles", sum: "荞麦面下入沸水煮熟，过凉水沥干", sumEn: "Soba boiled until tender, rinsed cold and drained.", taste: "有荞麦的谷物香，口感软而易断，过凉水后清爽。", tasteEn: "Nutty buckwheat flavour with a soft, easily broken bite, cool and fresh after the cold rinse.", c: "japanese", m: "grain", t: [5, 10], i: [st("soba_fresh", 135)] }),
+  batchStaple({ id: QUINOA, zh: "\u85DC\u9EA6\u996D", en: "Cooked quinoa", sum: "\u85DC\u9EA6\u51B2\u6D17\u540E\u52A0\u6C34\u716E 15 \u5206\u949F\uFF0C\u5438\u5E72\u6C34\u5206", sumEn: "Quinoa rinsed and simmered in water for 15 minutes until the water is absorbed.", taste: "\u9897\u7C92\u5C0F\uFF0C\u6709\u56BC\u52B2\uFF0C\u5E26\u4E00\u70B9\u575A\u679C\u9999\u548C\u6CE5\u571F\u5473\uFF0C\u6CA1\u6709\u54B8\u5473\u3002", tasteEn: "Small, chewy grains with a slight nutty, earthy flavour and no salt.", c: "mediterranean", m: "grain", t: [5, 20], i: [st("quinoa_cooked", 167)] }),
+  batchStaple({ id: PASTA, zh: "\u6C34\u716E\u610F\u9762", en: "Boiled pasta", sum: "\u610F\u9762\u4E0B\u5165\u6CB8\u76D0\u6C34\u716E 10 \u5206\u949F\uFF0C\u635E\u51FA\u6CA5\u5E72", sumEn: "Pasta boiled in salted water for 10 minutes and drained.", taste: "\u5473\u9053\u6E05\u6DE1\uFF0C\u716E\u5230\u6709\u56BC\u52B2\uFF0C\u76D0\u6C34\u716E\u8FC7\u7565\u5E26\u54B8\u5473\u3002", tasteEn: "Plain, cooked to a chewy bite and lightly salted from the cooking water.", c: "italian", m: "grain", t: [5, 15], i: [st("pasta_dry", 54)] }),
+  batchStaple({ id: WW_PASTA, zh: "\u6C34\u716E\u5168\u9EA6\u610F\u9762", en: "Boiled whole-wheat pasta", sum: "\u5168\u9EA6\u610F\u9762\u4E0B\u5165\u6CB8\u76D0\u6C34\u716E 10 \u5206\u949F\uFF0C\u635E\u51FA\u6CA5\u5E72", sumEn: "Whole-wheat pasta boiled in salted water for 10 minutes and drained.", taste: "\u9EA6\u9999\u6BD4\u767D\u610F\u9762\u91CD\uFF0C\u66F4\u7C97\u7CD9\u66F4\u6709\u56BC\u52B2\uFF0C\u76D0\u6C34\u716E\u8FC7\u7565\u5E26\u54B8\u5473\u3002", tasteEn: "A stronger wheat flavour than white pasta, coarser and chewier, lightly salted from the cooking water.", c: "italian", m: "grain", t: [5, 15], i: [st("whole_wheat_pasta_dry", 57)] }),
+  batchStaple({ id: SOBA, zh: "\u6C34\u716E\u835E\u9EA6\u9762", en: "Boiled soba noodles", sum: "\u835E\u9EA6\u9762\u4E0B\u5165\u6CB8\u6C34\u716E\u719F\uFF0C\u8FC7\u51C9\u6C34\u6CA5\u5E72", sumEn: "Soba boiled until tender, rinsed cold and drained.", taste: "\u6709\u835E\u9EA6\u7684\u8C37\u7269\u9999\uFF0C\u53E3\u611F\u8F6F\u800C\u6613\u65AD\uFF0C\u8FC7\u51C9\u6C34\u540E\u6E05\u723D\u3002", tasteEn: "Nutty buckwheat flavour with a soft, easily broken bite, cool and fresh after the cold rinse.", c: "japanese", m: "grain", t: [5, 10], i: [st("soba_fresh", 135)] }),
   batchStaple({
     id: VERMICELLI,
-    zh: "泡发米粉",
+    zh: "\u6CE1\u53D1\u7C73\u7C89",
     en: "Rice vermicelli",
-    sum: "干米粉用开水泡软，沥干",
+    sum: "\u5E72\u7C73\u7C89\u7528\u5F00\u6C34\u6CE1\u8F6F\uFF0C\u6CA5\u5E72",
     sumEn: "Dried rice vermicelli soaked in boiling water until soft, then drained.",
-    taste: "味道清淡，细而软滑，没有咸味。",
+    taste: "\u5473\u9053\u6E05\u6DE1\uFF0C\u7EC6\u800C\u8F6F\u6ED1\uFF0C\u6CA1\u6709\u54B8\u5473\u3002",
     tasteEn: "Plain, thin and soft-smooth, with no salt.",
     c: "southeast_asian",
     m: "grain",
     eq: ["kettle"],
     t: [5, 12],
     i: [st("rice_noodles_dry", 57)],
-    routes: [route(["stove"], [5, 15], "锅里烧开水后关火，放干米粉泡软，沥干", "Water boiled in a pot and taken off the heat, the dried vermicelli soaked in it until soft, then drained.")]
+    routes: [route(["stove"], [5, 15], "\u9505\u91CC\u70E7\u5F00\u6C34\u540E\u5173\u706B\uFF0C\u653E\u5E72\u7C73\u7C89\u6CE1\u8F6F\uFF0C\u6CA5\u5E72", "Water boiled in a pot and taken off the heat, the dried vermicelli soaked in it until soft, then drained.")]
   }),
   batchStaple({
     id: SWEET_POTATO,
-    zh: "蒸红薯",
+    zh: "\u84B8\u7EA2\u85AF",
     en: "Steamed sweet potato",
-    sum: "红薯洗净连皮上锅蒸 25 分钟",
+    sum: "\u7EA2\u85AF\u6D17\u51C0\u8FDE\u76AE\u4E0A\u9505\u84B8 25 \u5206\u949F",
     sumEn: "Sweet potato washed and steamed with the skin on for 25 minutes.",
-    taste: "自带甜味，软糯，皮薄，没有调味。",
+    taste: "\u81EA\u5E26\u751C\u5473\uFF0C\u8F6F\u7CEF\uFF0C\u76AE\u8584\uFF0C\u6CA1\u6709\u8C03\u5473\u3002",
     tasteEn: "Naturally sweet and soft with a thin skin, unseasoned.",
     c: "chinese",
     m: "steam",
     eq: ["steamer"],
     t: [3, 30],
     i: [st("sweet_potato", 174)],
-    routes: [route(["microwave"], [3, 12], "红薯洗净扎几个孔，微波 8 分钟至软", "Sweet potato washed and pricked, microwaved about 8 minutes until soft.")]
+    routes: [route(["microwave"], [3, 12], "\u7EA2\u85AF\u6D17\u51C0\u624E\u51E0\u4E2A\u5B54\uFF0C\u5FAE\u6CE2 8 \u5206\u949F\u81F3\u8F6F", "Sweet potato washed and pricked, microwaved about 8 minutes until soft.")]
   }),
-  batchStaple({ id: MICROWAVE_POTATO, zh: "微波土豆", en: "Microwaved potato", sum: "土豆洗净扎孔，微波 8 分钟至软", sumEn: "Potato washed and pricked, microwaved about 8 minutes until soft.", taste: "淡淡的土豆香，粉糯，没有调味。", tasteEn: "A mild potato flavour, floury and soft, unseasoned.", c: "american", m: "steam", eq: ["microwave"], t: [3, 12], i: [st("potato", 270)] }),
+  batchStaple({ id: MICROWAVE_POTATO, zh: "\u5FAE\u6CE2\u571F\u8C46", en: "Microwaved potato", sum: "\u571F\u8C46\u6D17\u51C0\u624E\u5B54\uFF0C\u5FAE\u6CE2 8 \u5206\u949F\u81F3\u8F6F", sumEn: "Potato washed and pricked, microwaved about 8 minutes until soft.", taste: "\u6DE1\u6DE1\u7684\u571F\u8C46\u9999\uFF0C\u7C89\u7CEF\uFF0C\u6CA1\u6709\u8C03\u5473\u3002", tasteEn: "A mild potato flavour, floury and soft, unseasoned.", c: "american", m: "steam", eq: ["microwave"], t: [3, 12], i: [st("potato", 270)] }),
   batchStaple({
     id: BABY_POTATOES,
-    zh: "蒸小土豆",
+    zh: "\u84B8\u5C0F\u571F\u8C46",
     en: "Steamed baby potatoes",
-    sum: "小土豆上锅蒸 20 分钟，拌橄榄油、烟熏红椒粉和盐",
+    sum: "\u5C0F\u571F\u8C46\u4E0A\u9505\u84B8 20 \u5206\u949F\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u70DF\u718F\u7EA2\u6912\u7C89\u548C\u76D0",
     sumEn: "Baby potatoes steamed 20 minutes, tossed with olive oil, smoked paprika and salt.",
-    taste: "带皮软糯，橄榄油和烟熏红椒粉带淡淡烟熏味，微咸。",
+    taste: "\u5E26\u76AE\u8F6F\u7CEF\uFF0C\u6A44\u6984\u6CB9\u548C\u70DF\u718F\u7EA2\u6912\u7C89\u5E26\u6DE1\u6DE1\u70DF\u718F\u5473\uFF0C\u5FAE\u54B8\u3002",
     tasteEn: "Soft, with the skin on, coated in olive oil, lightly salted, with a faint smoky paprika note.",
     c: "american",
     m: "steam",
     eq: ["steamer"],
     t: [5, 25],
     i: [st("baby_potato", 340), oi("olive_oil", 3), se("smoked_paprika", 1), se("salt", 0.3)],
-    routes: [route(["stove"], [5, 25], "小土豆冷水下锅煮开再煮 15 分钟，沥干，拌橄榄油、红椒粉和盐", "Baby potatoes brought to a boil from cold and simmered 15 minutes, drained, tossed with olive oil, smoked paprika and salt.")]
+    routes: [route(["stove"], [5, 25], "\u5C0F\u571F\u8C46\u51B7\u6C34\u4E0B\u9505\u716E\u5F00\u518D\u716E 15 \u5206\u949F\uFF0C\u6CA5\u5E72\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u7EA2\u6912\u7C89\u548C\u76D0", "Baby potatoes brought to a boil from cold and simmered 15 minutes, drained, tossed with olive oil, smoked paprika and salt.")]
   }),
   batchStaple({
     id: CORN,
-    zh: "蒸糯玉米",
+    zh: "\u84B8\u7CEF\u7389\u7C73",
     en: "Steamed waxy corn",
-    sum: "糯玉米带叶上锅蒸 20 分钟",
+    sum: "\u7CEF\u7389\u7C73\u5E26\u53F6\u4E0A\u9505\u84B8 20 \u5206\u949F",
     sumEn: "Waxy corn cobs steamed for 20 minutes.",
-    taste: "软糯微甜，有嚼劲，没有调味。",
+    taste: "\u8F6F\u7CEF\u5FAE\u751C\uFF0C\u6709\u56BC\u52B2\uFF0C\u6CA1\u6709\u8C03\u5473\u3002",
     tasteEn: "Soft, chewy and slightly sweet, unseasoned.",
     c: "chinese",
     m: "steam",
     eq: ["steamer"],
     t: [3, 25],
     i: [st("waxy_corn_cob", 121)],
-    routes: [route(["stove"], [3, 20], "糯玉米放进开水锅里煮 15 分钟", "Waxy corn cobs boiled in a pot of water for 15 minutes.")]
+    routes: [route(["stove"], [3, 20], "\u7CEF\u7389\u7C73\u653E\u8FDB\u5F00\u6C34\u9505\u91CC\u716E 15 \u5206\u949F", "Waxy corn cobs boiled in a pot of water for 15 minutes.")]
   })
 ];
 var SIDES = [
-  dish({ id: "steamed_broccoli_lemon", zh: "柠檬清蒸西兰花", en: "Steamed broccoli with lemon", sum: "冷冻西兰花上锅蒸 5 分钟，淋柠檬汁和橄榄油", sumEn: "Frozen broccoli steamed 5 minutes, dressed with lemon and olive oil.", taste: "清淡，柠檬的酸和橄榄油香，西兰花蒸软。", tasteEn: "Light, with lemon tang and olive oil; steamed soft broccoli.", role: "side", c: "mediterranean", m: "steam", eq: ["steamer"], t: [3, 8], i: [ve("frozen_broccoli", 150), se("lemon", 6), oi("olive_oil", 3), se("salt", 0.3)] }),
-  dish({ id: "garlic_bok_choy", zh: "蒜蓉炒上海青", en: "Stir-fried bok choy with garlic paste", sum: "上海青大火快炒，加蒜蓉酱和盐调味", sumEn: "Bok choy stir-fried hot with garlic paste and salt.", taste: "蒜香，微咸，上海青大火炒得脆嫩多汁。", tasteEn: "Garlicky and lightly salted; bok choy stir-fried hot, crisp and juicy.", role: "side", c: "chinese", m: "stir_fry", t: [5, 7], i: [ve("bok_choy", 160), se("garlic_paste", 2), co("canola_oil", 3), se("salt", 0.3)] }),
-  dish({ id: "oyster_broccoli", zh: "蚝油西兰花", en: "Blanched broccoli with oyster sauce", sum: "冷冻西兰花焯水沥干，淋蚝油和香油", sumEn: "Frozen broccoli blanched and drained, dressed with oyster sauce and sesame oil.", taste: "蚝油的咸鲜微甜，香油提香，西兰花焯过后软中带脆。", tasteEn: "Savoury, slightly sweet oyster sauce with sesame oil; blanched broccoli, tender with a little bite.", role: "side", c: "chinese", m: "greens", t: [5, 8], i: [ve("frozen_broccoli", 150), se("oyster_sauce", 2), oi("sesame_oil", 1.5)] }),
-  dish({ id: "goma_ae_spinach", zh: "芝麻酱拌菠菜", en: "Spinach with sesame dressing", sum: "冷冻菠菜解冻挤干，拌芝麻酱和酱油", sumEn: "Frozen spinach thawed and squeezed dry, mixed with sesame paste and soy sauce.", taste: "芝麻酱浓香，酱油带淡淡咸味，菠菜软。", tasteEn: "Rich sesame paste with a light soy saltiness; soft spinach.", role: "side", c: "japanese", m: "greens", t: [5, 8], i: [ve("frozen_spinach", 150), oi("sesame_paste", 6), se("light_soy_sauce", 1.5)] }),
-  dish({ id: "greek_cucumber_tomato_salad", zh: "希腊风黄瓜番茄沙拉", en: "Greek-style cucumber and tomato salad", sum: "黄瓜、番茄、红洋葱切块，撒牛至，淋橄榄油和柠檬汁", sumEn: "Cucumber, tomato and red onion cut up, sprinkled with oregano and dressed with oil and lemon.", taste: "酸爽，柠檬汁和橄榄油拌着，牛至带草香，黄瓜番茄脆而多汁，红洋葱微辛。", tasteEn: "Fresh and tart with lemon and olive oil, herby oregano, crisp juicy cucumber and tomato, and a little sharp red onion.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [6, 6], i: [ve("cucumber", 75), ve("tomato", 65), ve("red_onion", 10), oi("olive_oil", 3), se("dried_oregano", 0.5), se("lemon", 5)] }),
-  dish({ id: "steamed_pumpkin_soy", zh: "酱油蒸南瓜块", en: "Steamed pumpkin with soy sauce", sum: "南瓜切块上锅蒸 10 分钟，拌酱油和香油", sumEn: "Pumpkin cubes steamed 10 minutes, tossed with soy sauce and sesame oil.", taste: "南瓜蒸软后自带甜味，粉糯，酱油淡咸，香油带香。", tasteEn: "Steamed pumpkin is naturally sweet and soft; light soy saltiness and a little sesame oil.", role: "side", c: "chinese", m: "steam", eq: ["steamer"], t: [3, 13], i: [ve("pumpkin", 160), se("reduced_salt_soy_sauce", 2), oi("sesame_oil", 1.5)] }),
-  dish({ id: "fresh_salsa_salad", zh: "青柠番茄碎（salsa）", en: "Fresh tomato salsa with lime", sum: "番茄、洋葱、黄瓜切小丁，拌青柠汁和盐", sumEn: "Tomato, onion and cucumber diced and mixed with lime juice and salt.", taste: "青柠的酸，番茄洋葱黄瓜切成小丁，生吃，清爽多汁，咸味淡。", tasteEn: "Lime tang with diced tomato, onion and cucumber, raw, fresh and juicy; lightly salted.", role: "side", c: "mexican", m: "salad", eq: [], t: [6, 6], i: [ve("tomato", 110), ve("red_onion", 20), ve("cucumber", 30), se("lime", 8), se("salt", 0.3)] }),
-  dish({ id: "sauteed_zucchini_lemon", zh: "柠檬炒西葫芦", en: "Sauteed zucchini with lemon", sum: "西葫芦切片用油炒软，加柠檬汁和意式香草", sumEn: "Zucchini slices sauteed soft in a little oil, finished with lemon and Italian herbs.", taste: "西葫芦炒软后清甜，柠檬汁带酸，意式香草味。", tasteEn: "Sauteed zucchini is soft and mildly sweet, with lemon tang and Italian herbs.", role: "side", c: "italian", m: "stir_fry", t: [6, 8], i: [ve("zucchini", 150), co("olive_oil", 4), se("italian_seasoning", 1), se("lemon", 4), se("salt", 0.3)] }),
-  dish({ id: "lemon_green_beans_almond", zh: "杏仁柠檬四季豆", en: "Microwaved green beans with almonds", sum: "冷冻四季豆微波加热 3 分钟，拌柠檬汁和盐，撒杏仁", sumEn: "Frozen green beans microwaved 3 minutes, tossed with lemon and salt, topped with almonds.", taste: "柠檬的酸，微咸，四季豆微波后偏软，杏仁脆。", tasteEn: "Lemon tang and a little salt; microwaved green beans are fairly soft, with crunchy almonds.", role: "side", c: "american", m: "microwave", eq: ["microwave"], t: [4, 7], i: [ve("frozen_green_beans", 150), tp("almonds", 6), se("lemon", 5), se("salt", 0.3)] }),
-  dish({ id: "microwave_spinach_sesame", zh: "微波菠菜拌芝麻", en: "Microwaved spinach with sesame", sum: "冷冻菠菜微波加热 4 分钟，挤干水，拌酱油、香油和芝麻", sumEn: "Frozen spinach microwaved 4 minutes and squeezed dry, mixed with soy sauce, sesame oil and sesame seeds.", taste: "酱油、香油和芝麻的香，菠菜软，咸味淡。", tasteEn: "Soy sauce, sesame oil and sesame seeds; soft spinach, lightly salted.", role: "side", c: "japanese", m: "microwave", eq: ["microwave"], t: [4, 8], i: [ve("frozen_spinach", 150), oi("sesame_seeds", 4), oi("sesame_oil", 1), se("reduced_salt_soy_sauce", 2)] }),
-  dish({ id: "quick_garlic_spinach", zh: "蒜蓉快炒菠菜", en: "Quick stir-fried spinach with garlic paste", sum: "菠菜大火快炒 2 分钟，加蒜蓉酱和盐调味", sumEn: "Spinach stir-fried hot for 2 minutes with garlic paste and salt.", taste: "蒜香，微咸，菠菜快炒后软嫩出水。", tasteEn: "Garlicky and lightly salted; quick-fried spinach is soft and a little watery.", role: "side", c: "chinese", m: "stir_fry", t: [4, 6], i: [ve("spinach", 160), se("garlic_paste", 2), co("canola_oil", 3), se("salt", 0.3)] }),
+  dish({ id: "steamed_broccoli_lemon", zh: "\u67E0\u6AAC\u6E05\u84B8\u897F\u5170\u82B1", en: "Steamed broccoli with lemon", sum: "\u51B7\u51BB\u897F\u5170\u82B1\u4E0A\u9505\u84B8 5 \u5206\u949F\uFF0C\u6DCB\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9", sumEn: "Frozen broccoli steamed 5 minutes, dressed with lemon and olive oil.", taste: "\u6E05\u6DE1\uFF0C\u67E0\u6AAC\u7684\u9178\u548C\u6A44\u6984\u6CB9\u9999\uFF0C\u897F\u5170\u82B1\u84B8\u8F6F\u3002", tasteEn: "Light, with lemon tang and olive oil; steamed soft broccoli.", role: "side", c: "mediterranean", m: "steam", eq: ["steamer"], t: [3, 8], i: [ve("frozen_broccoli", 150), se("lemon", 6), oi("olive_oil", 3), se("salt", 0.3)] }),
+  dish({ id: "garlic_bok_choy", zh: "\u849C\u84C9\u7092\u4E0A\u6D77\u9752", en: "Stir-fried bok choy with garlic paste", sum: "\u4E0A\u6D77\u9752\u5927\u706B\u5FEB\u7092\uFF0C\u52A0\u849C\u84C9\u9171\u548C\u76D0\u8C03\u5473", sumEn: "Bok choy stir-fried hot with garlic paste and salt.", taste: "\u849C\u9999\uFF0C\u5FAE\u54B8\uFF0C\u4E0A\u6D77\u9752\u5927\u706B\u7092\u5F97\u8106\u5AE9\u591A\u6C41\u3002", tasteEn: "Garlicky and lightly salted; bok choy stir-fried hot, crisp and juicy.", role: "side", c: "chinese", m: "stir_fry", t: [5, 7], i: [ve("bok_choy", 160), se("garlic_paste", 2), co("canola_oil", 3), se("salt", 0.3)] }),
+  dish({ id: "oyster_broccoli", zh: "\u869D\u6CB9\u897F\u5170\u82B1", en: "Blanched broccoli with oyster sauce", sum: "\u51B7\u51BB\u897F\u5170\u82B1\u712F\u6C34\u6CA5\u5E72\uFF0C\u6DCB\u869D\u6CB9\u548C\u9999\u6CB9", sumEn: "Frozen broccoli blanched and drained, dressed with oyster sauce and sesame oil.", taste: "\u869D\u6CB9\u7684\u54B8\u9C9C\u5FAE\u751C\uFF0C\u9999\u6CB9\u63D0\u9999\uFF0C\u897F\u5170\u82B1\u712F\u8FC7\u540E\u8F6F\u4E2D\u5E26\u8106\u3002", tasteEn: "Savoury, slightly sweet oyster sauce with sesame oil; blanched broccoli, tender with a little bite.", role: "side", c: "chinese", m: "greens", t: [5, 8], i: [ve("frozen_broccoli", 150), se("oyster_sauce", 2), oi("sesame_oil", 1.5)] }),
+  dish({ id: "goma_ae_spinach", zh: "\u829D\u9EBB\u9171\u62CC\u83E0\u83DC", en: "Spinach with sesame dressing", sum: "\u51B7\u51BB\u83E0\u83DC\u89E3\u51BB\u6324\u5E72\uFF0C\u62CC\u829D\u9EBB\u9171\u548C\u9171\u6CB9", sumEn: "Frozen spinach thawed and squeezed dry, mixed with sesame paste and soy sauce.", taste: "\u829D\u9EBB\u9171\u6D53\u9999\uFF0C\u9171\u6CB9\u5E26\u6DE1\u6DE1\u54B8\u5473\uFF0C\u83E0\u83DC\u8F6F\u3002", tasteEn: "Rich sesame paste with a light soy saltiness; soft spinach.", role: "side", c: "japanese", m: "greens", t: [5, 8], i: [ve("frozen_spinach", 150), oi("sesame_paste", 6), se("light_soy_sauce", 1.5)] }),
+  dish({ id: "greek_cucumber_tomato_salad", zh: "\u5E0C\u814A\u98CE\u9EC4\u74DC\u756A\u8304\u6C99\u62C9", en: "Greek-style cucumber and tomato salad", sum: "\u9EC4\u74DC\u3001\u756A\u8304\u3001\u7EA2\u6D0B\u8471\u5207\u5757\uFF0C\u6492\u725B\u81F3\uFF0C\u6DCB\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41", sumEn: "Cucumber, tomato and red onion cut up, sprinkled with oregano and dressed with oil and lemon.", taste: "\u9178\u723D\uFF0C\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9\u62CC\u7740\uFF0C\u725B\u81F3\u5E26\u8349\u9999\uFF0C\u9EC4\u74DC\u756A\u8304\u8106\u800C\u591A\u6C41\uFF0C\u7EA2\u6D0B\u8471\u5FAE\u8F9B\u3002", tasteEn: "Fresh and tart with lemon and olive oil, herby oregano, crisp juicy cucumber and tomato, and a little sharp red onion.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [6, 6], i: [ve("cucumber", 75), ve("tomato", 65), ve("red_onion", 10), oi("olive_oil", 3), se("dried_oregano", 0.5), se("lemon", 5)] }),
+  dish({ id: "steamed_pumpkin_soy", zh: "\u9171\u6CB9\u84B8\u5357\u74DC\u5757", en: "Steamed pumpkin with soy sauce", sum: "\u5357\u74DC\u5207\u5757\u4E0A\u9505\u84B8 10 \u5206\u949F\uFF0C\u62CC\u9171\u6CB9\u548C\u9999\u6CB9", sumEn: "Pumpkin cubes steamed 10 minutes, tossed with soy sauce and sesame oil.", taste: "\u5357\u74DC\u84B8\u8F6F\u540E\u81EA\u5E26\u751C\u5473\uFF0C\u7C89\u7CEF\uFF0C\u9171\u6CB9\u6DE1\u54B8\uFF0C\u9999\u6CB9\u5E26\u9999\u3002", tasteEn: "Steamed pumpkin is naturally sweet and soft; light soy saltiness and a little sesame oil.", role: "side", c: "chinese", m: "steam", eq: ["steamer"], t: [3, 13], i: [ve("pumpkin", 160), se("reduced_salt_soy_sauce", 2), oi("sesame_oil", 1.5)] }),
+  dish({ id: "fresh_salsa_salad", zh: "\u9752\u67E0\u756A\u8304\u788E\uFF08salsa\uFF09", en: "Fresh tomato salsa with lime", sum: "\u756A\u8304\u3001\u6D0B\u8471\u3001\u9EC4\u74DC\u5207\u5C0F\u4E01\uFF0C\u62CC\u9752\u67E0\u6C41\u548C\u76D0", sumEn: "Tomato, onion and cucumber diced and mixed with lime juice and salt.", taste: "\u9752\u67E0\u7684\u9178\uFF0C\u756A\u8304\u6D0B\u8471\u9EC4\u74DC\u5207\u6210\u5C0F\u4E01\uFF0C\u751F\u5403\uFF0C\u6E05\u723D\u591A\u6C41\uFF0C\u54B8\u5473\u6DE1\u3002", tasteEn: "Lime tang with diced tomato, onion and cucumber, raw, fresh and juicy; lightly salted.", role: "side", c: "mexican", m: "salad", eq: [], t: [6, 6], i: [ve("tomato", 110), ve("red_onion", 20), ve("cucumber", 30), se("lime", 8), se("salt", 0.3)] }),
+  dish({ id: "sauteed_zucchini_lemon", zh: "\u67E0\u6AAC\u7092\u897F\u846B\u82A6", en: "Sauteed zucchini with lemon", sum: "\u897F\u846B\u82A6\u5207\u7247\u7528\u6CB9\u7092\u8F6F\uFF0C\u52A0\u67E0\u6AAC\u6C41\u548C\u610F\u5F0F\u9999\u8349", sumEn: "Zucchini slices sauteed soft in a little oil, finished with lemon and Italian herbs.", taste: "\u897F\u846B\u82A6\u7092\u8F6F\u540E\u6E05\u751C\uFF0C\u67E0\u6AAC\u6C41\u5E26\u9178\uFF0C\u610F\u5F0F\u9999\u8349\u5473\u3002", tasteEn: "Sauteed zucchini is soft and mildly sweet, with lemon tang and Italian herbs.", role: "side", c: "italian", m: "stir_fry", t: [6, 8], i: [ve("zucchini", 150), co("olive_oil", 4), se("italian_seasoning", 1), se("lemon", 4), se("salt", 0.3)] }),
+  dish({ id: "lemon_green_beans_almond", zh: "\u674F\u4EC1\u67E0\u6AAC\u56DB\u5B63\u8C46", en: "Microwaved green beans with almonds", sum: "\u51B7\u51BB\u56DB\u5B63\u8C46\u5FAE\u6CE2\u52A0\u70ED 3 \u5206\u949F\uFF0C\u62CC\u67E0\u6AAC\u6C41\u548C\u76D0\uFF0C\u6492\u674F\u4EC1", sumEn: "Frozen green beans microwaved 3 minutes, tossed with lemon and salt, topped with almonds.", taste: "\u67E0\u6AAC\u7684\u9178\uFF0C\u5FAE\u54B8\uFF0C\u56DB\u5B63\u8C46\u5FAE\u6CE2\u540E\u504F\u8F6F\uFF0C\u674F\u4EC1\u8106\u3002", tasteEn: "Lemon tang and a little salt; microwaved green beans are fairly soft, with crunchy almonds.", role: "side", c: "american", m: "microwave", eq: ["microwave"], t: [4, 7], i: [ve("frozen_green_beans", 150), tp("almonds", 6), se("lemon", 5), se("salt", 0.3)] }),
+  dish({ id: "microwave_spinach_sesame", zh: "\u5FAE\u6CE2\u83E0\u83DC\u62CC\u829D\u9EBB", en: "Microwaved spinach with sesame", sum: "\u51B7\u51BB\u83E0\u83DC\u5FAE\u6CE2\u52A0\u70ED 4 \u5206\u949F\uFF0C\u6324\u5E72\u6C34\uFF0C\u62CC\u9171\u6CB9\u3001\u9999\u6CB9\u548C\u829D\u9EBB", sumEn: "Frozen spinach microwaved 4 minutes and squeezed dry, mixed with soy sauce, sesame oil and sesame seeds.", taste: "\u9171\u6CB9\u3001\u9999\u6CB9\u548C\u829D\u9EBB\u7684\u9999\uFF0C\u83E0\u83DC\u8F6F\uFF0C\u54B8\u5473\u6DE1\u3002", tasteEn: "Soy sauce, sesame oil and sesame seeds; soft spinach, lightly salted.", role: "side", c: "japanese", m: "microwave", eq: ["microwave"], t: [4, 8], i: [ve("frozen_spinach", 150), oi("sesame_seeds", 4), oi("sesame_oil", 1), se("reduced_salt_soy_sauce", 2)] }),
+  dish({ id: "quick_garlic_spinach", zh: "\u849C\u84C9\u5FEB\u7092\u83E0\u83DC", en: "Quick stir-fried spinach with garlic paste", sum: "\u83E0\u83DC\u5927\u706B\u5FEB\u7092 2 \u5206\u949F\uFF0C\u52A0\u849C\u84C9\u9171\u548C\u76D0\u8C03\u5473", sumEn: "Spinach stir-fried hot for 2 minutes with garlic paste and salt.", taste: "\u849C\u9999\uFF0C\u5FAE\u54B8\uFF0C\u83E0\u83DC\u5FEB\u7092\u540E\u8F6F\u5AE9\u51FA\u6C34\u3002", tasteEn: "Garlicky and lightly salted; quick-fried spinach is soft and a little watery.", role: "side", c: "chinese", m: "stir_fry", t: [4, 6], i: [ve("spinach", 160), se("garlic_paste", 2), co("canola_oil", 3), se("salt", 0.3)] }),
   dish({
     id: "steamed_carrot_coins",
-    zh: "清蒸胡萝卜片",
+    zh: "\u6E05\u84B8\u80E1\u841D\u535C\u7247",
     en: "Steamed carrot coins",
-    sum: "胡萝卜切厚片上锅蒸 10 分钟，拌橄榄油、少许盐和黑胡椒",
+    sum: "\u80E1\u841D\u535C\u5207\u539A\u7247\u4E0A\u9505\u84B8 10 \u5206\u949F\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u5C11\u8BB8\u76D0\u548C\u9ED1\u80E1\u6912",
     sumEn: "Carrot cut into thick coins and steamed 10 minutes, tossed with olive oil, a pinch of salt and black pepper.",
-    taste: "胡萝卜自带的甜，橄榄油和黑胡椒提味，蒸软。",
+    taste: "\u80E1\u841D\u535C\u81EA\u5E26\u7684\u751C\uFF0C\u6A44\u6984\u6CB9\u548C\u9ED1\u80E1\u6912\u63D0\u5473\uFF0C\u84B8\u8F6F\u3002",
     tasteEn: "The natural sweetness of carrot with olive oil and black pepper; steamed soft.",
     role: "side",
     c: "american",
@@ -4970,21 +4936,21 @@ var SIDES = [
     eq: ["steamer"],
     t: [3, 13],
     i: [ve("carrot", 150), oi("olive_oil", 3), se("salt", 0.1), se("ground_black_pepper", 0.3)],
-    routes: [route(["microwave"], [3, 8], "胡萝卜切厚片加一勺水，盖上微波 5 分钟，拌橄榄油、盐和黑胡椒", "Carrot coins with a spoon of water, covered and microwaved 5 minutes, tossed with olive oil, salt and black pepper.")]
+    routes: [route(["microwave"], [3, 8], "\u80E1\u841D\u535C\u5207\u539A\u7247\u52A0\u4E00\u52FA\u6C34\uFF0C\u76D6\u4E0A\u5FAE\u6CE2 5 \u5206\u949F\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u76D0\u548C\u9ED1\u80E1\u6912", "Carrot coins with a spoon of water, covered and microwaved 5 minutes, tossed with olive oil, salt and black pepper.")]
   }),
-  dish({ id: "soy_green_beans_microwave", zh: "酱油四季豆", en: "Microwaved green beans with soy sauce", sum: "冷冻四季豆微波加热 4 分钟，拌酱油和香油", sumEn: "Frozen green beans microwaved 4 minutes, tossed with soy sauce and sesame oil.", taste: "酱油的咸香，香油提香，四季豆微波后偏软。", tasteEn: "Salty soy and sesame oil; microwaved green beans are fairly soft.", role: "side", c: "chinese", m: "microwave", eq: ["microwave"], t: [3, 7], i: [ve("frozen_green_beans", 150), se("reduced_salt_soy_sauce", 3), oi("sesame_oil", 1.5)] }),
-  dish({ id: "tomato_cucumber_salad", zh: "番茄黄瓜沙拉", en: "Tomato and cucumber salad", sum: "番茄和黄瓜切块，拌橄榄油、米醋和盐，不用开火", sumEn: "Tomato and cucumber cut up and tossed with olive oil, rice vinegar and salt; no cooking.", taste: "微酸清爽，米醋和橄榄油拌着，番茄黄瓜多汁。", tasteEn: "Fresh and lightly sour with rice vinegar and olive oil; juicy tomato and cucumber.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [4, 4], i: [ve("tomato", 100), ve("cucumber", 50), oi("olive_oil", 3), se("rice_vinegar", 6), se("salt", 0.3)] }),
-  dish({ id: "purple_cabbage_vinegar", zh: "醋拌紫甘蓝丝", en: "Shredded purple cabbage with vinegar", sum: "紫甘蓝和胡萝卜切丝，拌米醋、橄榄油和盐，不用开火", sumEn: "Purple cabbage and carrot shredded and tossed with rice vinegar, olive oil and salt; no cooking.", taste: "偏酸，紫甘蓝脆，胡萝卜丝带点甜，米醋和橄榄油拌着。", tasteEn: "Fairly sour with crunchy red cabbage and a little sweet carrot, dressed in rice vinegar and olive oil.", role: "side", c: "american", m: "salad", eq: [], t: [5, 5], i: [ve("red_cabbage", 130), ve("carrot", 25), oi("olive_oil", 3), se("rice_vinegar", 8), se("salt", 0.3)] }),
-  dish({ id: "romaine_cherry_tomato_salad", zh: "生菜小番茄沙拉", en: "Romaine and cherry tomato salad", sum: "罗马生菜撕块，加对半切的小番茄，拌橄榄油和柠檬汁，不用开火", sumEn: "Romaine torn up with halved cherry tomatoes, tossed with olive oil and lemon juice; no cooking.", taste: "柠檬汁带酸，罗马生菜脆，小番茄多汁，橄榄油拌着。", tasteEn: "Lemon tang, crisp romaine and juicy cherry tomatoes dressed with olive oil.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [4, 4], i: [ve("romaine", 100), ve("cherry_tomato", 60), oi("olive_oil", 3), se("lemon", 6), se("salt", 0.3)] })
+  dish({ id: "soy_green_beans_microwave", zh: "\u9171\u6CB9\u56DB\u5B63\u8C46", en: "Microwaved green beans with soy sauce", sum: "\u51B7\u51BB\u56DB\u5B63\u8C46\u5FAE\u6CE2\u52A0\u70ED 4 \u5206\u949F\uFF0C\u62CC\u9171\u6CB9\u548C\u9999\u6CB9", sumEn: "Frozen green beans microwaved 4 minutes, tossed with soy sauce and sesame oil.", taste: "\u9171\u6CB9\u7684\u54B8\u9999\uFF0C\u9999\u6CB9\u63D0\u9999\uFF0C\u56DB\u5B63\u8C46\u5FAE\u6CE2\u540E\u504F\u8F6F\u3002", tasteEn: "Salty soy and sesame oil; microwaved green beans are fairly soft.", role: "side", c: "chinese", m: "microwave", eq: ["microwave"], t: [3, 7], i: [ve("frozen_green_beans", 150), se("reduced_salt_soy_sauce", 3), oi("sesame_oil", 1.5)] }),
+  dish({ id: "tomato_cucumber_salad", zh: "\u756A\u8304\u9EC4\u74DC\u6C99\u62C9", en: "Tomato and cucumber salad", sum: "\u756A\u8304\u548C\u9EC4\u74DC\u5207\u5757\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u7C73\u918B\u548C\u76D0\uFF0C\u4E0D\u7528\u5F00\u706B", sumEn: "Tomato and cucumber cut up and tossed with olive oil, rice vinegar and salt; no cooking.", taste: "\u5FAE\u9178\u6E05\u723D\uFF0C\u7C73\u918B\u548C\u6A44\u6984\u6CB9\u62CC\u7740\uFF0C\u756A\u8304\u9EC4\u74DC\u591A\u6C41\u3002", tasteEn: "Fresh and lightly sour with rice vinegar and olive oil; juicy tomato and cucumber.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [4, 4], i: [ve("tomato", 100), ve("cucumber", 50), oi("olive_oil", 3), se("rice_vinegar", 6), se("salt", 0.3)] }),
+  dish({ id: "purple_cabbage_vinegar", zh: "\u918B\u62CC\u7D2B\u7518\u84DD\u4E1D", en: "Shredded purple cabbage with vinegar", sum: "\u7D2B\u7518\u84DD\u548C\u80E1\u841D\u535C\u5207\u4E1D\uFF0C\u62CC\u7C73\u918B\u3001\u6A44\u6984\u6CB9\u548C\u76D0\uFF0C\u4E0D\u7528\u5F00\u706B", sumEn: "Purple cabbage and carrot shredded and tossed with rice vinegar, olive oil and salt; no cooking.", taste: "\u504F\u9178\uFF0C\u7D2B\u7518\u84DD\u8106\uFF0C\u80E1\u841D\u535C\u4E1D\u5E26\u70B9\u751C\uFF0C\u7C73\u918B\u548C\u6A44\u6984\u6CB9\u62CC\u7740\u3002", tasteEn: "Fairly sour with crunchy red cabbage and a little sweet carrot, dressed in rice vinegar and olive oil.", role: "side", c: "american", m: "salad", eq: [], t: [5, 5], i: [ve("red_cabbage", 130), ve("carrot", 25), oi("olive_oil", 3), se("rice_vinegar", 8), se("salt", 0.3)] }),
+  dish({ id: "romaine_cherry_tomato_salad", zh: "\u751F\u83DC\u5C0F\u756A\u8304\u6C99\u62C9", en: "Romaine and cherry tomato salad", sum: "\u7F57\u9A6C\u751F\u83DC\u6495\u5757\uFF0C\u52A0\u5BF9\u534A\u5207\u7684\u5C0F\u756A\u8304\uFF0C\u62CC\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41\uFF0C\u4E0D\u7528\u5F00\u706B", sumEn: "Romaine torn up with halved cherry tomatoes, tossed with olive oil and lemon juice; no cooking.", taste: "\u67E0\u6AAC\u6C41\u5E26\u9178\uFF0C\u7F57\u9A6C\u751F\u83DC\u8106\uFF0C\u5C0F\u756A\u8304\u591A\u6C41\uFF0C\u6A44\u6984\u6CB9\u62CC\u7740\u3002", tasteEn: "Lemon tang, crisp romaine and juicy cherry tomatoes dressed with olive oil.", role: "side", c: "mediterranean", m: "salad", eq: [], t: [4, 4], i: [ve("romaine", 100), ve("cherry_tomato", 60), oi("olive_oil", 3), se("lemon", 6), se("salt", 0.3)] })
 ];
 var BREAKFASTS = [
   dish({
     id: "milk_toast_boiled_egg",
-    zh: "牛奶全麦吐司水煮蛋",
+    zh: "\u725B\u5976\u5168\u9EA6\u5410\u53F8\u6C34\u716E\u86CB",
     en: "Milk, whole-wheat toast and a boiled egg",
-    sum: "鸡蛋煮 8 分钟，两片吐司在平底锅煎热，牛奶倒杯即可",
+    sum: "\u9E21\u86CB\u716E 8 \u5206\u949F\uFF0C\u4E24\u7247\u5410\u53F8\u5728\u5E73\u5E95\u9505\u714E\u70ED\uFF0C\u725B\u5976\u5012\u676F\u5373\u53EF",
     sumEn: "Boil the egg 8 minutes, pan-toast two slices of bread, pour the milk.",
-    taste: "清淡，全麦吐司煎热后微脆，水煮蛋味淡，配一杯牛奶。",
+    taste: "\u6E05\u6DE1\uFF0C\u5168\u9EA6\u5410\u53F8\u714E\u70ED\u540E\u5FAE\u8106\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\uFF0C\u914D\u4E00\u676F\u725B\u5976\u3002",
     tasteEn: "Plain: whole-wheat toast pan-warmed and slightly crisp, a boiled egg and a glass of milk.",
     role: "breakfast",
     c: "american",
@@ -4995,11 +4961,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "soy_milk_bun_tea_egg",
-    zh: "豆浆馒头茶叶蛋",
+    zh: "\u8C46\u6D46\u9992\u5934\u8336\u53F6\u86CB",
     en: "Soy milk, steamed bun and tea egg",
-    sum: "馒头上锅蒸热，配现成的茶叶蛋、豆浆和橘子",
+    sum: "\u9992\u5934\u4E0A\u9505\u84B8\u70ED\uFF0C\u914D\u73B0\u6210\u7684\u8336\u53F6\u86CB\u3001\u8C46\u6D46\u548C\u6A58\u5B50",
     sumEn: "Steam the bun until hot; serve with a ready tea egg, soy milk and a mandarin.",
-    taste: "馒头松软微甜，茶叶蛋咸香带茶味，豆浆有豆香，橘子酸甜。",
+    taste: "\u9992\u5934\u677E\u8F6F\u5FAE\u751C\uFF0C\u8336\u53F6\u86CB\u54B8\u9999\u5E26\u8336\u5473\uFF0C\u8C46\u6D46\u6709\u8C46\u9999\uFF0C\u6A58\u5B50\u9178\u751C\u3002",
     tasteEn: "Soft, faintly sweet bun, a salty tea egg with a tea aroma, soy milk with a beany taste and a sweet-tart mandarin.",
     role: "breakfast",
     c: "chinese",
@@ -5010,11 +4976,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "yogurt_blueberry_toast_egg",
-    zh: "酸奶蓝莓吐司水煮蛋",
+    zh: "\u9178\u5976\u84DD\u8393\u5410\u53F8\u6C34\u716E\u86CB",
     en: "Yogurt with blueberries, toast and a boiled egg",
-    sum: "鸡蛋煮 8 分钟，吐司在平底锅煎热，酸奶拌蓝莓",
+    sum: "\u9E21\u86CB\u716E 8 \u5206\u949F\uFF0C\u5410\u53F8\u5728\u5E73\u5E95\u9505\u714E\u70ED\uFF0C\u9178\u5976\u62CC\u84DD\u8393",
     sumEn: "Boil the egg 8 minutes, pan-toast the bread, stir blueberries into the yogurt.",
-    taste: "酸奶微酸，蓝莓酸甜，吐司煎热，水煮蛋味淡。",
+    taste: "\u9178\u5976\u5FAE\u9178\uFF0C\u84DD\u8393\u9178\u751C\uFF0C\u5410\u53F8\u714E\u70ED\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\u3002",
     tasteEn: "Mildly sour yogurt with sweet-tart blueberries, warm toast and a plain boiled egg.",
     role: "breakfast",
     c: "american",
@@ -5025,11 +4991,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "milk_oats_banana",
-    zh: "牛奶燕麦片香蕉水煮蛋",
+    zh: "\u725B\u5976\u71D5\u9EA6\u7247\u9999\u8549\u6C34\u716E\u86CB",
     en: "Milk, oat cereal, banana and a boiled egg",
-    sum: "鸡蛋煮 8 分钟，燕麦片倒进牛奶泡软，切香蕉片放上面",
+    sum: "\u9E21\u86CB\u716E 8 \u5206\u949F\uFF0C\u71D5\u9EA6\u7247\u5012\u8FDB\u725B\u5976\u6CE1\u8F6F\uFF0C\u5207\u9999\u8549\u7247\u653E\u4E0A\u9762",
     sumEn: "Boil the egg 8 minutes, soak the oats in milk and top with sliced banana.",
-    taste: "燕麦泡软后软糯，香蕉带甜，水煮蛋味淡，整体清淡。",
+    taste: "\u71D5\u9EA6\u6CE1\u8F6F\u540E\u8F6F\u7CEF\uFF0C\u9999\u8549\u5E26\u751C\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\uFF0C\u6574\u4F53\u6E05\u6DE1\u3002",
     tasteEn: "Oats softened in milk, sweet banana and a plain boiled egg; a light breakfast.",
     role: "breakfast",
     c: "american",
@@ -5040,11 +5006,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "microwave_egg_cheese_tortilla",
-    zh: "鸡蛋奶酪玉米饼卷",
+    zh: "\u9E21\u86CB\u5976\u916A\u7389\u7C73\u997C\u5377",
     en: "Scrambled egg and cheese tortilla",
-    sum: "鸡蛋打散微波 1 分半炒熟，和奶酪片、番茄一起卷进玉米饼",
+    sum: "\u9E21\u86CB\u6253\u6563\u5FAE\u6CE2 1 \u5206\u534A\u7092\u719F\uFF0C\u548C\u5976\u916A\u7247\u3001\u756A\u8304\u4E00\u8D77\u5377\u8FDB\u7389\u7C73\u997C",
     sumEn: "Microwave the beaten egg 90 seconds, then roll it with cheese and tomato in corn tortillas.",
-    taste: "鸡蛋软嫩咸香，奶酪片带奶香，番茄微酸，玉米饼包着吃。",
+    taste: "\u9E21\u86CB\u8F6F\u5AE9\u54B8\u9999\uFF0C\u5976\u916A\u7247\u5E26\u5976\u9999\uFF0C\u756A\u8304\u5FAE\u9178\uFF0C\u7389\u7C73\u997C\u5305\u7740\u5403\u3002",
     tasteEn: "Soft salty scrambled egg, creamy cheese and slightly tart tomato in a corn tortilla.",
     role: "breakfast",
     c: "mexican",
@@ -5055,11 +5021,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "yogurt_oats_blueberry_walnut",
-    zh: "希腊酸奶燕麦蓝莓核桃",
+    zh: "\u5E0C\u814A\u9178\u5976\u71D5\u9EA6\u84DD\u8393\u6838\u6843",
     en: "Greek yogurt, oats, blueberries and walnuts",
-    sum: "燕麦片拌进希腊酸奶，放上蓝莓和核桃碎，不用开火",
+    sum: "\u71D5\u9EA6\u7247\u62CC\u8FDB\u5E0C\u814A\u9178\u5976\uFF0C\u653E\u4E0A\u84DD\u8393\u548C\u6838\u6843\u788E\uFF0C\u4E0D\u7528\u5F00\u706B",
     sumEn: "Stir oats into Greek yogurt and top with blueberries and chopped walnuts; no cooking.",
-    taste: "希腊酸奶浓稠微酸，燕麦软，蓝莓酸甜，核桃脆，没有加糖。",
+    taste: "\u5E0C\u814A\u9178\u5976\u6D53\u7A20\u5FAE\u9178\uFF0C\u71D5\u9EA6\u8F6F\uFF0C\u84DD\u8393\u9178\u751C\uFF0C\u6838\u6843\u8106\uFF0C\u6CA1\u6709\u52A0\u7CD6\u3002",
     tasteEn: "Thick, mildly sour Greek yogurt with soft oats, sweet-tart blueberries and crunchy walnuts; no added sugar.",
     role: "breakfast",
     c: "american",
@@ -5070,11 +5036,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "pita_egg_yogurt_tomato",
-    zh: "口袋饼水煮蛋酸奶小番茄",
+    zh: "\u53E3\u888B\u997C\u6C34\u716E\u86CB\u9178\u5976\u5C0F\u756A\u8304",
     en: "Pita with a boiled egg, Greek yogurt and cherry tomatoes",
-    sum: "鸡蛋煮 8 分钟，口袋饼切开，配希腊酸奶和小番茄",
+    sum: "\u9E21\u86CB\u716E 8 \u5206\u949F\uFF0C\u53E3\u888B\u997C\u5207\u5F00\uFF0C\u914D\u5E0C\u814A\u9178\u5976\u548C\u5C0F\u756A\u8304",
     sumEn: "Boil the egg 8 minutes; serve with sliced pita, Greek yogurt and cherry tomatoes.",
-    taste: "希腊酸奶微酸，口袋饼软，水煮蛋味淡，小番茄多汁，橄榄油提香。",
+    taste: "\u5E0C\u814A\u9178\u5976\u5FAE\u9178\uFF0C\u53E3\u888B\u997C\u8F6F\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\uFF0C\u5C0F\u756A\u8304\u591A\u6C41\uFF0C\u6A44\u6984\u6CB9\u63D0\u9999\u3002",
     tasteEn: "Mildly sour Greek yogurt, soft pita, a plain boiled egg, juicy cherry tomatoes and a little olive oil.",
     role: "breakfast",
     c: "mediterranean",
@@ -5084,11 +5050,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "miso_egg_soup_rice_ball_egg",
-    zh: "味噌蛋花汤饭团水煮蛋",
+    zh: "\u5473\u564C\u86CB\u82B1\u6C64\u996D\u56E2\u6C34\u716E\u86CB",
     en: "Miso egg-drop soup, rice ball and a boiled egg",
-    sum: "热水化开味噌煮开，淋入蛋液成蛋花，米饭捏成饭团裹海苔，再配水煮蛋",
+    sum: "\u70ED\u6C34\u5316\u5F00\u5473\u564C\u716E\u5F00\uFF0C\u6DCB\u5165\u86CB\u6DB2\u6210\u86CB\u82B1\uFF0C\u7C73\u996D\u634F\u6210\u996D\u56E2\u88F9\u6D77\u82D4\uFF0C\u518D\u914D\u6C34\u716E\u86CB",
     sumEn: "Dissolve miso in hot water, drop in beaten egg for egg-drop soup; shape rice into a ball wrapped in nori; serve with a boiled egg.",
-    taste: "味噌汤咸鲜，蛋花软，饭团裹海苔咸香，水煮蛋味淡。",
+    taste: "\u5473\u564C\u6C64\u54B8\u9C9C\uFF0C\u86CB\u82B1\u8F6F\uFF0C\u996D\u56E2\u88F9\u6D77\u82D4\u54B8\u9999\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\u3002",
     tasteEn: "Salty-savoury miso soup with soft egg ribbons, a nori-wrapped rice ball and a plain boiled egg.",
     role: "breakfast",
     c: "japanese",
@@ -5098,11 +5064,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "chicken_wrap_milk",
-    zh: "鸡胸肉口袋饼配牛奶",
+    zh: "\u9E21\u80F8\u8089\u53E3\u888B\u997C\u914D\u725B\u5976",
     en: "Chicken pita with milk",
-    sum: "即食鸡胸肉撕丝，和黄瓜一起塞进口袋饼，配一杯牛奶",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u6495\u4E1D\uFF0C\u548C\u9EC4\u74DC\u4E00\u8D77\u585E\u8FDB\u53E3\u888B\u997C\uFF0C\u914D\u4E00\u676F\u725B\u5976",
     sumEn: "Shred ready-cooked chicken, stuff it into a pita with cucumber, serve with a glass of milk.",
-    taste: "鸡肉丝偏咸鲜，黄瓜脆，口袋饼软，配一杯牛奶。",
+    taste: "\u9E21\u8089\u4E1D\u504F\u54B8\u9C9C\uFF0C\u9EC4\u74DC\u8106\uFF0C\u53E3\u888B\u997C\u8F6F\uFF0C\u914D\u4E00\u676F\u725B\u5976\u3002",
     tasteEn: "Savoury shredded chicken with crisp cucumber in soft pita, with a glass of milk.",
     role: "breakfast",
     c: "american",
@@ -5113,11 +5079,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "sweet_potato_egg_soy_milk",
-    zh: "蒸红薯水煮蛋豆浆",
+    zh: "\u84B8\u7EA2\u85AF\u6C34\u716E\u86CB\u8C46\u6D46",
     en: "Steamed sweet potato, boiled egg and soy milk",
-    sum: "红薯和鸡蛋放进同一个蒸锅蒸 15 分钟，配一杯豆浆",
+    sum: "\u7EA2\u85AF\u548C\u9E21\u86CB\u653E\u8FDB\u540C\u4E00\u4E2A\u84B8\u9505\u84B8 15 \u5206\u949F\uFF0C\u914D\u4E00\u676F\u8C46\u6D46",
     sumEn: "Steam the sweet potato and egg together for 15 minutes; serve with soy milk.",
-    taste: "红薯蒸软自带甜，鸡蛋味淡，豆浆有豆香，整体清淡。",
+    taste: "\u7EA2\u85AF\u84B8\u8F6F\u81EA\u5E26\u751C\uFF0C\u9E21\u86CB\u5473\u6DE1\uFF0C\u8C46\u6D46\u6709\u8C46\u9999\uFF0C\u6574\u4F53\u6E05\u6DE1\u3002",
     tasteEn: "Naturally sweet steamed sweet potato, a plain egg and soy milk with a beany taste; a light breakfast.",
     role: "breakfast",
     c: "chinese",
@@ -5128,11 +5094,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "soy_milk_maker_plain",
-    zh: "自磨黄豆浆茶叶蛋馒头",
+    zh: "\u81EA\u78E8\u9EC4\u8C46\u6D46\u8336\u53F6\u86CB\u9992\u5934",
     en: "Home-made soy milk, tea egg and steamed bun",
-    sum: "前一晚黄豆加水入豆浆机，设好定时；早上馒头微波热 1 分钟，配茶叶蛋",
+    sum: "\u524D\u4E00\u665A\u9EC4\u8C46\u52A0\u6C34\u5165\u8C46\u6D46\u673A\uFF0C\u8BBE\u597D\u5B9A\u65F6\uFF1B\u65E9\u4E0A\u9992\u5934\u5FAE\u6CE2\u70ED 1 \u5206\u949F\uFF0C\u914D\u8336\u53F6\u86CB",
     sumEn: "Load the soybeans and water into the soy milk maker the night before and set the timer; in the morning microwave the bun 1 minute and serve with a tea egg.",
-    taste: "自磨黄豆浆豆香浓，偏稠，茶叶蛋咸香，馒头松软，橘子酸甜。",
+    taste: "\u81EA\u78E8\u9EC4\u8C46\u6D46\u8C46\u9999\u6D53\uFF0C\u504F\u7A20\uFF0C\u8336\u53F6\u86CB\u54B8\u9999\uFF0C\u9992\u5934\u677E\u8F6F\uFF0C\u6A58\u5B50\u9178\u751C\u3002",
     tasteEn: "Home-made soy milk with a strong bean flavour and a thick body, a salty tea egg, a soft bun and a sweet-tart mandarin.",
     role: "breakfast",
     c: "chinese",
@@ -5143,11 +5109,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "soy_milk_maker_five_grain",
-    zh: "五谷豆浆水煮蛋半个馒头",
+    zh: "\u4E94\u8C37\u8C46\u6D46\u6C34\u716E\u86CB\u534A\u4E2A\u9992\u5934",
     en: "Five-grain soy milk, two boiled eggs and half a steamed bun",
-    sum: "前一晚黄豆燕麦小米红豆加水入豆浆机定时；早上煮 2 个蛋，配半个馒头",
+    sum: "\u524D\u4E00\u665A\u9EC4\u8C46\u71D5\u9EA6\u5C0F\u7C73\u7EA2\u8C46\u52A0\u6C34\u5165\u8C46\u6D46\u673A\u5B9A\u65F6\uFF1B\u65E9\u4E0A\u716E 2 \u4E2A\u86CB\uFF0C\u914D\u534A\u4E2A\u9992\u5934",
     sumEn: "Load the soybeans, oats, millet and adzuki beans with water into the soy milk maker the night before and set the timer; in the morning boil two eggs 8 minutes and serve with half a bun.",
-    taste: "五谷豆浆带谷物和豆香，偏稠，水煮蛋味淡，馒头松软，苹果酸甜。",
+    taste: "\u4E94\u8C37\u8C46\u6D46\u5E26\u8C37\u7269\u548C\u8C46\u9999\uFF0C\u504F\u7A20\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\uFF0C\u9992\u5934\u677E\u8F6F\uFF0C\u82F9\u679C\u9178\u751C\u3002",
     tasteEn: "Grain-and-bean soy milk, rather thick, with plain boiled eggs, a soft half bun and a sweet-tart apple.",
     role: "breakfast",
     c: "chinese",
@@ -5158,11 +5124,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "soy_milk_maker_black_bean_walnut",
-    zh: "黑豆核桃豆浆水煮蛋吐司",
+    zh: "\u9ED1\u8C46\u6838\u6843\u8C46\u6D46\u6C34\u716E\u86CB\u5410\u53F8",
     en: "Black bean walnut soy milk, boiled egg and toast",
-    sum: "前一晚黄豆、黑豆、核桃加水入豆浆机，设好定时；早上煮蛋，配吐司",
+    sum: "\u524D\u4E00\u665A\u9EC4\u8C46\u3001\u9ED1\u8C46\u3001\u6838\u6843\u52A0\u6C34\u5165\u8C46\u6D46\u673A\uFF0C\u8BBE\u597D\u5B9A\u65F6\uFF1B\u65E9\u4E0A\u716E\u86CB\uFF0C\u914D\u5410\u53F8",
     sumEn: "Load the soybeans, black soybeans and walnuts with water into the soy milk maker the night before and set the timer; in the morning boil the egg 8 minutes and serve with toast.",
-    taste: "黑豆核桃豆浆有豆香和核桃的油香，偏稠，水煮蛋味淡，配吐司。",
+    taste: "\u9ED1\u8C46\u6838\u6843\u8C46\u6D46\u6709\u8C46\u9999\u548C\u6838\u6843\u7684\u6CB9\u9999\uFF0C\u504F\u7A20\uFF0C\u6C34\u716E\u86CB\u5473\u6DE1\uFF0C\u914D\u5410\u53F8\u3002",
     tasteEn: "Soy milk with a beany taste and walnut richness, rather thick, with a plain boiled egg and toast.",
     role: "breakfast",
     c: "chinese",
@@ -5173,11 +5139,11 @@ var BREAKFASTS = [
   }),
   dish({
     id: "soy_milk_maker_red_date",
-    zh: "红枣豆浆茶叶蛋全麦吐司",
+    zh: "\u7EA2\u67A3\u8C46\u6D46\u8336\u53F6\u86CB\u5168\u9EA6\u5410\u53F8",
     en: "Red date soy milk, tea egg and whole-wheat toast",
-    sum: "前一晚黄豆、红枣加水入豆浆机，设好定时；早上倒出，配茶叶蛋和全麦吐司",
+    sum: "\u524D\u4E00\u665A\u9EC4\u8C46\u3001\u7EA2\u67A3\u52A0\u6C34\u5165\u8C46\u6D46\u673A\uFF0C\u8BBE\u597D\u5B9A\u65F6\uFF1B\u65E9\u4E0A\u5012\u51FA\uFF0C\u914D\u8336\u53F6\u86CB\u548C\u5168\u9EA6\u5410\u53F8",
     sumEn: "Load the soybeans, dried red dates and water into the soy milk maker the night before and set the timer; in the morning pour it out and serve with a tea egg and whole-wheat toast.",
-    taste: "红枣豆浆带红枣的甜香，茶叶蛋咸香，配全麦吐司。",
+    taste: "\u7EA2\u67A3\u8C46\u6D46\u5E26\u7EA2\u67A3\u7684\u751C\u9999\uFF0C\u8336\u53F6\u86CB\u54B8\u9999\uFF0C\u914D\u5168\u9EA6\u5410\u53F8\u3002",
     tasteEn: "Soy milk with the sweet aroma of red dates, a salty tea egg and whole-wheat toast.",
     role: "breakfast",
     c: "chinese",
@@ -5190,47 +5156,47 @@ var BREAKFASTS = [
 var AMERICAN = [
   dish({
     id: "chicken_bean_chili",
-    zh: "鸡腿丁红芸豆炖菜（chili）",
+    zh: "\u9E21\u817F\u4E01\u7EA2\u82B8\u8C46\u7096\u83DC\uFF08chili\uFF09",
     en: "Chicken and kidney bean chili",
-    sum: "鸡腿肉丁、红芸豆、番茄、彩椒加辣椒粉和孜然炖 40 分钟",
+    sum: "\u9E21\u817F\u8089\u4E01\u3001\u7EA2\u82B8\u8C46\u3001\u756A\u8304\u3001\u5F69\u6912\u52A0\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u7096 40 \u5206\u949F",
     sumEn: "Diced chicken thigh, kidney beans, tomato and pepper simmered 40 minutes with chili powder and cumin.",
-    taste: "咸香微辣，辣椒粉和孜然味明显，番茄带一点酸，红芸豆软糯，汤汁偏稠。",
+    taste: "\u54B8\u9999\u5FAE\u8FA3\uFF0C\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u5473\u660E\u663E\uFF0C\u756A\u8304\u5E26\u4E00\u70B9\u9178\uFF0C\u7EA2\u82B8\u8C46\u8F6F\u7CEF\uFF0C\u6C64\u6C41\u504F\u7A20\u3002",
     tasteEn: "Savoury and mildly spicy, with clear chili powder and cumin, a little tomato tang, soft kidney beans and a thick sauce.",
     c: "american",
     m: "stew",
     t: [15, 60],
     i: [pr("chicken_thigh", 125), st("canned_kidney_beans", 80), ve("crushed_tomatoes", 130), ve("onion", 40), ve("red_bell_pepper", 30), se("chili_powder_blend", 3), se("ground_cumin", 1)],
     ways: [
-      way("鸡丁豆子炖菜盖糙米饭配菠菜", "Chicken chili over brown rice with spinach", BROWN, [ve("frozen_spinach", 140)]),
-      way("鸡丁豆子炖菜卷玉米饼配生菜", "Chicken chili in corn tortillas with lettuce", "corn_tortilla", [ve("romaine", 90), ve("cherry_tomato", 80), tp("lime", 8)]),
-      way("鸡丁豆子炖菜配土豆和西兰花", "Chicken chili on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
+      way("\u9E21\u4E01\u8C46\u5B50\u7096\u83DC\u76D6\u7CD9\u7C73\u996D\u914D\u83E0\u83DC", "Chicken chili over brown rice with spinach", BROWN, [ve("frozen_spinach", 140)]),
+      way("\u9E21\u4E01\u8C46\u5B50\u7096\u83DC\u5377\u7389\u7C73\u997C\u914D\u751F\u83DC", "Chicken chili in corn tortillas with lettuce", "corn_tortilla", [ve("romaine", 90), ve("cherry_tomato", 80), tp("lime", 8)]),
+      way("\u9E21\u4E01\u8C46\u5B50\u7096\u83DC\u914D\u571F\u8C46\u548C\u897F\u5170\u82B1", "Chicken chili on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "beef_black_bean_chili",
-    zh: "牛肉黑豆炖菜（chili）",
+    zh: "\u725B\u8089\u9ED1\u8C46\u7096\u83DC\uFF08chili\uFF09",
     en: "Beef chunk and black bean chili",
-    sum: "牛腱块加黑豆、番茄、彩椒和烟熏红椒粉，小火炖 90 分钟",
+    sum: "\u725B\u8171\u5757\u52A0\u9ED1\u8C46\u3001\u756A\u8304\u3001\u5F69\u6912\u548C\u70DF\u718F\u7EA2\u6912\u7C89\uFF0C\u5C0F\u706B\u7096 90 \u5206\u949F",
     sumEn: "Beef shank chunks simmered 90 minutes with black beans, tomato, pepper and smoked paprika.",
-    taste: "咸香带烟熏味，辣椒粉和孜然让它微辣，牛腱炖到软烂，黑豆绵软，汤汁偏稠。",
+    taste: "\u54B8\u9999\u5E26\u70DF\u718F\u5473\uFF0C\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u8BA9\u5B83\u5FAE\u8FA3\uFF0C\u725B\u8171\u7096\u5230\u8F6F\u70C2\uFF0C\u9ED1\u8C46\u7EF5\u8F6F\uFF0C\u6C64\u6C41\u504F\u7A20\u3002",
     tasteEn: "Savoury and smoky, mildly spicy from chili powder and cumin; the shank is braised tender, the black beans are soft and the sauce is thick.",
     c: "american",
     m: "stew",
     t: [15, 120],
     i: [pr("beef_shank_raw", 135), st("canned_black_beans", 80), ve("crushed_tomatoes", 130), ve("onion", 40), ve("red_bell_pepper", 40), se("smoked_paprika", 2), se("ground_cumin", 1), se("chili_powder_blend", 2)],
     ways: [
-      way("牛肉黑豆炖菜配蒸红薯和四季豆", "Beef chili on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 130), tp("lime", 8)]),
-      way("牛肉黑豆炖菜盖糙米饭配生菜", "Beef chili over brown rice with lettuce", BROWN, [ve("romaine", 110), ve("red_bell_pepper", 50)]),
-      way("牛肉黑豆炖菜卷全麦饼配紫甘蓝", "Beef chili in a whole-wheat wrap with red cabbage", "whole_wheat_tortilla", [ve("red_cabbage", 110), ve("tomato", 50)])
+      way("\u725B\u8089\u9ED1\u8C46\u7096\u83DC\u914D\u84B8\u7EA2\u85AF\u548C\u56DB\u5B63\u8C46", "Beef chili on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 130), tp("lime", 8)]),
+      way("\u725B\u8089\u9ED1\u8C46\u7096\u83DC\u76D6\u7CD9\u7C73\u996D\u914D\u751F\u83DC", "Beef chili over brown rice with lettuce", BROWN, [ve("romaine", 110), ve("red_bell_pepper", 50)]),
+      way("\u725B\u8089\u9ED1\u8C46\u7096\u83DC\u5377\u5168\u9EA6\u997C\u914D\u7D2B\u7518\u84DD", "Beef chili in a whole-wheat wrap with red cabbage", "whole_wheat_tortilla", [ve("red_cabbage", 110), ve("tomato", 50)])
     ]
   }),
   dish({
     id: "pressure_cooker_pulled_pork",
-    zh: "压力锅手撕猪肉",
+    zh: "\u538B\u529B\u9505\u624B\u6495\u732A\u8089",
     en: "Pressure-cooker pulled pork",
-    sum: "猪腿肉加洋葱和烧烤酱，压力锅压 45 分钟后撕散",
+    sum: "\u732A\u817F\u8089\u52A0\u6D0B\u8471\u548C\u70E7\u70E4\u9171\uFF0C\u538B\u529B\u9505\u538B 45 \u5206\u949F\u540E\u6495\u6563",
     sumEn: "Pork leg with onion and barbecue sauce, pressure-cooked 45 minutes, then shredded.",
-    taste: "烧烤酱的甜咸带烟熏味，米醋压住一点腻，猪肉撕成丝，软嫩多汁。",
+    taste: "\u70E7\u70E4\u9171\u7684\u751C\u54B8\u5E26\u70DF\u718F\u5473\uFF0C\u7C73\u918B\u538B\u4F4F\u4E00\u70B9\u817B\uFF0C\u732A\u8089\u6495\u6210\u4E1D\uFF0C\u8F6F\u5AE9\u591A\u6C41\u3002",
     tasteEn: "Sweet-salty barbecue with a smoky edge and a little vinegar tang; the pork is shredded, soft and moist.",
     c: "american",
     m: "pressure_cook",
@@ -5238,18 +5204,18 @@ var AMERICAN = [
     t: [10, 70],
     i: [pr("lean_pork_leg", 120), ve("onion", 50), se("bbq_sauce", 12), se("smoked_paprika", 1.5), se("rice_vinegar", 6), se("stock_paste", 1.25)],
     ways: [
-      way("手撕猪肉夹口袋饼配胡萝卜生菜", "Pulled pork in pita with carrot and lettuce", "whole_wheat_pita", [ve("carrot", 70), ve("romaine", 100)]),
-      way("手撕猪肉配土豆和西兰花", "Pulled pork on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 160)]),
-      way("手撕猪肉盖糙米饭配四季豆", "Pulled pork over brown rice with green beans", BROWN, [ve("frozen_green_beans", 160)])
+      way("\u624B\u6495\u732A\u8089\u5939\u53E3\u888B\u997C\u914D\u80E1\u841D\u535C\u751F\u83DC", "Pulled pork in pita with carrot and lettuce", "whole_wheat_pita", [ve("carrot", 70), ve("romaine", 100)]),
+      way("\u624B\u6495\u732A\u8089\u914D\u571F\u8C46\u548C\u897F\u5170\u82B1", "Pulled pork on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 160)]),
+      way("\u624B\u6495\u732A\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Pulled pork over brown rice with green beans", BROWN, [ve("frozen_green_beans", 160)])
     ]
   }),
   dish({
     id: "bbq_pulled_chicken",
-    zh: "烧烤味手撕鸡",
+    zh: "\u70E7\u70E4\u5473\u624B\u6495\u9E21",
     en: "BBQ pulled chicken",
-    sum: "鸡胸肉加洋葱、烧烤酱和高汤，压力锅压 15 分钟后撕成丝",
+    sum: "\u9E21\u80F8\u8089\u52A0\u6D0B\u8471\u3001\u70E7\u70E4\u9171\u548C\u9AD8\u6C64\uFF0C\u538B\u529B\u9505\u538B 15 \u5206\u949F\u540E\u6495\u6210\u4E1D",
     sumEn: "Chicken breast with onion, barbecue sauce and stock, pressure-cooked 15 minutes, then shredded.",
-    taste: "烧烤酱的甜咸带烟熏味，蒜粉提香，鸡胸撕成丝，比猪肉清淡，汤汁不多。",
+    taste: "\u70E7\u70E4\u9171\u7684\u751C\u54B8\u5E26\u70DF\u718F\u5473\uFF0C\u849C\u7C89\u63D0\u9999\uFF0C\u9E21\u80F8\u6495\u6210\u4E1D\uFF0C\u6BD4\u732A\u8089\u6E05\u6DE1\uFF0C\u6C64\u6C41\u4E0D\u591A\u3002",
     tasteEn: "Sweet-salty barbecue with a smoky edge and a hint of garlic; the breast is shredded, leaner than pork, with little sauce.",
     c: "american",
     m: "pressure_cook",
@@ -5257,18 +5223,18 @@ var AMERICAN = [
     t: [10, 35],
     i: [pr("chicken_breast", 108), ve("onion", 50), se("bbq_sauce", 12), se("garlic_powder", 1), se("smoked_paprika", 1.5), se("stock_paste", 1.5)],
     ways: [
-      way("烧烤手撕鸡夹口袋饼配生菜番茄", "BBQ chicken in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 90), ve("tomato", 80)]),
-      way("烧烤手撕鸡配蒸红薯和四季豆", "BBQ chicken on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 160)]),
-      way("烧烤手撕鸡盖杂粮饭配玉米", "BBQ chicken over multigrain rice with corn", GRAINS, [ve("frozen_corn", 60), ve("red_cabbage", 100)])
+      way("\u70E7\u70E4\u624B\u6495\u9E21\u5939\u53E3\u888B\u997C\u914D\u751F\u83DC\u756A\u8304", "BBQ chicken in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 90), ve("tomato", 80)]),
+      way("\u70E7\u70E4\u624B\u6495\u9E21\u914D\u84B8\u7EA2\u85AF\u548C\u56DB\u5B63\u8C46", "BBQ chicken on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 160)]),
+      way("\u70E7\u70E4\u624B\u6495\u9E21\u76D6\u6742\u7CAE\u996D\u914D\u7389\u7C73", "BBQ chicken over multigrain rice with corn", GRAINS, [ve("frozen_corn", 60), ve("red_cabbage", 100)])
     ]
   }),
   dish({
     id: "paprika_braised_chicken_thighs",
-    zh: "红椒粉焖鸡腿肉",
+    zh: "\u7EA2\u6912\u7C89\u7116\u9E21\u817F\u8089",
     en: "Paprika braised chicken thighs",
-    sum: "鸡腿肉、胡萝卜、洋葱抹红椒粉，平底锅加盖焖 30 分钟",
+    sum: "\u9E21\u817F\u8089\u3001\u80E1\u841D\u535C\u3001\u6D0B\u8471\u62B9\u7EA2\u6912\u7C89\uFF0C\u5E73\u5E95\u9505\u52A0\u76D6\u7116 30 \u5206\u949F",
     sumEn: "Chicken thighs, carrot and onion rubbed with paprika and braised under a lid in one pan for 30 minutes.",
-    taste: "红椒粉的烟熏微甜，洋葱和胡萝卜的甜味融进汤汁，鸡腿肉软嫩，调味温和不辣。",
+    taste: "\u7EA2\u6912\u7C89\u7684\u70DF\u718F\u5FAE\u751C\uFF0C\u6D0B\u8471\u548C\u80E1\u841D\u535C\u7684\u751C\u5473\u878D\u8FDB\u6C64\u6C41\uFF0C\u9E21\u817F\u8089\u8F6F\u5AE9\uFF0C\u8C03\u5473\u6E29\u548C\u4E0D\u8FA3\u3002",
     tasteEn: "Smoky-sweet paprika with the sweetness of onion and carrot in the juices; soft thigh meat, gently seasoned and not spicy.",
     c: "american",
     m: "braise",
@@ -5276,36 +5242,36 @@ var AMERICAN = [
     t: [10, 40],
     i: [pr("chicken_thigh", 125), ve("carrot", 70), ve("onion", 50), se("smoked_paprika", 2), se("poultry_seasoning", 1.5), se("garlic_powder", 1), se("salt", 0.4), co("olive_oil", 3), se("stock_paste", 1.25)],
     ways: [
-      way("红椒焖鸡腿配小土豆和生菜", "Paprika chicken with baby potatoes and lettuce", BABY_POTATOES, [ve("romaine", 80), ve("cucumber", 50)]),
-      way("红椒焖鸡腿夹口袋饼配番茄黄瓜", "Paprika chicken in pita with tomato and cucumber", "whole_wheat_pita", [ve("tomato", 80), ve("cucumber", 50)]),
-      way("红椒焖鸡腿配藜麦和菠菜", "Paprika chicken over quinoa with spinach", QUINOA, [ve("frozen_spinach", 110)])
+      way("\u7EA2\u6912\u7116\u9E21\u817F\u914D\u5C0F\u571F\u8C46\u548C\u751F\u83DC", "Paprika chicken with baby potatoes and lettuce", BABY_POTATOES, [ve("romaine", 80), ve("cucumber", 50)]),
+      way("\u7EA2\u6912\u7116\u9E21\u817F\u5939\u53E3\u888B\u997C\u914D\u756A\u8304\u9EC4\u74DC", "Paprika chicken in pita with tomato and cucumber", "whole_wheat_pita", [ve("tomato", 80), ve("cucumber", 50)]),
+      way("\u7EA2\u6912\u7116\u9E21\u817F\u914D\u85DC\u9EA6\u548C\u83E0\u83DC", "Paprika chicken over quinoa with spinach", QUINOA, [ve("frozen_spinach", 110)])
     ]
   }),
   dish({
     id: "chicken_vegetable_soup",
-    zh: "鸡肉蔬菜汤",
+    zh: "\u9E21\u8089\u852C\u83DC\u6C64",
     en: "Chicken and vegetable soup",
-    sum: "鸡胸肉、胡萝卜、芹菜、洋葱加高汤小火煮 30 分钟",
+    sum: "\u9E21\u80F8\u8089\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u5C0F\u706B\u716E 30 \u5206\u949F",
     sumEn: "Chicken breast, carrot, celery and onion simmered in stock for 30 minutes.",
-    taste: "清淡的鸡汤味，胡萝卜和芹菜带一点甜和清香，鸡胸肉软，汤清不油。",
+    taste: "\u6E05\u6DE1\u7684\u9E21\u6C64\u5473\uFF0C\u80E1\u841D\u535C\u548C\u82B9\u83DC\u5E26\u4E00\u70B9\u751C\u548C\u6E05\u9999\uFF0C\u9E21\u80F8\u8089\u8F6F\uFF0C\u6C64\u6E05\u4E0D\u6CB9\u3002",
     tasteEn: "A light chicken broth with the mild sweetness of carrot and the fresh note of celery; tender breast and a clear, not oily soup.",
     c: "american",
     m: "simmer",
     t: [12, 40],
     i: [pr("chicken_breast", 108), ve("carrot", 60), ve("celery", 50), ve("onion", 40), se("stock_paste", 5), se("poultry_seasoning", 1)],
     ways: [
-      way("鸡肉蔬菜汤配全麦吐司和生菜", "Chicken soup with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 110)]),
-      way("鸡肉蔬菜汤加全麦意面配菠菜", "Chicken soup with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 110)]),
-      way("鸡肉蔬菜汤泡饭配四季豆", "Chicken soup over rice with green beans", RICE, [ve("frozen_green_beans", 100)])
+      way("\u9E21\u8089\u852C\u83DC\u6C64\u914D\u5168\u9EA6\u5410\u53F8\u548C\u751F\u83DC", "Chicken soup with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 110)]),
+      way("\u9E21\u8089\u852C\u83DC\u6C64\u52A0\u5168\u9EA6\u610F\u9762\u914D\u83E0\u83DC", "Chicken soup with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 110)]),
+      way("\u9E21\u8089\u852C\u83DC\u6C64\u6CE1\u996D\u914D\u56DB\u5B63\u8C46", "Chicken soup over rice with green beans", RICE, [ve("frozen_green_beans", 100)])
     ]
   }),
   dish({
     id: "beef_pot_roast",
-    zh: "蔬菜炖牛腱",
+    zh: "\u852C\u83DC\u7096\u725B\u8171",
     en: "Pot roast beef with vegetables",
-    sum: "牛腱切块和胡萝卜、洋葱、番茄一起压力锅炖 45 分钟",
+    sum: "\u725B\u8171\u5207\u5757\u548C\u80E1\u841D\u535C\u3001\u6D0B\u8471\u3001\u756A\u8304\u4E00\u8D77\u538B\u529B\u9505\u7096 45 \u5206\u949F",
     sumEn: "Beef shank cubes with carrot, onion and tomato, pressure-cooked 45 minutes.",
-    taste: "咸鲜带番茄的微酸，黑胡椒味轻，牛腱炖软，胡萝卜和洋葱出甜，汤汁多。",
+    taste: "\u54B8\u9C9C\u5E26\u756A\u8304\u7684\u5FAE\u9178\uFF0C\u9ED1\u80E1\u6912\u5473\u8F7B\uFF0C\u725B\u8171\u7096\u8F6F\uFF0C\u80E1\u841D\u535C\u548C\u6D0B\u8471\u51FA\u751C\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Savoury with a mild tomato tang and light black pepper; soft shank, sweet carrot and onion, and plenty of juices.",
     c: "american",
     m: "pressure_cook",
@@ -5313,18 +5279,18 @@ var AMERICAN = [
     t: [15, 75],
     i: [pr("beef_shank_raw", 105), ve("carrot", 70), ve("onion", 50), ve("crushed_tomatoes", 130), se("stock_paste", 1.5), se("garlic_powder", 1), se("ground_black_pepper", 0.5), se("salt", 0.4)],
     ways: [
-      way("蔬菜炖牛腱配小土豆和四季豆", "Pot roast with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)]),
-      way("蔬菜炖牛腱拌全麦意面配生菜", "Pot roast with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80), ve("cherry_tomato", 70)]),
-      way("蔬菜炖牛腱配蒸红薯和西兰花", "Pot roast on sweet potato with broccoli", SWEET_POTATO, [ve("frozen_broccoli", 140)])
+      way("\u852C\u83DC\u7096\u725B\u8171\u914D\u5C0F\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Pot roast with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)]),
+      way("\u852C\u83DC\u7096\u725B\u8171\u62CC\u5168\u9EA6\u610F\u9762\u914D\u751F\u83DC", "Pot roast with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80), ve("cherry_tomato", 70)]),
+      way("\u852C\u83DC\u7096\u725B\u8171\u914D\u84B8\u7EA2\u85AF\u548C\u897F\u5170\u82B1", "Pot roast on sweet potato with broccoli", SWEET_POTATO, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "beef_mushroom_paprika_stew",
-    zh: "红椒粉蘑菇炖牛肉",
+    zh: "\u7EA2\u6912\u7C89\u8611\u83C7\u7096\u725B\u8089",
     en: "Beef and mushroom paprika stew",
-    sum: "牛腱块、蘑菇、洋葱加高汤和红椒粉，压力锅压 40 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u8611\u83C7\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u548C\u7EA2\u6912\u7C89\uFF0C\u538B\u529B\u9505\u538B 40 \u5206\u949F",
     sumEn: "Beef shank cubes, mushroom and onion with stock and paprika, pressure-cooked 40 minutes.",
-    taste: "红椒粉的烟熏微甜，蘑菇出鲜，牛腱软烂，汤汁咸鲜不辣。",
+    taste: "\u7EA2\u6912\u7C89\u7684\u70DF\u718F\u5FAE\u751C\uFF0C\u8611\u83C7\u51FA\u9C9C\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u6C64\u6C41\u54B8\u9C9C\u4E0D\u8FA3\u3002",
     tasteEn: "Smoky-sweet paprika with the savoury depth of mushroom; falling-apart shank in a salty, savoury, not spicy sauce.",
     c: "american",
     m: "pressure_cook",
@@ -5332,18 +5298,18 @@ var AMERICAN = [
     t: [12, 65],
     i: [pr("beef_shank_raw", 120), ve("button_mushroom", 100), ve("onion", 40), se("stock_paste", 2.5), se("smoked_paprika", 1.5), se("garlic_powder", 1), se("salt", 0.3)],
     ways: [
-      way("蘑菇炖牛肉拌全麦意面配彩椒", "Paprika beef with whole-wheat pasta and red pepper", WW_PASTA, [ve("red_bell_pepper", 100)]),
-      way("蘑菇炖牛肉盖糙米饭配四季豆", "Paprika beef over brown rice with green beans", BROWN, [ve("frozen_green_beans", 130)]),
-      way("蘑菇炖牛肉配土豆和西兰花", "Paprika beef on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
+      way("\u8611\u83C7\u7096\u725B\u8089\u62CC\u5168\u9EA6\u610F\u9762\u914D\u5F69\u6912", "Paprika beef with whole-wheat pasta and red pepper", WW_PASTA, [ve("red_bell_pepper", 100)]),
+      way("\u8611\u83C7\u7096\u725B\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Paprika beef over brown rice with green beans", BROWN, [ve("frozen_green_beans", 130)]),
+      way("\u8611\u83C7\u7096\u725B\u8089\u914D\u571F\u8C46\u548C\u897F\u5170\u82B1", "Paprika beef on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "pressure_cooker_pepper_steak",
-    zh: "彩椒炖牛肉（pepper steak）",
+    zh: "\u5F69\u6912\u7096\u725B\u8089\uFF08pepper steak\uFF09",
     en: "Pressure-cooker pepper steak",
-    sum: "牛腱块、彩椒、洋葱、番茄碎加酱油，压力锅压 40 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u5F69\u6912\u3001\u6D0B\u8471\u3001\u756A\u8304\u788E\u52A0\u9171\u6CB9\uFF0C\u538B\u529B\u9505\u538B 40 \u5206\u949F",
     sumEn: "Beef shank cubes with peppers, onion, crushed tomato and soy sauce, pressure-cooked 40 minutes.",
-    taste: "酱油的咸鲜加番茄的微酸，彩椒带甜和一点青味，牛腱软烂，黑胡椒味轻。",
+    taste: "\u9171\u6CB9\u7684\u54B8\u9C9C\u52A0\u756A\u8304\u7684\u5FAE\u9178\uFF0C\u5F69\u6912\u5E26\u751C\u548C\u4E00\u70B9\u9752\u5473\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u9ED1\u80E1\u6912\u5473\u8F7B\u3002",
     tasteEn: "Soy-sauce saltiness with a mild tomato tang, sweet bell pepper with a slightly green edge, soft shank and light black pepper.",
     c: "american",
     m: "pressure_cook",
@@ -5351,18 +5317,18 @@ var AMERICAN = [
     t: [12, 65],
     i: [pr("beef_shank_raw", 105), ve("green_pepper", 60), ve("red_bell_pepper", 50), ve("onion", 50), ve("crushed_tomatoes", 130), se("reduced_salt_soy_sauce", 4), se("garlic_powder", 1), se("ground_black_pepper", 0.5)],
     ways: [
-      way("彩椒炖牛肉盖糙米饭配西兰花", "Pepper steak over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
-      way("彩椒炖牛肉配土豆和四季豆", "Pepper steak on a microwaved potato with green beans", MICROWAVE_POTATO, [ve("frozen_green_beans", 130)]),
-      way("彩椒炖牛肉卷全麦饼配生菜", "Pepper steak in a whole-wheat wrap with lettuce", "whole_wheat_tortilla", [ve("romaine", 90), ve("carrot", 60)])
+      way("\u5F69\u6912\u7096\u725B\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Pepper steak over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
+      way("\u5F69\u6912\u7096\u725B\u8089\u914D\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Pepper steak on a microwaved potato with green beans", MICROWAVE_POTATO, [ve("frozen_green_beans", 130)]),
+      way("\u5F69\u6912\u7096\u725B\u8089\u5377\u5168\u9EA6\u997C\u914D\u751F\u83DC", "Pepper steak in a whole-wheat wrap with lettuce", "whole_wheat_tortilla", [ve("romaine", 90), ve("carrot", 60)])
     ]
   }),
   dish({
     id: "steak_spinach_salad",
-    zh: "牛排菠菜沙拉",
+    zh: "\u725B\u6392\u83E0\u83DC\u6C99\u62C9",
     en: "Seared steak and spinach salad",
-    sum: "西冷牛排煎到喜欢的熟度，切片放在菠菜和小番茄上",
+    sum: "\u897F\u51B7\u725B\u6392\u714E\u5230\u559C\u6B22\u7684\u719F\u5EA6\uFF0C\u5207\u7247\u653E\u5728\u83E0\u83DC\u548C\u5C0F\u756A\u8304\u4E0A",
     sumEn: "Sirloin steak pan-seared to taste, sliced over spinach and cherry tomatoes.",
-    taste: "牛排外面煎出焦香、里面偏嫩，黑胡椒咸香，菠菜和小番茄清爽，米醋带一点酸。",
+    taste: "\u725B\u6392\u5916\u9762\u714E\u51FA\u7126\u9999\u3001\u91CC\u9762\u504F\u5AE9\uFF0C\u9ED1\u80E1\u6912\u54B8\u9999\uFF0C\u83E0\u83DC\u548C\u5C0F\u756A\u8304\u6E05\u723D\uFF0C\u7C73\u918B\u5E26\u4E00\u70B9\u9178\u3002",
     tasteEn: "Seared steak with a browned crust and tender middle, peppery and salty, on fresh spinach and cherry tomatoes with a light vinegar tang.",
     c: "american",
     m: "pan_fry",
@@ -5372,11 +5338,11 @@ var AMERICAN = [
   }),
   dish({
     id: "tuna_cucumber_bowl",
-    zh: "金枪鱼黄瓜沙拉碗",
+    zh: "\u91D1\u67AA\u9C7C\u9EC4\u74DC\u6C99\u62C9\u7897",
     en: "Tuna and cucumber salad bowl",
-    sum: "水浸金枪鱼拌橄榄油和柠檬汁，配黄瓜、生菜和小番茄，不用开火",
+    sum: "\u6C34\u6D78\u91D1\u67AA\u9C7C\u62CC\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41\uFF0C\u914D\u9EC4\u74DC\u3001\u751F\u83DC\u548C\u5C0F\u756A\u8304\uFF0C\u4E0D\u7528\u5F00\u706B",
     sumEn: "Canned tuna mixed with olive oil and lemon juice, served on cucumber, lettuce and cherry tomato; no cooking.",
-    taste: "清爽微酸，柠檬汁和橄榄油拌的金枪鱼味道偏淡，黄瓜和生菜脆。",
+    taste: "\u6E05\u723D\u5FAE\u9178\uFF0C\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9\u62CC\u7684\u91D1\u67AA\u9C7C\u5473\u9053\u504F\u6DE1\uFF0C\u9EC4\u74DC\u548C\u751F\u83DC\u8106\u3002",
     tasteEn: "Fresh and lightly tart; tuna dressed with lemon and olive oil tastes mild, with crisp cucumber and romaine.",
     c: "american",
     m: "assemble",
@@ -5387,11 +5353,11 @@ var AMERICAN = [
   }),
   dish({
     id: "chicken_cobb_salad",
-    zh: "鸡肉鸡蛋沙拉（Cobb）",
+    zh: "\u9E21\u8089\u9E21\u86CB\u6C99\u62C9\uFF08Cobb\uFF09",
     en: "Chicken Cobb-style salad",
-    sum: "即食鸡胸肉和水煮蛋切块，铺在生菜和番茄上，淋油醋汁",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u548C\u6C34\u716E\u86CB\u5207\u5757\uFF0C\u94FA\u5728\u751F\u83DC\u548C\u756A\u8304\u4E0A\uFF0C\u6DCB\u6CB9\u918B\u6C41",
     sumEn: "Ready-cooked chicken and boiled egg over lettuce and tomato with a vinaigrette.",
-    taste: "味道清淡，油醋汁微酸，即食鸡胸肉紧实，鸡蛋软，生菜和番茄脆爽。",
+    taste: "\u5473\u9053\u6E05\u6DE1\uFF0C\u6CB9\u918B\u6C41\u5FAE\u9178\uFF0C\u5373\u98DF\u9E21\u80F8\u8089\u7D27\u5B9E\uFF0C\u9E21\u86CB\u8F6F\uFF0C\u751F\u83DC\u548C\u756A\u8304\u8106\u723D\u3002",
     tasteEn: "Light, with a slightly tart vinaigrette; firm ready-cooked chicken, soft egg, crisp romaine and tomato.",
     c: "american",
     m: "assemble",
@@ -5402,11 +5368,11 @@ var AMERICAN = [
   }),
   dish({
     id: "salmon_broccoli_skillet",
-    zh: "香煎三文鱼配西兰花",
+    zh: "\u9999\u714E\u4E09\u6587\u9C7C\u914D\u897F\u5170\u82B1",
     en: "Pan-seared salmon with broccoli",
-    sum: "三文鱼皮朝下煎熟，冷冻西兰花同锅煎软，挤上柠檬汁",
+    sum: "\u4E09\u6587\u9C7C\u76AE\u671D\u4E0B\u714E\u719F\uFF0C\u51B7\u51BB\u897F\u5170\u82B1\u540C\u9505\u714E\u8F6F\uFF0C\u6324\u4E0A\u67E0\u6AAC\u6C41",
     sumEn: "Salmon seared skin-side down, frozen broccoli cooked in the same pan, finished with lemon.",
-    taste: "三文鱼皮脆肉嫩、油脂香，柠檬汁和柠檬胡椒带酸和胡椒味，西兰花煎软有一点焦香。",
+    taste: "\u4E09\u6587\u9C7C\u76AE\u8106\u8089\u5AE9\u3001\u6CB9\u8102\u9999\uFF0C\u67E0\u6AAC\u6C41\u548C\u67E0\u6AAC\u80E1\u6912\u5E26\u9178\u548C\u80E1\u6912\u5473\uFF0C\u897F\u5170\u82B1\u714E\u8F6F\u6709\u4E00\u70B9\u7126\u9999\u3002",
     tasteEn: "Salmon with crisp skin and rich, tender flesh; lemon juice and lemon pepper add tang and pepper, and the broccoli is pan-softened with a little browning.",
     c: "american",
     m: "pan_fry",
@@ -5416,11 +5382,11 @@ var AMERICAN = [
   }),
   dish({
     id: "cajun_shrimp_zucchini",
-    zh: "卡津香料炒虾仁西葫芦",
+    zh: "\u5361\u6D25\u9999\u6599\u7092\u867E\u4EC1\u897F\u846B\u82A6",
     en: "Cajun shrimp with zucchini",
-    sum: "虾仁用卡津香料拌匀，和西葫芦、彩椒大火快炒",
+    sum: "\u867E\u4EC1\u7528\u5361\u6D25\u9999\u6599\u62CC\u5300\uFF0C\u548C\u897F\u846B\u82A6\u3001\u5F69\u6912\u5927\u706B\u5FEB\u7092",
     sumEn: "Shrimp tossed in Cajun spice and stir-fried quickly with zucchini and pepper.",
-    taste: "卡津香料的咸香微辣，带烟熏和香草味，虾仁弹牙，西葫芦和彩椒大火炒到断生，脆中带软。",
+    taste: "\u5361\u6D25\u9999\u6599\u7684\u54B8\u9999\u5FAE\u8FA3\uFF0C\u5E26\u70DF\u718F\u548C\u9999\u8349\u5473\uFF0C\u867E\u4EC1\u5F39\u7259\uFF0C\u897F\u846B\u82A6\u548C\u5F69\u6912\u5927\u706B\u7092\u5230\u65AD\u751F\uFF0C\u8106\u4E2D\u5E26\u8F6F\u3002",
     tasteEn: "Salty and mildly spicy from Cajun seasoning, with smoky and herby notes; springy shrimp and zucchini and pepper stir-fried just tender.",
     c: "american",
     m: "stir_fry",
@@ -5432,11 +5398,11 @@ var AMERICAN = [
 var MEDITERRANEAN = [
   dish({
     id: "lemon_herb_braised_chicken",
-    zh: "柠檬香草焖鸡胸",
+    zh: "\u67E0\u6AAC\u9999\u8349\u7116\u9E21\u80F8",
     en: "Lemon-herb braised chicken breast",
-    sum: "鸡胸肉和西葫芦、红洋葱加柠檬汁、牛至和少许高汤，加盖焖 15 分钟",
+    sum: "\u9E21\u80F8\u8089\u548C\u897F\u846B\u82A6\u3001\u7EA2\u6D0B\u8471\u52A0\u67E0\u6AAC\u6C41\u3001\u725B\u81F3\u548C\u5C11\u8BB8\u9AD8\u6C64\uFF0C\u52A0\u76D6\u7116 15 \u5206\u949F",
     sumEn: "Chicken breast with zucchini and red onion, lemon, oregano and a little stock, braised under a lid 15 minutes.",
-    taste: "柠檬的酸香加牛至的草本味，调味清淡，鸡胸肉嫩，西葫芦出水带清甜。",
+    taste: "\u67E0\u6AAC\u7684\u9178\u9999\u52A0\u725B\u81F3\u7684\u8349\u672C\u5473\uFF0C\u8C03\u5473\u6E05\u6DE1\uFF0C\u9E21\u80F8\u8089\u5AE9\uFF0C\u897F\u846B\u82A6\u51FA\u6C34\u5E26\u6E05\u751C\u3002",
     tasteEn: "Lemony and herby with oregano, lightly seasoned; tender breast and watery, mildly sweet zucchini.",
     c: "mediterranean",
     m: "braise",
@@ -5444,54 +5410,54 @@ var MEDITERRANEAN = [
     t: [10, 30],
     i: [pr("chicken_breast", 108), ve("zucchini", 80), ve("red_onion", 40), se("lemon", 10), se("dried_oregano", 1), se("salt", 0.4), co("olive_oil", 4), se("stock_paste", 1.25)],
     ways: [
-      way("柠檬焖鸡胸配藜麦和菠菜番茄", "Lemon chicken over quinoa with spinach and tomato", QUINOA, [ve("frozen_spinach", 90), ve("tomato", 80)]),
-      way("柠檬焖鸡胸夹口袋饼配生菜番茄", "Lemon chicken in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
-      way("柠檬焖鸡胸配小土豆和四季豆", "Lemon chicken with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)])
+      way("\u67E0\u6AAC\u7116\u9E21\u80F8\u914D\u85DC\u9EA6\u548C\u83E0\u83DC\u756A\u8304", "Lemon chicken over quinoa with spinach and tomato", QUINOA, [ve("frozen_spinach", 90), ve("tomato", 80)]),
+      way("\u67E0\u6AAC\u7116\u9E21\u80F8\u5939\u53E3\u888B\u997C\u914D\u751F\u83DC\u756A\u8304", "Lemon chicken in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
+      way("\u67E0\u6AAC\u7116\u9E21\u80F8\u914D\u5C0F\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Lemon chicken with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)])
     ]
   }),
   dish({
     id: "greek_lemon_chicken_soup",
-    zh: "希腊柠檬鸡汤",
+    zh: "\u5E0C\u814A\u67E0\u6AAC\u9E21\u6C64",
     en: "Greek-style lemon chicken soup",
-    sum: "鸡胸肉、胡萝卜、芹菜加高汤煮软，起锅前挤柠檬汁加干莳萝",
+    sum: "\u9E21\u80F8\u8089\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u52A0\u9AD8\u6C64\u716E\u8F6F\uFF0C\u8D77\u9505\u524D\u6324\u67E0\u6AAC\u6C41\u52A0\u5E72\u83B3\u841D",
     sumEn: "Chicken breast, carrot and celery simmered in stock, finished with lemon juice and dried dill.",
-    taste: "清鸡汤里有明显的柠檬酸和莳萝草香，胡萝卜和芹菜清甜，整体清淡。",
+    taste: "\u6E05\u9E21\u6C64\u91CC\u6709\u660E\u663E\u7684\u67E0\u6AAC\u9178\u548C\u83B3\u841D\u8349\u9999\uFF0C\u80E1\u841D\u535C\u548C\u82B9\u83DC\u6E05\u751C\uFF0C\u6574\u4F53\u6E05\u6DE1\u3002",
     tasteEn: "A light chicken broth with clear lemon sourness and dill, mildly sweet carrot and celery.",
     c: "mediterranean",
     m: "simmer",
     t: [12, 40],
     i: [pr("chicken_breast", 100), ve("carrot", 50), ve("celery", 40), se("stock_paste", 5), se("lemon", 20), se("dried_dill", 0.5)],
     ways: [
-      way("柠檬鸡汤配口袋饼和黄瓜", "Lemon chicken soup with pita and cucumber", "whole_wheat_pita", [ve("cucumber", 60), ve("tomato", 80)]),
-      way("柠檬鸡汤泡饭配南瓜", "Lemon chicken soup over rice with pumpkin", RICE, [ve("pumpkin", 120)]),
-      way("柠檬鸡汤加全麦意面配小番茄", "Lemon chicken soup with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("cucumber", 40)])
+      way("\u67E0\u6AAC\u9E21\u6C64\u914D\u53E3\u888B\u997C\u548C\u9EC4\u74DC", "Lemon chicken soup with pita and cucumber", "whole_wheat_pita", [ve("cucumber", 60), ve("tomato", 80)]),
+      way("\u67E0\u6AAC\u9E21\u6C64\u6CE1\u996D\u914D\u5357\u74DC", "Lemon chicken soup over rice with pumpkin", RICE, [ve("pumpkin", 120)]),
+      way("\u67E0\u6AAC\u9E21\u6C64\u52A0\u5168\u9EA6\u610F\u9762\u914D\u5C0F\u756A\u8304", "Lemon chicken soup with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("cucumber", 40)])
     ]
   }),
   dish({
     id: "chicken_chickpea_stew",
-    zh: "鸡肉鹰嘴豆炖菜",
+    zh: "\u9E21\u8089\u9E70\u5634\u8C46\u7096\u83DC",
     en: "Chicken and chickpea stew",
-    sum: "鸡胸肉块、鹰嘴豆、番茄、胡萝卜加孜然和辣椒酱炖 30 分钟",
+    sum: "\u9E21\u80F8\u8089\u5757\u3001\u9E70\u5634\u8C46\u3001\u756A\u8304\u3001\u80E1\u841D\u535C\u52A0\u5B5C\u7136\u548C\u8FA3\u6912\u9171\u7096 30 \u5206\u949F",
     sumEn: "Chicken cubes, chickpeas, tomato and carrot simmered 30 minutes with cumin and harissa.",
-    taste: "孜然和肉桂的暖香，哈里萨辣酱带一点辣，番茄微酸，鹰嘴豆粉糯，汤汁偏稠。",
+    taste: "\u5B5C\u7136\u548C\u8089\u6842\u7684\u6696\u9999\uFF0C\u54C8\u91CC\u8428\u8FA3\u9171\u5E26\u4E00\u70B9\u8FA3\uFF0C\u756A\u8304\u5FAE\u9178\uFF0C\u9E70\u5634\u8C46\u7C89\u7CEF\uFF0C\u6C64\u6C41\u504F\u7A20\u3002",
     tasteEn: "Warm cumin and cinnamon with a little heat from harissa and a mild tomato tang; floury chickpeas in a thick sauce.",
     c: "mediterranean",
     m: "stew",
     t: [15, 45],
     i: [pr("chicken_breast", 115), st("canned_chickpeas", 80), ve("crushed_tomatoes", 130), ve("onion", 40), ve("carrot", 40), se("ground_cumin", 1), se("ground_cinnamon", 0.5), se("harissa", 5)],
     ways: [
-      way("鹰嘴豆炖鸡配藜麦和黄瓜菠菜", "Chickpea stew over quinoa with cucumber and spinach", QUINOA, [ve("cucumber", 60), ve("frozen_spinach", 80)]),
-      way("鹰嘴豆炖鸡夹口袋饼配生菜番茄", "Chickpea stew in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
-      way("鹰嘴豆炖鸡盖糙米饭配西兰花", "Chickpea stew over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)])
+      way("\u9E70\u5634\u8C46\u7096\u9E21\u914D\u85DC\u9EA6\u548C\u9EC4\u74DC\u83E0\u83DC", "Chickpea stew over quinoa with cucumber and spinach", QUINOA, [ve("cucumber", 60), ve("frozen_spinach", 80)]),
+      way("\u9E70\u5634\u8C46\u7096\u9E21\u5939\u53E3\u888B\u997C\u914D\u751F\u83DC\u756A\u8304", "Chickpea stew in pita with lettuce and tomato", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
+      way("\u9E70\u5634\u8C46\u7096\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Chickpea stew over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "tomato_beef_kofta",
-    zh: "番茄汁炖牛肉丸（kofta）",
+    zh: "\u756A\u8304\u6C41\u7096\u725B\u8089\u4E38\uFF08kofta\uFF09",
     en: "Beef kofta simmered in tomato sauce",
-    sum: "牛后腿肉现绞，拌孜然、红椒粉和洋葱碎捏丸，放进番茄汁煮 20 分钟",
+    sum: "\u725B\u540E\u817F\u8089\u73B0\u7EDE\uFF0C\u62CC\u5B5C\u7136\u3001\u7EA2\u6912\u7C89\u548C\u6D0B\u8471\u788E\u634F\u4E38\uFF0C\u653E\u8FDB\u756A\u8304\u6C41\u716E 20 \u5206\u949F",
     sumEn: "Lean beef round ground fresh, mixed with cumin, paprika and onion, rolled into balls and simmered 20 minutes in tomato sauce.",
-    taste: "孜然和红椒粉的烟熏香，肉丸紧实微弹，番茄汁微酸，不辣。",
+    taste: "\u5B5C\u7136\u548C\u7EA2\u6912\u7C89\u7684\u70DF\u718F\u9999\uFF0C\u8089\u4E38\u7D27\u5B9E\u5FAE\u5F39\uFF0C\u756A\u8304\u6C41\u5FAE\u9178\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Cumin and smoked paprika, with firm, slightly springy meatballs in a mildly tangy tomato sauce; not spicy.",
     c: "mediterranean",
     m: "stew",
@@ -5499,18 +5465,18 @@ var MEDITERRANEAN = [
     t: [15, 40],
     i: [gr("lean_beef", 110), ve("red_onion", 30), se("ground_cumin", 1.5), se("smoked_paprika", 1.5), se("garlic_powder", 1), se("salt", 0.4), ve("crushed_tomatoes", 130)],
     ways: [
-      way("牛肉丸夹口袋饼配黄瓜番茄", "Kofta in pita with cucumber and tomato", "whole_wheat_pita", [ve("cucumber", 70), ve("tomato", 80)]),
-      way("牛肉丸配藜麦和小番茄彩椒", "Kofta over quinoa with cherry tomatoes and red pepper", QUINOA, [ve("cherry_tomato", 100), ve("red_bell_pepper", 60)]),
-      way("牛肉丸盖米饭配紫甘蓝", "Kofta over rice with red cabbage", RICE, [ve("red_cabbage", 150), tp("lime", 8)])
+      way("\u725B\u8089\u4E38\u5939\u53E3\u888B\u997C\u914D\u9EC4\u74DC\u756A\u8304", "Kofta in pita with cucumber and tomato", "whole_wheat_pita", [ve("cucumber", 70), ve("tomato", 80)]),
+      way("\u725B\u8089\u4E38\u914D\u85DC\u9EA6\u548C\u5C0F\u756A\u8304\u5F69\u6912", "Kofta over quinoa with cherry tomatoes and red pepper", QUINOA, [ve("cherry_tomato", 100), ve("red_bell_pepper", 60)]),
+      way("\u725B\u8089\u4E38\u76D6\u7C73\u996D\u914D\u7D2B\u7518\u84DD", "Kofta over rice with red cabbage", RICE, [ve("red_cabbage", 150), tp("lime", 8)])
     ]
   }),
   dish({
     id: "lemon_dill_steamed_salmon",
-    zh: "柠檬莳萝蒸三文鱼",
+    zh: "\u67E0\u6AAC\u83B3\u841D\u84B8\u4E09\u6587\u9C7C",
     en: "Lemon-dill steamed salmon",
-    sum: "三文鱼和四季豆、红彩椒淋柠檬汁、撒干莳萝，上锅蒸 10 分钟",
+    sum: "\u4E09\u6587\u9C7C\u548C\u56DB\u5B63\u8C46\u3001\u7EA2\u5F69\u6912\u6DCB\u67E0\u6AAC\u6C41\u3001\u6492\u5E72\u83B3\u841D\uFF0C\u4E0A\u9505\u84B8 10 \u5206\u949F",
     sumEn: "Salmon with green beans and red pepper, lemon and dried dill, steamed 10 minutes.",
-    taste: "清蒸的清淡口味，柠檬的酸和莳萝的草香，三文鱼油润，四季豆和彩椒脆甜。",
+    taste: "\u6E05\u84B8\u7684\u6E05\u6DE1\u53E3\u5473\uFF0C\u67E0\u6AAC\u7684\u9178\u548C\u83B3\u841D\u7684\u8349\u9999\uFF0C\u4E09\u6587\u9C7C\u6CB9\u6DA6\uFF0C\u56DB\u5B63\u8C46\u548C\u5F69\u6912\u8106\u751C\u3002",
     tasteEn: "Light steamed flavour with lemon tang and dill; rich, moist salmon with crisp-sweet green beans and bell pepper.",
     c: "mediterranean",
     m: "steam",
@@ -5521,11 +5487,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "tomato_braised_cod",
-    zh: "番茄炖鳕鱼",
+    zh: "\u756A\u8304\u7096\u9CD5\u9C7C",
     en: "Tomato-braised cod",
-    sum: "番茄、洋葱和西葫芦煮成酱，铺上鳕鱼加盖煮 10 分钟",
+    sum: "\u756A\u8304\u3001\u6D0B\u8471\u548C\u897F\u846B\u82A6\u716E\u6210\u9171\uFF0C\u94FA\u4E0A\u9CD5\u9C7C\u52A0\u76D6\u716E 10 \u5206\u949F",
     sumEn: "Tomato, onion and zucchini cooked into a sauce, cod laid on top and cooked under a lid 10 minutes.",
-    taste: "番茄酸甜，牛至带草香，鳕鱼肉细嫩易散，酱汁清爽。",
+    taste: "\u756A\u8304\u9178\u751C\uFF0C\u725B\u81F3\u5E26\u8349\u9999\uFF0C\u9CD5\u9C7C\u8089\u7EC6\u5AE9\u6613\u6563\uFF0C\u9171\u6C41\u6E05\u723D\u3002",
     tasteEn: "Sweet-tart tomato with oregano; delicate cod that flakes easily in a light sauce.",
     c: "mediterranean",
     m: "stew",
@@ -5536,29 +5502,29 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "lentil_tomato_stew",
-    zh: "番茄扁豆炖菜",
+    zh: "\u756A\u8304\u6241\u8C46\u7096\u83DC",
     en: "Lentil and tomato stew",
-    sum: "扁豆、番茄、胡萝卜、芹菜加高汤和孜然煮 30 分钟，挤柠檬汁",
+    sum: "\u6241\u8C46\u3001\u756A\u8304\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u52A0\u9AD8\u6C64\u548C\u5B5C\u7136\u716E 30 \u5206\u949F\uFF0C\u6324\u67E0\u6AAC\u6C41",
     sumEn: "Lentils, tomato, carrot and celery simmered 30 minutes in stock with cumin, finished with lemon.",
-    taste: "番茄微酸，孜然和牛至的香，扁豆绵软，起锅前挤柠檬提酸，汤汁偏稠。",
+    taste: "\u756A\u8304\u5FAE\u9178\uFF0C\u5B5C\u7136\u548C\u725B\u81F3\u7684\u9999\uFF0C\u6241\u8C46\u7EF5\u8F6F\uFF0C\u8D77\u9505\u524D\u6324\u67E0\u6AAC\u63D0\u9178\uFF0C\u6C64\u6C41\u504F\u7A20\u3002",
     tasteEn: "Mildly tart tomato with cumin and oregano; soft lentils, a squeeze of lemon at the end and a thick sauce.",
     c: "mediterranean",
     m: "stew",
     t: [12, 45],
     i: [st("lentils_dry", 75), ve("crushed_tomatoes", 130), ve("carrot", 50), ve("onion", 40), ve("celery", 30), se("stock_paste", 2), se("ground_cumin", 1), se("dried_oregano", 1), se("lemon", 8)],
     ways: [
-      way("番茄扁豆炖菜夹口袋饼配黄瓜", "Lentil stew in pita with cucumber", "whole_wheat_pita", [ve("cucumber", 60), ve("tomato", 80)]),
-      way("番茄扁豆炖菜盖糙米饭配菠菜", "Lentil stew over brown rice with spinach", BROWN, [ve("frozen_spinach", 110)]),
-      way("番茄扁豆炖菜配土豆和小番茄", "Lentil stew on a microwaved potato with cherry tomatoes", MICROWAVE_POTATO, [ve("cherry_tomato", 70)])
+      way("\u756A\u8304\u6241\u8C46\u7096\u83DC\u5939\u53E3\u888B\u997C\u914D\u9EC4\u74DC", "Lentil stew in pita with cucumber", "whole_wheat_pita", [ve("cucumber", 60), ve("tomato", 80)]),
+      way("\u756A\u8304\u6241\u8C46\u7096\u83DC\u76D6\u7CD9\u7C73\u996D\u914D\u83E0\u83DC", "Lentil stew over brown rice with spinach", BROWN, [ve("frozen_spinach", 110)]),
+      way("\u756A\u8304\u6241\u8C46\u7096\u83DC\u914D\u571F\u8C46\u548C\u5C0F\u756A\u8304", "Lentil stew on a microwaved potato with cherry tomatoes", MICROWAVE_POTATO, [ve("cherry_tomato", 70)])
     ]
   }),
   dish({
     id: "harissa_braised_chicken",
-    zh: "辣椒酱焖鸡腿（harissa）",
+    zh: "\u8FA3\u6912\u9171\u7116\u9E21\u817F\uFF08harissa\uFF09",
     en: "Harissa braised chicken thighs",
-    sum: "鸡腿肉、彩椒、西葫芦和红洋葱拌北非辣椒酱，压力锅压 10 分钟",
+    sum: "\u9E21\u817F\u8089\u3001\u5F69\u6912\u3001\u897F\u846B\u82A6\u548C\u7EA2\u6D0B\u8471\u62CC\u5317\u975E\u8FA3\u6912\u9171\uFF0C\u538B\u529B\u9505\u538B 10 \u5206\u949F",
     sumEn: "Chicken thighs, pepper, zucchini and red onion tossed in harissa, pressure-cooked 10 minutes.",
-    taste: "哈里萨辣酱的辣和烟熏香，辣度中等，孜然提味，彩椒和西葫芦出汁带甜，鸡腿肉软嫩。",
+    taste: "\u54C8\u91CC\u8428\u8FA3\u9171\u7684\u8FA3\u548C\u70DF\u718F\u9999\uFF0C\u8FA3\u5EA6\u4E2D\u7B49\uFF0C\u5B5C\u7136\u63D0\u5473\uFF0C\u5F69\u6912\u548C\u897F\u846B\u82A6\u51FA\u6C41\u5E26\u751C\uFF0C\u9E21\u817F\u8089\u8F6F\u5AE9\u3002",
     tasteEn: "Medium heat and smokiness from harissa with cumin; bell pepper and zucchini give sweet juices around soft thigh meat.",
     c: "mediterranean",
     m: "pressure_cook",
@@ -5566,18 +5532,18 @@ var MEDITERRANEAN = [
     t: [10, 30],
     i: [pr("chicken_thigh", 125), ve("red_bell_pepper", 60), ve("zucchini", 50), ve("red_onion", 40), se("harissa", 8), se("ground_cumin", 1), co("olive_oil", 2), se("salt", 0.3), se("stock_paste", 1.5)],
     ways: [
-      way("哈里萨焖鸡腿配藜麦和四季豆", "Harissa chicken over quinoa with green beans", QUINOA, [ve("frozen_green_beans", 100)]),
-      way("哈里萨焖鸡腿夹口袋饼配生菜", "Harissa chicken in pita with lettuce", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
-      way("哈里萨焖鸡腿配小土豆和胡萝卜", "Harissa chicken with baby potatoes and carrot", BABY_POTATOES, [ve("carrot", 120)])
+      way("\u54C8\u91CC\u8428\u7116\u9E21\u817F\u914D\u85DC\u9EA6\u548C\u56DB\u5B63\u8C46", "Harissa chicken over quinoa with green beans", QUINOA, [ve("frozen_green_beans", 100)]),
+      way("\u54C8\u91CC\u8428\u7116\u9E21\u817F\u5939\u53E3\u888B\u997C\u914D\u751F\u83DC", "Harissa chicken in pita with lettuce", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)]),
+      way("\u54C8\u91CC\u8428\u7116\u9E21\u817F\u914D\u5C0F\u571F\u8C46\u548C\u80E1\u841D\u535C", "Harissa chicken with baby potatoes and carrot", BABY_POTATOES, [ve("carrot", 120)])
     ]
   }),
   dish({
     id: "greek_beef_stifado",
-    zh: "希腊洋葱番茄炖牛腱（stifado）",
+    zh: "\u5E0C\u814A\u6D0B\u8471\u756A\u8304\u7096\u725B\u8171\uFF08stifado\uFF09",
     en: "Greek beef stifado",
-    sum: "牛腱切块和大量洋葱、番茄、肉桂一起压力锅炖 45 分钟",
+    sum: "\u725B\u8171\u5207\u5757\u548C\u5927\u91CF\u6D0B\u8471\u3001\u756A\u8304\u3001\u8089\u6842\u4E00\u8D77\u538B\u529B\u9505\u7096 45 \u5206\u949F",
     sumEn: "Beef shank cubes with plenty of onion, tomato and cinnamon, pressure-cooked 45 minutes.",
-    taste: "大量洋葱和番茄的酸甜，一点肉桂的暖香，牛腱炖软，汤汁偏稠偏甜。",
+    taste: "\u5927\u91CF\u6D0B\u8471\u548C\u756A\u8304\u7684\u9178\u751C\uFF0C\u4E00\u70B9\u8089\u6842\u7684\u6696\u9999\uFF0C\u725B\u8171\u7096\u8F6F\uFF0C\u6C64\u6C41\u504F\u7A20\u504F\u751C\u3002",
     tasteEn: "Sweet-tart onion and tomato with a touch of warm cinnamon; soft shank in a thick, rather sweet sauce.",
     c: "mediterranean",
     m: "pressure_cook",
@@ -5585,18 +5551,18 @@ var MEDITERRANEAN = [
     t: [15, 75],
     i: [pr("beef_shank_raw", 105), ve("onion", 70), ve("crushed_tomatoes", 130), se("ground_cinnamon", 0.5), se("dried_oregano", 1), se("stock_paste", 1.25), se("salt", 0.4)],
     ways: [
-      way("洋葱炖牛腱拌意面配生菜", "Stifado with pasta and lettuce", PASTA, [ve("romaine", 110), ve("cherry_tomato", 50)]),
-      way("洋葱炖牛腱配小土豆和四季豆", "Stifado with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 160)]),
-      way("洋葱炖牛腱盖糙米饭配西兰花", "Stifado over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 160)])
+      way("\u6D0B\u8471\u7096\u725B\u8171\u62CC\u610F\u9762\u914D\u751F\u83DC", "Stifado with pasta and lettuce", PASTA, [ve("romaine", 110), ve("cherry_tomato", 50)]),
+      way("\u6D0B\u8471\u7096\u725B\u8171\u914D\u5C0F\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Stifado with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 160)]),
+      way("\u6D0B\u8471\u7096\u725B\u8171\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Stifado over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 160)])
     ]
   }),
   dish({
     id: "lubia_beef_green_beans",
-    zh: "番茄四季豆炖牛肉（lubia）",
+    zh: "\u756A\u8304\u56DB\u5B63\u8C46\u7096\u725B\u8089\uFF08lubia\uFF09",
     en: "Lebanese beef and green bean stew (lubia)",
-    sum: "牛腱块、四季豆、番茄碎加肉桂和孜然，压力锅炖 35 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u56DB\u5B63\u8C46\u3001\u756A\u8304\u788E\u52A0\u8089\u6842\u548C\u5B5C\u7136\uFF0C\u538B\u529B\u9505\u7096 35 \u5206\u949F",
     sumEn: "Beef shank cubes, green beans and crushed tomato with cinnamon and cumin, pressure-cooked 35 minutes.",
-    taste: "番茄的微酸加肉桂和孜然的暖香，四季豆煮软，牛腱软烂，不辣。",
+    taste: "\u756A\u8304\u7684\u5FAE\u9178\u52A0\u8089\u6842\u548C\u5B5C\u7136\u7684\u6696\u9999\uFF0C\u56DB\u5B63\u8C46\u716E\u8F6F\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Mild tomato tang with warm cinnamon and cumin; well-cooked soft green beans and tender shank; not spicy.",
     c: "mediterranean",
     m: "pressure_cook",
@@ -5604,18 +5570,18 @@ var MEDITERRANEAN = [
     t: [12, 60],
     i: [pr("beef_shank_raw", 105), ve("green_beans", 120), ve("crushed_tomatoes", 130), ve("onion", 40), se("ground_cinnamon", 0.5), se("ground_cumin", 1), se("garlic_paste", 2), co("olive_oil", 3), se("salt", 0.3)],
     ways: [
-      way("四季豆炖牛肉盖米饭配黄瓜", "Lubia over rice with cucumber", RICE, [ve("cucumber", 70)]),
-      way("四季豆炖牛肉配藜麦和小番茄", "Lubia over quinoa with cherry tomatoes", QUINOA, [ve("cherry_tomato", 70)]),
-      way("四季豆炖牛肉夹口袋饼配生菜", "Lubia in pita with lettuce", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)])
+      way("\u56DB\u5B63\u8C46\u7096\u725B\u8089\u76D6\u7C73\u996D\u914D\u9EC4\u74DC", "Lubia over rice with cucumber", RICE, [ve("cucumber", 70)]),
+      way("\u56DB\u5B63\u8C46\u7096\u725B\u8089\u914D\u85DC\u9EA6\u548C\u5C0F\u756A\u8304", "Lubia over quinoa with cherry tomatoes", QUINOA, [ve("cherry_tomato", 70)]),
+      way("\u56DB\u5B63\u8C46\u7096\u725B\u8089\u5939\u53E3\u888B\u997C\u914D\u751F\u83DC", "Lubia in pita with lettuce", "whole_wheat_pita", [ve("romaine", 80), ve("tomato", 80)])
     ]
   }),
   dish({
     id: "shakshuka",
-    zh: "鸡肉番茄红椒焖蛋（shakshuka）",
+    zh: "\u9E21\u8089\u756A\u8304\u7EA2\u6912\u7116\u86CB\uFF08shakshuka\uFF09",
     en: "Shakshuka with chicken",
-    sum: "番茄、彩椒、洋葱炒软煮成酱，拌入鸡肉丝，打入鸡蛋盖盖焖熟",
+    sum: "\u756A\u8304\u3001\u5F69\u6912\u3001\u6D0B\u8471\u7092\u8F6F\u716E\u6210\u9171\uFF0C\u62CC\u5165\u9E21\u8089\u4E1D\uFF0C\u6253\u5165\u9E21\u86CB\u76D6\u76D6\u7116\u719F",
     sumEn: "Tomato, pepper and onion cooked into a sauce, shredded chicken stirred in, eggs set in it under a lid.",
-    taste: "番茄红椒酱酸甜，带烟熏红椒香，鸡蛋焖熟后可蘸酱，鸡肉丝补一点咸鲜，不辣。",
+    taste: "\u756A\u8304\u7EA2\u6912\u9171\u9178\u751C\uFF0C\u5E26\u70DF\u718F\u7EA2\u6912\u9999\uFF0C\u9E21\u86CB\u7116\u719F\u540E\u53EF\u8638\u9171\uFF0C\u9E21\u8089\u4E1D\u8865\u4E00\u70B9\u54B8\u9C9C\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "A sweet-tart tomato and pepper sauce with smoked paprika, eggs set in it to dip, and shredded chicken for savouriness; not spicy.",
     c: "mediterranean",
     m: "pan_fry",
@@ -5625,11 +5591,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "mediterranean_chicken_salad",
-    zh: "地中海鸡肉沙拉",
+    zh: "\u5730\u4E2D\u6D77\u9E21\u8089\u6C99\u62C9",
     en: "Mediterranean chicken salad",
-    sum: "即食鸡胸肉拌黄瓜、番茄和红洋葱，淋橄榄油、柠檬汁，撒牛至",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u62CC\u9EC4\u74DC\u3001\u756A\u8304\u548C\u7EA2\u6D0B\u8471\uFF0C\u6DCB\u6A44\u6984\u6CB9\u3001\u67E0\u6AAC\u6C41\uFF0C\u6492\u725B\u81F3",
     sumEn: "Ready-cooked chicken tossed with cucumber, tomato and red onion, dressed with oil and lemon, sprinkled with oregano.",
-    taste: "清爽微酸，柠檬汁和橄榄油拌的黄瓜番茄多汁，牛至带草香，鸡肉味淡。",
+    taste: "\u6E05\u723D\u5FAE\u9178\uFF0C\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9\u62CC\u7684\u9EC4\u74DC\u756A\u8304\u591A\u6C41\uFF0C\u725B\u81F3\u5E26\u8349\u9999\uFF0C\u9E21\u8089\u5473\u6DE1\u3002",
     tasteEn: "Fresh and lightly tart with lemon and olive oil, juicy cucumber and tomato, oregano, and mild chicken.",
     c: "mediterranean",
     m: "assemble",
@@ -5640,11 +5606,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "tuna_edamame_salad",
-    zh: "金枪鱼毛豆沙拉",
+    zh: "\u91D1\u67AA\u9C7C\u6BDB\u8C46\u6C99\u62C9",
     en: "Tuna and edamame salad",
-    sum: "水浸金枪鱼和解冻毛豆拌黄瓜、彩椒和生菜，淋橄榄油和柠檬汁",
+    sum: "\u6C34\u6D78\u91D1\u67AA\u9C7C\u548C\u89E3\u51BB\u6BDB\u8C46\u62CC\u9EC4\u74DC\u3001\u5F69\u6912\u548C\u751F\u83DC\uFF0C\u6DCB\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41",
     sumEn: "Canned tuna and thawed edamame tossed with cucumber, red pepper and lettuce, dressed with oil and lemon.",
-    taste: "清爽微酸，金枪鱼咸鲜，毛豆有嚼劲，彩椒、黄瓜和生菜脆。",
+    taste: "\u6E05\u723D\u5FAE\u9178\uFF0C\u91D1\u67AA\u9C7C\u54B8\u9C9C\uFF0C\u6BDB\u8C46\u6709\u56BC\u52B2\uFF0C\u5F69\u6912\u3001\u9EC4\u74DC\u548C\u751F\u83DC\u8106\u3002",
     tasteEn: "Fresh and lightly tart; savoury tuna, chewy edamame, crisp bell pepper, cucumber and romaine.",
     c: "mediterranean",
     m: "assemble",
@@ -5655,11 +5621,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "sardine_edamame_salad",
-    zh: "沙丁鱼毛豆沙拉",
+    zh: "\u6C99\u4E01\u9C7C\u6BDB\u8C46\u6C99\u62C9",
     en: "Sardine and edamame salad",
-    sum: "油浸沙丁鱼和解冻毛豆铺在菠菜、胡萝卜丝上，淋橄榄油和柠檬汁，不用开火",
+    sum: "\u6CB9\u6D78\u6C99\u4E01\u9C7C\u548C\u89E3\u51BB\u6BDB\u8C46\u94FA\u5728\u83E0\u83DC\u3001\u80E1\u841D\u535C\u4E1D\u4E0A\uFF0C\u6DCB\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41\uFF0C\u4E0D\u7528\u5F00\u706B",
     sumEn: "Canned sardines and thawed edamame over spinach and grated carrot, dressed with olive oil and lemon; no cooking.",
-    taste: "油浸沙丁鱼的鱼味明显、偏咸，柠檬汁提酸，毛豆有嚼劲，菠菜和胡萝卜丝清脆。",
+    taste: "\u6CB9\u6D78\u6C99\u4E01\u9C7C\u7684\u9C7C\u5473\u660E\u663E\u3001\u504F\u54B8\uFF0C\u67E0\u6AAC\u6C41\u63D0\u9178\uFF0C\u6BDB\u8C46\u6709\u56BC\u52B2\uFF0C\u83E0\u83DC\u548C\u80E1\u841D\u535C\u4E1D\u6E05\u8106\u3002",
     tasteEn: "Oil-packed sardines taste distinctly fishy and salty, lifted by lemon; chewy edamame with fresh spinach and shredded carrot.",
     c: "mediterranean",
     m: "assemble",
@@ -5670,11 +5636,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "tomato_shrimp_skillet",
-    zh: "番茄菠菜烩虾",
+    zh: "\u756A\u8304\u83E0\u83DC\u70E9\u867E",
     en: "Tomato and spinach shrimp skillet",
-    sum: "番茄煮成酱，下虾煮熟，拌入菠菜，撒牛至",
+    sum: "\u756A\u8304\u716E\u6210\u9171\uFF0C\u4E0B\u867E\u716E\u719F\uFF0C\u62CC\u5165\u83E0\u83DC\uFF0C\u6492\u725B\u81F3",
     sumEn: "Tomato cooked into a sauce, shrimp poached in it, spinach wilted in, sprinkled with oregano.",
-    taste: "番茄酱汁酸甜，牛至带草香，虾弹牙，菠菜拌入后变软。",
+    taste: "\u756A\u8304\u9171\u6C41\u9178\u751C\uFF0C\u725B\u81F3\u5E26\u8349\u9999\uFF0C\u867E\u5F39\u7259\uFF0C\u83E0\u83DC\u62CC\u5165\u540E\u53D8\u8F6F\u3002",
     tasteEn: "Sweet-tart tomato sauce with oregano, springy shrimp and spinach wilted in.",
     c: "mediterranean",
     m: "stir_fry",
@@ -5684,11 +5650,11 @@ var MEDITERRANEAN = [
   }),
   dish({
     id: "lemon_seared_cod",
-    zh: "柠檬香煎鳕鱼",
+    zh: "\u67E0\u6AAC\u9999\u714E\u9CD5\u9C7C",
     en: "Lemon pan-seared cod with broccoli",
-    sum: "鳕鱼煎至两面金黄，冷冻西兰花和豌豆同锅煎软，挤柠檬汁",
+    sum: "\u9CD5\u9C7C\u714E\u81F3\u4E24\u9762\u91D1\u9EC4\uFF0C\u51B7\u51BB\u897F\u5170\u82B1\u548C\u8C4C\u8C46\u540C\u9505\u714E\u8F6F\uFF0C\u6324\u67E0\u6AAC\u6C41",
     sumEn: "Cod pan-seared golden on both sides, frozen broccoli and peas softened in the same pan, finished with lemon.",
-    taste: "鳕鱼煎出金黄的边，肉细嫩，柠檬汁酸味清爽，西兰花和豌豆煎软，整体清淡。",
+    taste: "\u9CD5\u9C7C\u714E\u51FA\u91D1\u9EC4\u7684\u8FB9\uFF0C\u8089\u7EC6\u5AE9\uFF0C\u67E0\u6AAC\u6C41\u9178\u5473\u6E05\u723D\uFF0C\u897F\u5170\u82B1\u548C\u8C4C\u8C46\u714E\u8F6F\uFF0C\u6574\u4F53\u6E05\u6DE1\u3002",
     tasteEn: "Cod with a golden crust and delicate flesh, a clean lemon tang, pan-softened broccoli and peas; a light dish.",
     c: "mediterranean",
     m: "pan_fry",
@@ -5700,11 +5666,11 @@ var MEDITERRANEAN = [
 var ITALIAN = [
   dish({
     id: "beef_meatballs_marinara",
-    zh: "意式番茄汁炖牛肉丸",
+    zh: "\u610F\u5F0F\u756A\u8304\u6C41\u7096\u725B\u8089\u4E38",
     en: "Beef meatballs simmered in marinara",
-    sum: "牛后腿肉现绞，拌面包糠捏丸，放进番茄洋葱酱汁煮 20 分钟",
+    sum: "\u725B\u540E\u817F\u8089\u73B0\u7EDE\uFF0C\u62CC\u9762\u5305\u7CE0\u634F\u4E38\uFF0C\u653E\u8FDB\u756A\u8304\u6D0B\u8471\u9171\u6C41\u716E 20 \u5206\u949F",
     sumEn: "Lean beef round ground fresh, mixed with breadcrumbs, rolled and simmered 20 minutes in a tomato and onion sauce.",
-    taste: "番茄洋葱酱微酸，意式香草味，加了面包糠的肉丸偏软嫩。",
+    taste: "\u756A\u8304\u6D0B\u8471\u9171\u5FAE\u9178\uFF0C\u610F\u5F0F\u9999\u8349\u5473\uFF0C\u52A0\u4E86\u9762\u5305\u7CE0\u7684\u8089\u4E38\u504F\u8F6F\u5AE9\u3002",
     tasteEn: "A mildly tangy tomato and onion sauce with Italian herbs; meatballs with breadcrumbs are soft and tender.",
     c: "italian",
     m: "stew",
@@ -5712,36 +5678,36 @@ var ITALIAN = [
     t: [18, 40],
     i: [gr("lean_beef", 110), ve("crushed_tomatoes", 130), ve("onion", 30), se("breadcrumbs", 10), se("italian_seasoning", 1.5), se("dried_oregano", 1)],
     ways: [
-      way("番茄牛肉丸拌意面配西兰花", "Meatballs with pasta and broccoli", PASTA, [ve("frozen_broccoli", 150)]),
-      way("番茄牛肉丸配炒菠菜", "Meatballs over sauteed spinach", null, [ve("frozen_spinach", 150)], 5),
-      way("牛肉丸配吐司和番茄生菜", "Meatballs on toast with tomato and lettuce", "white_toast", [ve("tomato", 90), ve("romaine", 80)])
+      way("\u756A\u8304\u725B\u8089\u4E38\u62CC\u610F\u9762\u914D\u897F\u5170\u82B1", "Meatballs with pasta and broccoli", PASTA, [ve("frozen_broccoli", 150)]),
+      way("\u756A\u8304\u725B\u8089\u4E38\u914D\u7092\u83E0\u83DC", "Meatballs over sauteed spinach", null, [ve("frozen_spinach", 150)], 5),
+      way("\u725B\u8089\u4E38\u914D\u5410\u53F8\u548C\u756A\u8304\u751F\u83DC", "Meatballs on toast with tomato and lettuce", "white_toast", [ve("tomato", 90), ve("romaine", 80)])
     ]
   }),
   dish({
     id: "chicken_cacciatore",
-    zh: "意式番茄蘑菇炖鸡（cacciatore）",
+    zh: "\u610F\u5F0F\u756A\u8304\u8611\u83C7\u7096\u9E21\uFF08cacciatore\uFF09",
     en: "Chicken cacciatore",
-    sum: "鸡胸肉块、蘑菇、彩椒加番茄和牛至焖煮 30 分钟",
+    sum: "\u9E21\u80F8\u8089\u5757\u3001\u8611\u83C7\u3001\u5F69\u6912\u52A0\u756A\u8304\u548C\u725B\u81F3\u7116\u716E 30 \u5206\u949F",
     sumEn: "Chicken cubes, mushroom and pepper braised 30 minutes in tomato with oregano.",
-    taste: "番茄的酸甜，蘑菇的鲜，牛至和意式香草，鸡胸肉软，酱汁适合拌主食。",
+    taste: "\u756A\u8304\u7684\u9178\u751C\uFF0C\u8611\u83C7\u7684\u9C9C\uFF0C\u725B\u81F3\u548C\u610F\u5F0F\u9999\u8349\uFF0C\u9E21\u80F8\u8089\u8F6F\uFF0C\u9171\u6C41\u9002\u5408\u62CC\u4E3B\u98DF\u3002",
     tasteEn: "Sweet-tart tomato, savoury mushroom, oregano and Italian herbs; tender breast in a sauce that suits pasta or toast.",
     c: "italian",
     m: "braise",
     t: [15, 45],
     i: [pr("chicken_breast", 108), ve("crushed_tomatoes", 130), ve("red_bell_pepper", 50), ve("button_mushroom", 50), ve("onion", 30), se("dried_oregano", 1), se("italian_seasoning", 1.5), co("olive_oil", 3), se("salt", 0.2)],
     ways: [
-      way("蘑菇炖鸡拌全麦意面配生菜", "Cacciatore with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80)]),
-      way("蘑菇炖鸡配吐司和菠菜", "Cacciatore on toast with spinach", "white_toast", [ve("frozen_spinach", 100)]),
-      way("蘑菇炖鸡配土豆和西兰花", "Cacciatore on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
+      way("\u8611\u83C7\u7096\u9E21\u62CC\u5168\u9EA6\u610F\u9762\u914D\u751F\u83DC", "Cacciatore with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80)]),
+      way("\u8611\u83C7\u7096\u9E21\u914D\u5410\u53F8\u548C\u83E0\u83DC", "Cacciatore on toast with spinach", "white_toast", [ve("frozen_spinach", 100)]),
+      way("\u8611\u83C7\u7096\u9E21\u914D\u571F\u8C46\u548C\u897F\u5170\u82B1", "Cacciatore on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "beef_ragu",
-    zh: "意式番茄炖牛肉块",
+    zh: "\u610F\u5F0F\u756A\u8304\u7096\u725B\u8089\u5757",
     en: "Italian tomato beef stew",
-    sum: "牛腱块、番茄碎、洋葱、胡萝卜加意式香草，压力锅炖 35 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u756A\u8304\u788E\u3001\u6D0B\u8471\u3001\u80E1\u841D\u535C\u52A0\u610F\u5F0F\u9999\u8349\uFF0C\u538B\u529B\u9505\u7096 35 \u5206\u949F",
     sumEn: "Beef shank chunks with crushed tomato, onion and carrot and Italian herbs, pressure-cooked 35 minutes.",
-    taste: "番茄酸甜，意式香草味，牛腱块软烂，胡萝卜和洋葱带甜，调味不重。",
+    taste: "\u756A\u8304\u9178\u751C\uFF0C\u610F\u5F0F\u9999\u8349\u5473\uFF0C\u725B\u8171\u5757\u8F6F\u70C2\uFF0C\u80E1\u841D\u535C\u548C\u6D0B\u8471\u5E26\u751C\uFF0C\u8C03\u5473\u4E0D\u91CD\u3002",
     tasteEn: "Sweet-tart tomato with Italian herbs, tender chunks of shank and sweet carrot and onion; lightly seasoned.",
     c: "italian",
     m: "pressure_cook",
@@ -5749,54 +5715,54 @@ var ITALIAN = [
     t: [10, 60],
     i: [pr("beef_shank_raw", 105), ve("crushed_tomatoes", 130), ve("onion", 40), ve("carrot", 40), se("italian_seasoning", 1.5), se("dried_oregano", 1), se("salt", 0.2)],
     ways: [
-      way("意式炖牛肉拌意面配四季豆", "Beef ragu with pasta and green beans", PASTA, [ve("frozen_green_beans", 130)]),
-      way("意式炖牛肉拌全麦意面配小番茄", "Beef ragu with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("romaine", 80)]),
-      way("意式炖牛肉配土豆和西兰花", "Beef ragu on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
+      way("\u610F\u5F0F\u7096\u725B\u8089\u62CC\u610F\u9762\u914D\u56DB\u5B63\u8C46", "Beef ragu with pasta and green beans", PASTA, [ve("frozen_green_beans", 130)]),
+      way("\u610F\u5F0F\u7096\u725B\u8089\u62CC\u5168\u9EA6\u610F\u9762\u914D\u5C0F\u756A\u8304", "Beef ragu with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("romaine", 80)]),
+      way("\u610F\u5F0F\u7096\u725B\u8089\u914D\u571F\u8C46\u548C\u897F\u5170\u82B1", "Beef ragu on a microwaved potato with broccoli", MICROWAVE_POTATO, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "chicken_mushroom_ragu",
-    zh: "意式鸡腿丁蘑菇番茄酱（ragu）",
+    zh: "\u610F\u5F0F\u9E21\u817F\u4E01\u8611\u83C7\u756A\u8304\u9171\uFF08ragu\uFF09",
     en: "Chicken thigh and mushroom ragu",
-    sum: "鸡腿肉丁和蘑菇炒香，加番茄碎小火炖 30 分钟",
+    sum: "\u9E21\u817F\u8089\u4E01\u548C\u8611\u83C7\u7092\u9999\uFF0C\u52A0\u756A\u8304\u788E\u5C0F\u706B\u7096 30 \u5206\u949F",
     sumEn: "Diced chicken thigh and mushroom sauteed, then simmered 30 minutes in crushed tomato.",
-    taste: "番茄微酸，蘑菇出鲜，鸡腿丁嫩，意式香草味，酱汁稠，适合拌面。",
+    taste: "\u756A\u8304\u5FAE\u9178\uFF0C\u8611\u83C7\u51FA\u9C9C\uFF0C\u9E21\u817F\u4E01\u5AE9\uFF0C\u610F\u5F0F\u9999\u8349\u5473\uFF0C\u9171\u6C41\u7A20\uFF0C\u9002\u5408\u62CC\u9762\u3002",
     tasteEn: "Mildly tart tomato with savoury mushrooms, tender chicken thigh and Italian herbs; a thick sauce that coats pasta.",
     c: "italian",
     m: "stew",
     t: [15, 45],
     i: [pr("chicken_thigh", 135), ve("button_mushroom", 100), ve("crushed_tomatoes", 130), ve("onion", 30), se("italian_seasoning", 1.5), co("olive_oil", 2), se("salt", 0.2)],
     ways: [
-      way("鸡丁蘑菇酱拌全麦意面配菠菜", "Chicken ragu with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 105)]),
-      way("鸡丁蘑菇酱配藜麦和彩椒", "Chicken ragu over quinoa with red pepper", QUINOA, [ve("red_bell_pepper", 100)]),
-      way("鸡丁蘑菇酱配吐司和生菜小番茄", "Chicken ragu on toast with lettuce and cherry tomatoes", "white_toast", [ve("romaine", 80), ve("cherry_tomato", 70)])
+      way("\u9E21\u4E01\u8611\u83C7\u9171\u62CC\u5168\u9EA6\u610F\u9762\u914D\u83E0\u83DC", "Chicken ragu with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 105)]),
+      way("\u9E21\u4E01\u8611\u83C7\u9171\u914D\u85DC\u9EA6\u548C\u5F69\u6912", "Chicken ragu over quinoa with red pepper", QUINOA, [ve("red_bell_pepper", 100)]),
+      way("\u9E21\u4E01\u8611\u83C7\u9171\u914D\u5410\u53F8\u548C\u751F\u83DC\u5C0F\u756A\u8304", "Chicken ragu on toast with lettuce and cherry tomatoes", "white_toast", [ve("romaine", 80), ve("cherry_tomato", 70)])
     ]
   }),
   dish({
     id: "chicken_minestrone",
-    zh: "意式鸡肉蔬菜汤（minestrone）",
+    zh: "\u610F\u5F0F\u9E21\u8089\u852C\u83DC\u6C64\uFF08minestrone\uFF09",
     en: "Chicken and vegetable minestrone",
-    sum: "鸡胸肉、番茄、胡萝卜、芹菜、西葫芦加高汤和意式香草煮 30 分钟",
+    sum: "\u9E21\u80F8\u8089\u3001\u756A\u8304\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u3001\u897F\u846B\u82A6\u52A0\u9AD8\u6C64\u548C\u610F\u5F0F\u9999\u8349\u716E 30 \u5206\u949F",
     sumEn: "Chicken breast, tomato, carrot, celery and zucchini simmered 30 minutes in stock with Italian herbs.",
-    taste: "清淡的番茄蔬菜汤，意式香草味，芹菜和西葫芦清甜，汤汁多。",
+    taste: "\u6E05\u6DE1\u7684\u756A\u8304\u852C\u83DC\u6C64\uFF0C\u610F\u5F0F\u9999\u8349\u5473\uFF0C\u82B9\u83DC\u548C\u897F\u846B\u82A6\u6E05\u751C\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "A light tomato and vegetable soup with Italian herbs, mildly sweet celery and zucchini, and plenty of broth.",
     c: "italian",
     m: "simmer",
     t: [15, 45],
     i: [pr("chicken_breast", 90), ve("crushed_tomatoes", 130), ve("carrot", 40), ve("celery", 30), ve("zucchini", 40), se("stock_paste", 2), se("italian_seasoning", 1.5)],
     ways: [
-      way("意式鸡肉汤配全麦吐司和生菜", "Minestrone with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 80)]),
-      way("意式鸡肉汤加全麦意面配四季豆", "Minestrone with whole-wheat pasta and green beans", WW_PASTA, [ve("frozen_green_beans", 110)]),
-      way("意式鸡肉汤泡饭配菠菜", "Minestrone over rice with spinach", RICE, [ve("frozen_spinach", 90)])
+      way("\u610F\u5F0F\u9E21\u8089\u6C64\u914D\u5168\u9EA6\u5410\u53F8\u548C\u751F\u83DC", "Minestrone with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 80)]),
+      way("\u610F\u5F0F\u9E21\u8089\u6C64\u52A0\u5168\u9EA6\u610F\u9762\u914D\u56DB\u5B63\u8C46", "Minestrone with whole-wheat pasta and green beans", WW_PASTA, [ve("frozen_green_beans", 110)]),
+      way("\u610F\u5F0F\u9E21\u8089\u6C64\u6CE1\u996D\u914D\u83E0\u83DC", "Minestrone over rice with spinach", RICE, [ve("frozen_spinach", 90)])
     ]
   }),
   dish({
     id: "chicken_pizzaiola",
-    zh: "意式番茄焖鸡胸（pizzaiola）",
+    zh: "\u610F\u5F0F\u756A\u8304\u7116\u9E21\u80F8\uFF08pizzaiola\uFF09",
     en: "Chicken pizzaiola",
-    sum: "鸡胸肉在番茄、洋葱、彩椒酱里加牛至，加盖焖 15 分钟",
+    sum: "\u9E21\u80F8\u8089\u5728\u756A\u8304\u3001\u6D0B\u8471\u3001\u5F69\u6912\u9171\u91CC\u52A0\u725B\u81F3\uFF0C\u52A0\u76D6\u7116 15 \u5206\u949F",
     sumEn: "Chicken breast braised 15 minutes under a lid in tomato, onion and pepper sauce with oregano.",
-    taste: "番茄加牛至，像比萨酱一样酸香，洋葱和彩椒带甜，鸡胸肉嫩，酱汁多。",
+    taste: "\u756A\u8304\u52A0\u725B\u81F3\uFF0C\u50CF\u6BD4\u8428\u9171\u4E00\u6837\u9178\u9999\uFF0C\u6D0B\u8471\u548C\u5F69\u6912\u5E26\u751C\uFF0C\u9E21\u80F8\u8089\u5AE9\uFF0C\u9171\u6C41\u591A\u3002",
     tasteEn: "Tomato and oregano, tangy like pizza sauce, with sweet onion and pepper; tender breast and plenty of sauce.",
     c: "italian",
     m: "braise",
@@ -5804,18 +5770,18 @@ var ITALIAN = [
     t: [12, 30],
     i: [pr("chicken_breast", 105), ve("crushed_tomatoes", 130), ve("onion", 30), ve("red_bell_pepper", 40), se("dried_oregano", 1.5), co("olive_oil", 3), se("salt", 0.2)],
     ways: [
-      way("番茄焖鸡胸拌意面配生菜", "Pizzaiola with pasta and lettuce", PASTA, [ve("romaine", 150)]),
-      way("番茄焖鸡胸配全麦吐司和菠菜", "Pizzaiola on whole-wheat toast with spinach", "whole_wheat_toast", [ve("frozen_spinach", 120)]),
-      way("番茄焖鸡胸配小土豆和四季豆", "Pizzaiola with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)])
+      way("\u756A\u8304\u7116\u9E21\u80F8\u62CC\u610F\u9762\u914D\u751F\u83DC", "Pizzaiola with pasta and lettuce", PASTA, [ve("romaine", 150)]),
+      way("\u756A\u8304\u7116\u9E21\u80F8\u914D\u5168\u9EA6\u5410\u53F8\u548C\u83E0\u83DC", "Pizzaiola on whole-wheat toast with spinach", "whole_wheat_toast", [ve("frozen_spinach", 120)]),
+      way("\u756A\u8304\u7116\u9E21\u80F8\u914D\u5C0F\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Pizzaiola with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)])
     ]
   }),
   dish({
     id: "herb_braised_pork_tenderloin",
-    zh: "香草焖猪里脊",
+    zh: "\u9999\u8349\u7116\u732A\u91CC\u810A",
     en: "Herb-braised pork tenderloin",
-    sum: "猪里脊和彩椒、西葫芦拌意式香草，加少许高汤加盖焖 20 分钟",
+    sum: "\u732A\u91CC\u810A\u548C\u5F69\u6912\u3001\u897F\u846B\u82A6\u62CC\u610F\u5F0F\u9999\u8349\uFF0C\u52A0\u5C11\u8BB8\u9AD8\u6C64\u52A0\u76D6\u7116 20 \u5206\u949F",
     sumEn: "Pork tenderloin with pepper and zucchini, Italian herbs and a little stock, braised under a lid 20 minutes.",
-    taste: "意式香草和柠檬的清香，猪里脊瘦而嫩，彩椒和西葫芦出汁，汤汁少而淡。",
+    taste: "\u610F\u5F0F\u9999\u8349\u548C\u67E0\u6AAC\u7684\u6E05\u9999\uFF0C\u732A\u91CC\u810A\u7626\u800C\u5AE9\uFF0C\u5F69\u6912\u548C\u897F\u846B\u82A6\u51FA\u6C41\uFF0C\u6C64\u6C41\u5C11\u800C\u6DE1\u3002",
     tasteEn: "Italian herbs and lemon; lean, tender pork with pepper and zucchini juices, and a small light sauce.",
     c: "italian",
     m: "braise",
@@ -5823,54 +5789,54 @@ var ITALIAN = [
     t: [10, 30],
     i: [pr("pork_tenderloin", 120), ve("red_bell_pepper", 60), ve("zucchini", 60), ve("red_onion", 30), se("italian_seasoning", 1.5), se("dried_oregano", 0.5), co("olive_oil", 3), se("salt", 0.3), se("lemon", 8), se("stock_paste", 1.25)],
     ways: [
-      way("香草猪里脊配小土豆和四季豆", "Herb pork with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)]),
-      way("香草猪里脊拌全麦意面配小番茄", "Herb pork with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("romaine", 80)]),
-      way("香草猪里脊配藜麦和南瓜", "Herb pork over quinoa with pumpkin", QUINOA, [ve("pumpkin", 100)])
+      way("\u9999\u8349\u732A\u91CC\u810A\u914D\u5C0F\u571F\u8C46\u548C\u56DB\u5B63\u8C46", "Herb pork with baby potatoes and green beans", BABY_POTATOES, [ve("frozen_green_beans", 130)]),
+      way("\u9999\u8349\u732A\u91CC\u810A\u62CC\u5168\u9EA6\u610F\u9762\u914D\u5C0F\u756A\u8304", "Herb pork with whole-wheat pasta and cherry tomatoes", WW_PASTA, [ve("cherry_tomato", 70), ve("romaine", 80)]),
+      way("\u9999\u8349\u732A\u91CC\u810A\u914D\u85DC\u9EA6\u548C\u5357\u74DC", "Herb pork over quinoa with pumpkin", QUINOA, [ve("pumpkin", 100)])
     ]
   }),
   dish({
     id: "italian_lentil_soup",
-    zh: "意式扁豆汤",
+    zh: "\u610F\u5F0F\u6241\u8C46\u6C64",
     en: "Italian lentil soup",
-    sum: "扁豆、番茄、胡萝卜、芹菜、洋葱加高汤煮 30 分钟",
+    sum: "\u6241\u8C46\u3001\u756A\u8304\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u716E 30 \u5206\u949F",
     sumEn: "Lentils, tomato, carrot, celery and onion simmered in stock for 30 minutes.",
-    taste: "番茄微酸，牛至带草香，扁豆绵软，蔬菜清甜，汤偏稠，味道朴实。",
+    taste: "\u756A\u8304\u5FAE\u9178\uFF0C\u725B\u81F3\u5E26\u8349\u9999\uFF0C\u6241\u8C46\u7EF5\u8F6F\uFF0C\u852C\u83DC\u6E05\u751C\uFF0C\u6C64\u504F\u7A20\uFF0C\u5473\u9053\u6734\u5B9E\u3002",
     tasteEn: "Mildly tart tomato with oregano, soft lentils and sweet vegetables in a rather thick, plain soup.",
     c: "italian",
     m: "simmer",
     t: [12, 45],
     i: [st("lentils_dry", 90), ve("crushed_tomatoes", 130), ve("carrot", 50), ve("celery", 40), ve("onion", 40), se("stock_paste", 2.5), se("dried_oregano", 1)],
     ways: [
-      way("意式扁豆汤配全麦吐司和生菜", "Lentil soup with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 80), ve("tomato", 80)]),
-      way("意式扁豆汤加全麦意面配菠菜", "Lentil soup with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 110)]),
-      way("意式扁豆汤配藜麦和小番茄", "Lentil soup with quinoa and cherry tomatoes", QUINOA, [ve("cherry_tomato", 70), ve("cucumber", 40)])
+      way("\u610F\u5F0F\u6241\u8C46\u6C64\u914D\u5168\u9EA6\u5410\u53F8\u548C\u751F\u83DC", "Lentil soup with whole-wheat toast and lettuce", "whole_wheat_toast", [ve("romaine", 80), ve("tomato", 80)]),
+      way("\u610F\u5F0F\u6241\u8C46\u6C64\u52A0\u5168\u9EA6\u610F\u9762\u914D\u83E0\u83DC", "Lentil soup with whole-wheat pasta and spinach", WW_PASTA, [ve("frozen_spinach", 110)]),
+      way("\u610F\u5F0F\u6241\u8C46\u6C64\u914D\u85DC\u9EA6\u548C\u5C0F\u756A\u8304", "Lentil soup with quinoa and cherry tomatoes", QUINOA, [ve("cherry_tomato", 70), ve("cucumber", 40)])
     ]
   }),
   dish({
     id: "chicken_meatball_spinach_soup",
-    zh: "鸡肉丸菠菜汤",
+    zh: "\u9E21\u8089\u4E38\u83E0\u83DC\u6C64",
     en: "Chicken meatball and spinach soup",
-    sum: "鸡腿肉现绞，拌面包糠捏成小丸，下入高汤煮熟，加菠菜",
+    sum: "\u9E21\u817F\u8089\u73B0\u7EDE\uFF0C\u62CC\u9762\u5305\u7CE0\u634F\u6210\u5C0F\u4E38\uFF0C\u4E0B\u5165\u9AD8\u6C64\u716E\u719F\uFF0C\u52A0\u83E0\u83DC",
     sumEn: "Chicken thigh ground fresh, mixed with breadcrumbs into small balls, poached in stock with spinach.",
-    taste: "清淡的鸡汤味，意式香草，鸡肉丸软，菠菜和胡萝卜清甜，汤清。",
+    taste: "\u6E05\u6DE1\u7684\u9E21\u6C64\u5473\uFF0C\u610F\u5F0F\u9999\u8349\uFF0C\u9E21\u8089\u4E38\u8F6F\uFF0C\u83E0\u83DC\u548C\u80E1\u841D\u535C\u6E05\u751C\uFF0C\u6C64\u6E05\u3002",
     tasteEn: "A light chicken broth with Italian herbs, soft chicken meatballs, spinach and sweet carrot; a clear soup.",
     c: "italian",
     m: "simmer",
     t: [18, 40],
     i: [gr("chicken_thigh", 100), se("breadcrumbs", 10), ve("frozen_spinach", 80), ve("carrot", 40), ve("onion", 30), se("stock_paste", 2), se("italian_seasoning", 1), se("salt", 0.3)],
     ways: [
-      way("鸡肉丸汤加全麦意面配生菜", "Meatball soup with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80)]),
-      way("鸡肉丸汤配全麦吐司和小番茄", "Meatball soup with whole-wheat toast and cherry tomatoes", "whole_wheat_toast", [ve("cherry_tomato", 70)]),
-      way("鸡肉丸汤泡饭配豌豆", "Meatball soup over rice with peas", RICE, [ve("frozen_peas", 60)])
+      way("\u9E21\u8089\u4E38\u6C64\u52A0\u5168\u9EA6\u610F\u9762\u914D\u751F\u83DC", "Meatball soup with whole-wheat pasta and lettuce", WW_PASTA, [ve("romaine", 80)]),
+      way("\u9E21\u8089\u4E38\u6C64\u914D\u5168\u9EA6\u5410\u53F8\u548C\u5C0F\u756A\u8304", "Meatball soup with whole-wheat toast and cherry tomatoes", "whole_wheat_toast", [ve("cherry_tomato", 70)]),
+      way("\u9E21\u8089\u4E38\u6C64\u6CE1\u996D\u914D\u8C4C\u8C46", "Meatball soup over rice with peas", RICE, [ve("frozen_peas", 60)])
     ]
   }),
   dish({
     id: "shrimp_tomato_mushroom",
-    zh: "番茄蘑菇炒虾仁",
+    zh: "\u756A\u8304\u8611\u83C7\u7092\u867E\u4EC1",
     en: "Shrimp with cherry tomatoes and mushrooms",
-    sum: "虾仁和小番茄、蘑菇快炒到番茄出汁，撒意式香草",
+    sum: "\u867E\u4EC1\u548C\u5C0F\u756A\u8304\u3001\u8611\u83C7\u5FEB\u7092\u5230\u756A\u8304\u51FA\u6C41\uFF0C\u6492\u610F\u5F0F\u9999\u8349",
     sumEn: "Shrimp, cherry tomato and mushroom stir-fried until the tomato breaks down, sprinkled with Italian herbs.",
-    taste: "小番茄炒出汁，酸甜，带蒜香和意式香草味，虾弹牙，蘑菇出鲜。",
+    taste: "\u5C0F\u756A\u8304\u7092\u51FA\u6C41\uFF0C\u9178\u751C\uFF0C\u5E26\u849C\u9999\u548C\u610F\u5F0F\u9999\u8349\u5473\uFF0C\u867E\u5F39\u7259\uFF0C\u8611\u83C7\u51FA\u9C9C\u3002",
     tasteEn: "Cherry tomatoes cooked down to sweet-tart juice, with garlic and Italian herbs, springy shrimp and savoury mushrooms.",
     c: "italian",
     m: "stir_fry",
@@ -5880,11 +5846,11 @@ var ITALIAN = [
   }),
   dish({
     id: "lemon_mushroom_chicken",
-    zh: "柠檬蘑菇煎鸡胸",
+    zh: "\u67E0\u6AAC\u8611\u83C7\u714E\u9E21\u80F8",
     en: "Lemon chicken with mushrooms and spinach",
-    sum: "鸡胸肉煎熟，蘑菇和菠菜同锅炒软，加柠檬汁和少许高汤收汁",
+    sum: "\u9E21\u80F8\u8089\u714E\u719F\uFF0C\u8611\u83C7\u548C\u83E0\u83DC\u540C\u9505\u7092\u8F6F\uFF0C\u52A0\u67E0\u6AAC\u6C41\u548C\u5C11\u8BB8\u9AD8\u6C64\u6536\u6C41",
     sumEn: "Chicken breast pan-fried, mushroom and spinach wilted in the pan, finished with lemon and a splash of stock.",
-    taste: "柠檬的酸香，蘑菇的鲜，鸡胸肉煎熟，菠菜炒软，汤汁收得少，味道清淡。",
+    taste: "\u67E0\u6AAC\u7684\u9178\u9999\uFF0C\u8611\u83C7\u7684\u9C9C\uFF0C\u9E21\u80F8\u8089\u714E\u719F\uFF0C\u83E0\u83DC\u7092\u8F6F\uFF0C\u6C64\u6C41\u6536\u5F97\u5C11\uFF0C\u5473\u9053\u6E05\u6DE1\u3002",
     tasteEn: "Lemony and savoury from mushroom; pan-cooked breast and wilted spinach in a small, light sauce.",
     c: "italian",
     m: "pan_fry",
@@ -5894,11 +5860,11 @@ var ITALIAN = [
   }),
   dish({
     id: "italian_tomato_chicken_plate",
-    zh: "意式番茄鸡肉拼盘",
+    zh: "\u610F\u5F0F\u756A\u8304\u9E21\u8089\u62FC\u76D8",
     en: "Italian tomato chicken plate",
-    sum: "即食鸡胸肉配番茄片和红洋葱，淋橄榄油和柠檬汁，撒意式香草",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u914D\u756A\u8304\u7247\u548C\u7EA2\u6D0B\u8471\uFF0C\u6DCB\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41\uFF0C\u6492\u610F\u5F0F\u9999\u8349",
     sumEn: "Ready-cooked chicken with sliced tomato and red onion, dressed with oil and lemon, sprinkled with Italian herbs.",
-    taste: "番茄片多汁，红洋葱微辛，柠檬汁和意式香草带酸香，即食鸡胸肉味淡，凉着吃。",
+    taste: "\u756A\u8304\u7247\u591A\u6C41\uFF0C\u7EA2\u6D0B\u8471\u5FAE\u8F9B\uFF0C\u67E0\u6AAC\u6C41\u548C\u610F\u5F0F\u9999\u8349\u5E26\u9178\u9999\uFF0C\u5373\u98DF\u9E21\u80F8\u8089\u5473\u6DE1\uFF0C\u51C9\u7740\u5403\u3002",
     tasteEn: "Juicy tomato slices, a little sharp red onion, lemon and Italian herbs; mild ready-cooked chicken, eaten cold.",
     c: "italian",
     m: "assemble",
@@ -5909,11 +5875,11 @@ var ITALIAN = [
   }),
   dish({
     id: "tuna_tomato_spaghetti_sauce",
-    zh: "金枪鱼番茄意面酱",
+    zh: "\u91D1\u67AA\u9C7C\u756A\u8304\u610F\u9762\u9171",
     en: "Tuna and tomato sauce",
-    sum: "彩椒和番茄煮成酱，拌入水浸金枪鱼，浇在意面上",
+    sum: "\u5F69\u6912\u548C\u756A\u8304\u716E\u6210\u9171\uFF0C\u62CC\u5165\u6C34\u6D78\u91D1\u67AA\u9C7C\uFF0C\u6D47\u5728\u610F\u9762\u4E0A",
     sumEn: "Red pepper and tomato cooked into a sauce, canned tuna stirred in, served over pasta.",
-    taste: "番茄彩椒酱酸甜，金枪鱼咸鲜，有蒜香和牛至味，酱偏稀，浇在意面上。",
+    taste: "\u756A\u8304\u5F69\u6912\u9171\u9178\u751C\uFF0C\u91D1\u67AA\u9C7C\u54B8\u9C9C\uFF0C\u6709\u849C\u9999\u548C\u725B\u81F3\u5473\uFF0C\u9171\u504F\u7A00\uFF0C\u6D47\u5728\u610F\u9762\u4E0A\u3002",
     tasteEn: "A sweet-tart tomato and pepper sauce with savoury tuna, garlic and oregano; fairly loose, spooned over pasta.",
     c: "italian",
     m: "stir_fry",
@@ -5923,11 +5889,11 @@ var ITALIAN = [
   }),
   dish({
     id: "pork_pepper_medallions",
-    zh: "彩椒煎猪里脊",
+    zh: "\u5F69\u6912\u714E\u732A\u91CC\u810A",
     en: "Pork medallions with peppers and zucchini",
-    sum: "猪里脊切厚片煎熟，彩椒和西葫芦同锅煎软，挤柠檬汁",
+    sum: "\u732A\u91CC\u810A\u5207\u539A\u7247\u714E\u719F\uFF0C\u5F69\u6912\u548C\u897F\u846B\u82A6\u540C\u9505\u714E\u8F6F\uFF0C\u6324\u67E0\u6AAC\u6C41",
     sumEn: "Thick pork tenderloin slices pan-fried, pepper and zucchini softened in the same pan, finished with lemon.",
-    taste: "猪里脊煎出焦香，彩椒和西葫芦煎软带甜，柠檬汁提酸，味道清淡。",
+    taste: "\u732A\u91CC\u810A\u714E\u51FA\u7126\u9999\uFF0C\u5F69\u6912\u548C\u897F\u846B\u82A6\u714E\u8F6F\u5E26\u751C\uFF0C\u67E0\u6AAC\u6C41\u63D0\u9178\uFF0C\u5473\u9053\u6E05\u6DE1\u3002",
     tasteEn: "Browned lean pork with pan-softened sweet pepper and zucchini, a squeeze of lemon; lightly seasoned.",
     c: "italian",
     m: "pan_fry",
@@ -5939,11 +5905,11 @@ var ITALIAN = [
 var CHINESE = [
   dish({
     id: "tomato_braised_beef_shank",
-    zh: "番茄炖牛腱",
+    zh: "\u756A\u8304\u7096\u725B\u8171",
     en: "Tomato braised beef shank",
-    sum: "牛腱切块和番茄、胡萝卜、洋葱一起压力锅炖 35 分钟",
+    sum: "\u725B\u8171\u5207\u5757\u548C\u756A\u8304\u3001\u80E1\u841D\u535C\u3001\u6D0B\u8471\u4E00\u8D77\u538B\u529B\u9505\u7096 35 \u5206\u949F",
     sumEn: "Beef shank cubes with tomato, carrot and onion, pressure-cooked 35 minutes.",
-    taste: "番茄酸甜加酱油咸鲜，带姜蒜香，牛腱软烂，汤汁多，适合拌饭。",
+    taste: "\u756A\u8304\u9178\u751C\u52A0\u9171\u6CB9\u54B8\u9C9C\uFF0C\u5E26\u59DC\u849C\u9999\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u6C64\u6C41\u591A\uFF0C\u9002\u5408\u62CC\u996D\u3002",
     tasteEn: "Sweet-tart tomato with soy saltiness, ginger and garlic; tender shank and plenty of juices that soak into rice.",
     c: "chinese",
     m: "pressure_cook",
@@ -5951,71 +5917,71 @@ var CHINESE = [
     t: [15, 60],
     i: [pr("beef_shank_raw", 105), ve("tomato", 220), ve("carrot", 50), ve("onion", 40), se("garlic_paste", 3), se("ginger_paste", 3), se("reduced_salt_soy_sauce", 5), co("canola_oil", 3)],
     ways: [
-      way("番茄炖牛腱盖米饭配上海青", "Tomato beef over rice with bok choy", RICE, [ve("bok_choy", 100)]),
-      way("番茄炖牛腱拌面配西兰花", "Tomato beef with noodles and broccoli", "fresh_noodles", [ve("frozen_broccoli", 100)]),
-      way("番茄炖牛腱配馒头和拍黄瓜", "Tomato beef with a steamed bun and smashed cucumber", "steamed_bun", [ve("cucumber", 80)])
+      way("\u756A\u8304\u7096\u725B\u8171\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Tomato beef over rice with bok choy", RICE, [ve("bok_choy", 100)]),
+      way("\u756A\u8304\u7096\u725B\u8171\u62CC\u9762\u914D\u897F\u5170\u82B1", "Tomato beef with noodles and broccoli", "fresh_noodles", [ve("frozen_broccoli", 100)]),
+      way("\u756A\u8304\u7096\u725B\u8171\u914D\u9992\u5934\u548C\u62CD\u9EC4\u74DC", "Tomato beef with a steamed bun and smashed cucumber", "steamed_bun", [ve("cucumber", 80)])
     ]
   }),
   dish({
     id: "shiitake_braised_chicken",
-    zh: "香菇黄焖鸡",
+    zh: "\u9999\u83C7\u9EC4\u7116\u9E21",
     en: "Shiitake braised chicken thighs",
-    sum: "鸡腿肉块和香菇、青椒加蚝油、酱油焖 25 分钟",
+    sum: "\u9E21\u817F\u8089\u5757\u548C\u9999\u83C7\u3001\u9752\u6912\u52A0\u869D\u6CB9\u3001\u9171\u6CB9\u7116 25 \u5206\u949F",
     sumEn: "Chicken thigh cubes with shiitake and green pepper, braised 25 minutes in oyster and soy sauce.",
-    taste: "蚝油和酱油的咸鲜，香菇味浓，鸡腿肉软嫩，彩椒带甜，有姜香，汤汁不多。",
+    taste: "\u869D\u6CB9\u548C\u9171\u6CB9\u7684\u54B8\u9C9C\uFF0C\u9999\u83C7\u5473\u6D53\uFF0C\u9E21\u817F\u8089\u8F6F\u5AE9\uFF0C\u5F69\u6912\u5E26\u751C\uFF0C\u6709\u59DC\u9999\uFF0C\u6C64\u6C41\u4E0D\u591A\u3002",
     tasteEn: "Savoury oyster and soy sauce with strong shiitake flavour; soft thigh meat, sweet bell pepper and ginger, with little sauce.",
     c: "chinese",
     m: "stew",
     t: [15, 40],
     i: [pr("chicken_thigh", 120), ve("shiitake", 80), ve("red_bell_pepper", 70), se("oyster_sauce", 5), se("reduced_salt_soy_sauce", 3), se("ginger_paste", 3), co("canola_oil", 3)],
     ways: [
-      way("香菇黄焖鸡盖糙米饭配上海青", "Shiitake chicken over brown rice with bok choy", BROWN, [ve("bok_choy", 140)]),
-      way("香菇黄焖鸡配糯玉米和四季豆", "Shiitake chicken with waxy corn and green beans", CORN, [ve("frozen_green_beans", 100)]),
-      way("香菇黄焖鸡盖杂粮饭配西兰花", "Shiitake chicken over multigrain rice with broccoli", GRAINS, [ve("frozen_broccoli", 140)])
+      way("\u9999\u83C7\u9EC4\u7116\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Shiitake chicken over brown rice with bok choy", BROWN, [ve("bok_choy", 140)]),
+      way("\u9999\u83C7\u9EC4\u7116\u9E21\u914D\u7CEF\u7389\u7C73\u548C\u56DB\u5B63\u8C46", "Shiitake chicken with waxy corn and green beans", CORN, [ve("frozen_green_beans", 100)]),
+      way("\u9999\u83C7\u9EC4\u7116\u9E21\u76D6\u6742\u7CAE\u996D\u914D\u897F\u5170\u82B1", "Shiitake chicken over multigrain rice with broccoli", GRAINS, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "yam_wood_ear_chicken",
-    zh: "山药木耳炖鸡",
+    zh: "\u5C71\u836F\u6728\u8033\u7096\u9E21",
     en: "Chicken stew with yam and wood ear",
-    sum: "鸡腿肉块和山药、木耳、香菇加酱油和姜小火炖 30 分钟",
+    sum: "\u9E21\u817F\u8089\u5757\u548C\u5C71\u836F\u3001\u6728\u8033\u3001\u9999\u83C7\u52A0\u9171\u6CB9\u548C\u59DC\u5C0F\u706B\u7096 30 \u5206\u949F",
     sumEn: "Chicken thigh cubes with yam, wood ear and shiitake, simmered 30 minutes in soy sauce and ginger.",
-    taste: "酱油和姜的清淡咸鲜，山药软糯，木耳滑脆，香菇出鲜。",
+    taste: "\u9171\u6CB9\u548C\u59DC\u7684\u6E05\u6DE1\u54B8\u9C9C\uFF0C\u5C71\u836F\u8F6F\u7CEF\uFF0C\u6728\u8033\u6ED1\u8106\uFF0C\u9999\u83C7\u51FA\u9C9C\u3002",
     tasteEn: "Lightly salty soy and ginger; soft, starchy yam, crunchy-slippery wood ear and savoury shiitake.",
     c: "chinese",
     m: "stew",
     t: [15, 45],
     i: [pr("chicken_thigh", 115), ve("chinese_yam", 70), ve("wood_ear", 35), ve("shiitake", 30), se("reduced_salt_soy_sauce", 4), se("ginger_paste", 3)],
     ways: [
-      way("山药木耳炖鸡盖米饭配上海青", "Yam chicken stew over rice with bok choy", RICE, [ve("bok_choy", 140)]),
-      way("山药木耳炖鸡盖小米饭配西兰花", "Yam chicken stew over millet rice with broccoli", MILLET, [ve("frozen_broccoli", 140)]),
-      way("山药木耳炖鸡配馒头和菠菜", "Yam chicken stew with a steamed bun and spinach", "steamed_bun", [ve("frozen_spinach", 170)])
+      way("\u5C71\u836F\u6728\u8033\u7096\u9E21\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Yam chicken stew over rice with bok choy", RICE, [ve("bok_choy", 140)]),
+      way("\u5C71\u836F\u6728\u8033\u7096\u9E21\u76D6\u5C0F\u7C73\u996D\u914D\u897F\u5170\u82B1", "Yam chicken stew over millet rice with broccoli", MILLET, [ve("frozen_broccoli", 140)]),
+      way("\u5C71\u836F\u6728\u8033\u7096\u9E21\u914D\u9992\u5934\u548C\u83E0\u83DC", "Yam chicken stew with a steamed bun and spinach", "steamed_bun", [ve("frozen_spinach", 170)])
     ]
   }),
   dish({
     id: "potato_soy_braised_chicken",
-    zh: "土豆烧鸡",
+    zh: "\u571F\u8C46\u70E7\u9E21",
     en: "Soy-braised chicken with potato",
-    sum: "鸡腿肉、土豆、胡萝卜加酱油、蚝油和五香粉焖烧 25 分钟",
+    sum: "\u9E21\u817F\u8089\u3001\u571F\u8C46\u3001\u80E1\u841D\u535C\u52A0\u9171\u6CB9\u3001\u869D\u6CB9\u548C\u4E94\u9999\u7C89\u7116\u70E7 25 \u5206\u949F",
     sumEn: "Chicken thigh, potato and carrot braised 25 minutes in soy sauce, oyster sauce and five-spice.",
-    taste: "酱油蚝油的咸甜，五香粉有淡淡的香料味，土豆吸饱汤汁软糯，鸡腿肉嫩。",
+    taste: "\u9171\u6CB9\u869D\u6CB9\u7684\u54B8\u751C\uFF0C\u4E94\u9999\u7C89\u6709\u6DE1\u6DE1\u7684\u9999\u6599\u5473\uFF0C\u571F\u8C46\u5438\u9971\u6C64\u6C41\u8F6F\u7CEF\uFF0C\u9E21\u817F\u8089\u5AE9\u3002",
     tasteEn: "Salty-sweet soy and oyster sauce with a faint five-spice note; potato soaks up the sauce and goes soft, with tender thigh meat.",
     c: "chinese",
     m: "braise",
     t: [15, 40],
     i: [pr("chicken_thigh", 115), st("potato", 100), ve("onion", 40), ve("carrot", 50), se("reduced_salt_soy_sauce", 5), se("oyster_sauce", 3), se("five_spice_powder", 0.5), se("ginger_paste", 2)],
     ways: [
-      way("土豆烧鸡配上海青", "Potato chicken with bok choy", null, [ve("bok_choy", 140)]),
-      way("土豆烧鸡盖米饭配西兰花", "Potato chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 125)])
+      way("\u571F\u8C46\u70E7\u9E21\u914D\u4E0A\u6D77\u9752", "Potato chicken with bok choy", null, [ve("bok_choy", 140)]),
+      way("\u571F\u8C46\u70E7\u9E21\u76D6\u7C73\u996D\u914D\u897F\u5170\u82B1", "Potato chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 125)])
     ]
   }),
   dish({
     id: "radish_beef_stew",
-    zh: "白萝卜炖牛腱",
+    zh: "\u767D\u841D\u535C\u7096\u725B\u8171",
     en: "Beef shank and white radish stew",
-    sum: "牛腱切块和白萝卜、胡萝卜一起压力锅炖 40 分钟",
+    sum: "\u725B\u8171\u5207\u5757\u548C\u767D\u841D\u535C\u3001\u80E1\u841D\u535C\u4E00\u8D77\u538B\u529B\u9505\u7096 40 \u5206\u949F",
     sumEn: "Beef shank cubes with white radish and carrot, pressure-cooked 40 minutes.",
-    taste: "酱油和五香粉的咸香，白萝卜炖透后带甜、吸满汤汁，牛腱软烂，不辣。",
+    taste: "\u9171\u6CB9\u548C\u4E94\u9999\u7C89\u7684\u54B8\u9999\uFF0C\u767D\u841D\u535C\u7096\u900F\u540E\u5E26\u751C\u3001\u5438\u6EE1\u6C64\u6C41\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Savoury soy and five-spice; the radish turns sweet and soaks up the broth, with tender shank; not spicy.",
     c: "chinese",
     m: "pressure_cook",
@@ -6023,54 +5989,54 @@ var CHINESE = [
     t: [15, 60],
     i: [pr("beef_shank_raw", 105), ve("white_radish", 150), ve("carrot", 60), ve("onion", 30), se("reduced_salt_soy_sauce", 5), se("five_spice_powder", 0.5), se("ginger_paste", 3)],
     ways: [
-      way("萝卜炖牛腱盖米饭配西兰花", "Radish beef over rice with broccoli", RICE, [ve("frozen_broccoli", 140)]),
-      way("萝卜炖牛腱拌面配上海青", "Radish beef with noodles and bok choy", "fresh_noodles", [ve("bok_choy", 140)]),
-      way("萝卜炖牛腱配糯玉米和菠菜", "Radish beef with waxy corn and spinach", CORN, [ve("frozen_spinach", 125)])
+      way("\u841D\u535C\u7096\u725B\u8171\u76D6\u7C73\u996D\u914D\u897F\u5170\u82B1", "Radish beef over rice with broccoli", RICE, [ve("frozen_broccoli", 140)]),
+      way("\u841D\u535C\u7096\u725B\u8171\u62CC\u9762\u914D\u4E0A\u6D77\u9752", "Radish beef with noodles and bok choy", "fresh_noodles", [ve("bok_choy", 140)]),
+      way("\u841D\u535C\u7096\u725B\u8171\u914D\u7CEF\u7389\u7C73\u548C\u83E0\u83DC", "Radish beef with waxy corn and spinach", CORN, [ve("frozen_spinach", 125)])
     ]
   }),
   dish({
     id: "napa_tofu_meatball_stew",
-    zh: "白菜豆腐炖肉丸",
+    zh: "\u767D\u83DC\u8C46\u8150\u7096\u8089\u4E38",
     en: "Napa cabbage, tofu and pork meatball stew",
-    sum: "猪后腿瘦肉现绞拌姜捏丸，和白菜、豆腐、米粉炖 25 分钟",
+    sum: "\u732A\u540E\u817F\u7626\u8089\u73B0\u7EDE\u62CC\u59DC\u634F\u4E38\uFF0C\u548C\u767D\u83DC\u3001\u8C46\u8150\u3001\u7C73\u7C89\u7096 25 \u5206\u949F",
     sumEn: "Lean pork leg ground fresh and mixed with ginger into balls, simmered 25 minutes with napa cabbage, tofu and a little rice noodle.",
-    taste: "清淡咸鲜，姜香，白菜炖软出甜，豆腐吸汤，肉丸松软，香油提香。",
+    taste: "\u6E05\u6DE1\u54B8\u9C9C\uFF0C\u59DC\u9999\uFF0C\u767D\u83DC\u7096\u8F6F\u51FA\u751C\uFF0C\u8C46\u8150\u5438\u6C64\uFF0C\u8089\u4E38\u677E\u8F6F\uFF0C\u9999\u6CB9\u63D0\u9999\u3002",
     tasteEn: "Lightly salty with ginger; napa cabbage turns soft and sweet, tofu soaks up the broth, the meatballs are tender and sesame oil adds aroma.",
     c: "chinese",
     m: "stew",
     t: [18, 45],
     i: [pr("firm_tofu", 145), gr("lean_pork_leg", 50), ve("napa_cabbage", 100), st("rice_noodles_dry", 12), se("reduced_salt_soy_sauce", 4), se("ginger_paste", 3), oi("sesame_oil", 2), se("salt", 0.3)],
     ways: [
-      way("白菜豆腐肉丸盖米饭配上海青", "Tofu meatball stew over rice with bok choy", RICE, [ve("bok_choy", 140)]),
-      way("白菜豆腐肉丸配馒头和菠菜", "Tofu meatball stew with a steamed bun and spinach", "steamed_bun", [ve("frozen_spinach", 135)]),
-      way("白菜豆腐肉丸盖糙米饭配胡萝卜", "Tofu meatball stew over brown rice with carrot", BROWN, [ve("carrot", 110)])
+      way("\u767D\u83DC\u8C46\u8150\u8089\u4E38\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Tofu meatball stew over rice with bok choy", RICE, [ve("bok_choy", 140)]),
+      way("\u767D\u83DC\u8C46\u8150\u8089\u4E38\u914D\u9992\u5934\u548C\u83E0\u83DC", "Tofu meatball stew with a steamed bun and spinach", "steamed_bun", [ve("frozen_spinach", 135)]),
+      way("\u767D\u83DC\u8C46\u8150\u8089\u4E38\u76D6\u7CD9\u7C73\u996D\u914D\u80E1\u841D\u535C", "Tofu meatball stew over brown rice with carrot", BROWN, [ve("carrot", 110)])
     ]
   }),
   dish({
     id: "northeast_iron_pot_chicken",
-    zh: "东北铁锅炖鸡腿",
+    zh: "\u4E1C\u5317\u94C1\u9505\u7096\u9E21\u817F",
     en: "Northeastern iron-pot chicken with potato, corn and green beans",
-    sum: "鸡腿肉块、土豆、玉米段、四季豆加酱油，铁锅小火炖 35 分钟",
+    sum: "\u9E21\u817F\u8089\u5757\u3001\u571F\u8C46\u3001\u7389\u7C73\u6BB5\u3001\u56DB\u5B63\u8C46\u52A0\u9171\u6CB9\uFF0C\u94C1\u9505\u5C0F\u706B\u7096 35 \u5206\u949F",
     sumEn: "Chicken thigh pieces, potato, corn on the cob and green beans stewed 35 minutes in a heavy pot with soy sauce.",
-    taste: "酱油蚝油的咸香，带点五香粉，土豆吸汤粉糯，玉米和四季豆带甜，鸡腿肉软，汤汁多。",
+    taste: "\u9171\u6CB9\u869D\u6CB9\u7684\u54B8\u9999\uFF0C\u5E26\u70B9\u4E94\u9999\u7C89\uFF0C\u571F\u8C46\u5438\u6C64\u7C89\u7CEF\uFF0C\u7389\u7C73\u548C\u56DB\u5B63\u8C46\u5E26\u751C\uFF0C\u9E21\u817F\u8089\u8F6F\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Savoury soy and oyster sauce with a little five-spice; floury potato, sweet corn and green beans, soft thigh meat and plenty of broth.",
     c: "chinese",
     m: "stew",
     t: [15, 50],
     i: [pr("chicken_thigh", 120), st("potato", 80), ve("sweet_corn_cob", 70), ve("green_beans", 90), ve("onion", 30), se("reduced_salt_soy_sauce", 5), se("oyster_sauce", 3), se("five_spice_powder", 0.5), se("ginger_paste", 3), se("stock_paste", 2.5)],
     ways: [
-      way("铁锅炖鸡腿配馒头和上海青", "Iron-pot chicken with a steamed bun and bok choy", "steamed_bun", [ve("bok_choy", 125)]),
-      way("铁锅炖鸡腿盖米饭配番茄", "Iron-pot chicken over rice with tomato", RICE, [ve("tomato", 140)]),
-      way("铁锅炖鸡腿盖杂粮饭配西兰花", "Iron-pot chicken over multigrain rice with broccoli", GRAINS, [ve("frozen_broccoli", 140)])
+      way("\u94C1\u9505\u7096\u9E21\u817F\u914D\u9992\u5934\u548C\u4E0A\u6D77\u9752", "Iron-pot chicken with a steamed bun and bok choy", "steamed_bun", [ve("bok_choy", 125)]),
+      way("\u94C1\u9505\u7096\u9E21\u817F\u76D6\u7C73\u996D\u914D\u756A\u8304", "Iron-pot chicken over rice with tomato", RICE, [ve("tomato", 140)]),
+      way("\u94C1\u9505\u7096\u9E21\u817F\u76D6\u6742\u7CAE\u996D\u914D\u897F\u5170\u82B1", "Iron-pot chicken over multigrain rice with broccoli", GRAINS, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "potato_soy_braised_beef",
-    zh: "土豆红烧牛腱",
+    zh: "\u571F\u8C46\u7EA2\u70E7\u725B\u8171",
     en: "Soy-braised beef shank with potato",
-    sum: "牛腱块、土豆、胡萝卜加酱油、蚝油和五香粉，压力锅炖 40 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u571F\u8C46\u3001\u80E1\u841D\u535C\u52A0\u9171\u6CB9\u3001\u869D\u6CB9\u548C\u4E94\u9999\u7C89\uFF0C\u538B\u529B\u9505\u7096 40 \u5206\u949F",
     sumEn: "Beef shank cubes, potato and carrot with soy sauce, oyster sauce and five-spice, pressure-cooked 40 minutes.",
-    taste: "酱油蚝油的咸甜，五香粉有淡淡的香料味，土豆粉糯，牛腱炖软。",
+    taste: "\u9171\u6CB9\u869D\u6CB9\u7684\u54B8\u751C\uFF0C\u4E94\u9999\u7C89\u6709\u6DE1\u6DE1\u7684\u9999\u6599\u5473\uFF0C\u571F\u8C46\u7C89\u7CEF\uFF0C\u725B\u8171\u7096\u8F6F\u3002",
     tasteEn: "Salty-sweet soy and oyster sauce with a faint five-spice note; floury potato and soft braised shank.",
     c: "chinese",
     m: "pressure_cook",
@@ -6078,36 +6044,36 @@ var CHINESE = [
     t: [12, 65],
     i: [pr("beef_shank_raw", 105), st("potato", 100), ve("carrot", 50), ve("onion", 30), se("reduced_salt_soy_sauce", 5), se("oyster_sauce", 3), se("five_spice_powder", 0.5), se("ginger_paste", 3)],
     ways: [
-      way("土豆烧牛腱配青椒", "Potato beef with green pepper", null, [ve("green_pepper", 150)]),
-      way("土豆烧牛腱盖米饭配上海青", "Potato beef over rice with bok choy", RICE, [ve("bok_choy", 125)]),
-      way("土豆烧牛腱配糯玉米和四季豆", "Potato beef with waxy corn and green beans", CORN, [ve("frozen_green_beans", 130)])
+      way("\u571F\u8C46\u70E7\u725B\u8171\u914D\u9752\u6912", "Potato beef with green pepper", null, [ve("green_pepper", 150)]),
+      way("\u571F\u8C46\u70E7\u725B\u8171\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Potato beef over rice with bok choy", RICE, [ve("bok_choy", 125)]),
+      way("\u571F\u8C46\u70E7\u725B\u8171\u914D\u7CEF\u7389\u7C73\u548C\u56DB\u5B63\u8C46", "Potato beef with waxy corn and green beans", CORN, [ve("frozen_green_beans", 130)])
     ]
   }),
   dish({
     id: "winter_melon_chicken_meatball_soup",
-    zh: "冬瓜鸡肉丸汤",
+    zh: "\u51AC\u74DC\u9E21\u8089\u4E38\u6C64",
     en: "Winter melon and chicken meatball soup",
-    sum: "鸡腿肉现绞拌姜捏成丸，和冬瓜块、香菇在清汤里煮 20 分钟",
+    sum: "\u9E21\u817F\u8089\u73B0\u7EDE\u62CC\u59DC\u634F\u6210\u4E38\uFF0C\u548C\u51AC\u74DC\u5757\u3001\u9999\u83C7\u5728\u6E05\u6C64\u91CC\u716E 20 \u5206\u949F",
     sumEn: "Chicken thigh ground fresh and mixed with ginger into balls, simmered 20 minutes in a clear broth with winter melon and shiitake.",
-    taste: "清淡的汤，姜香，冬瓜软嫩清甜，鸡肉丸嫩，香菇出鲜，香油带一点香味。",
+    taste: "\u6E05\u6DE1\u7684\u6C64\uFF0C\u59DC\u9999\uFF0C\u51AC\u74DC\u8F6F\u5AE9\u6E05\u751C\uFF0C\u9E21\u8089\u4E38\u5AE9\uFF0C\u9999\u83C7\u51FA\u9C9C\uFF0C\u9999\u6CB9\u5E26\u4E00\u70B9\u9999\u5473\u3002",
     tasteEn: "A light soup with ginger, soft mildly sweet winter melon, tender chicken meatballs and savoury shiitake, with a little sesame oil.",
     c: "chinese",
     m: "simmer",
     t: [18, 40],
     i: [gr("chicken_thigh", 125), ve("winter_melon", 120), ve("shiitake", 30), se("reduced_salt_soy_sauce", 3), se("ginger_paste", 3), oi("sesame_oil", 2), se("stock_paste", 3.75)],
     ways: [
-      way("冬瓜鸡肉丸汤泡饭配上海青", "Winter melon soup over rice with bok choy", RICE, [ve("bok_choy", 160)]),
-      way("冬瓜鸡肉丸汤泡杂粮饭配菠菜", "Winter melon soup over multigrain rice with spinach", GRAINS, [ve("frozen_spinach", 160)]),
-      way("冬瓜鸡肉丸汤下面条配番茄", "Winter melon soup with noodles and tomato", "fresh_noodles", [ve("tomato", 170)])
+      way("\u51AC\u74DC\u9E21\u8089\u4E38\u6C64\u6CE1\u996D\u914D\u4E0A\u6D77\u9752", "Winter melon soup over rice with bok choy", RICE, [ve("bok_choy", 160)]),
+      way("\u51AC\u74DC\u9E21\u8089\u4E38\u6C64\u6CE1\u6742\u7CAE\u996D\u914D\u83E0\u83DC", "Winter melon soup over multigrain rice with spinach", GRAINS, [ve("frozen_spinach", 160)]),
+      way("\u51AC\u74DC\u9E21\u8089\u4E38\u6C64\u4E0B\u9762\u6761\u914D\u756A\u8304", "Winter melon soup with noodles and tomato", "fresh_noodles", [ve("tomato", 170)])
     ]
   }),
   dish({
     id: "steamed_chicken_shiitake",
-    zh: "香菇滑蒸鸡",
+    zh: "\u9999\u83C7\u6ED1\u84B8\u9E21",
     en: "Silky steamed chicken with shiitake and wood ear",
-    sum: "鸡腿肉切薄片，拌酱油、姜蓉和少许淀粉，与香菇、木耳铺盘蒸 10 分钟",
+    sum: "\u9E21\u817F\u8089\u5207\u8584\u7247\uFF0C\u62CC\u9171\u6CB9\u3001\u59DC\u84C9\u548C\u5C11\u8BB8\u6DC0\u7C89\uFF0C\u4E0E\u9999\u83C7\u3001\u6728\u8033\u94FA\u76D8\u84B8 10 \u5206\u949F",
     sumEn: "Chicken thigh sliced thin and coated with soy sauce, ginger paste and a little cornstarch, steamed 10 minutes with shiitake and wood ear.",
-    taste: "蒸出来的咸鲜，蚝油酱油加姜，鸡肉薄片滑嫩，香菇和木耳滑脆，汤汁少。",
+    taste: "\u84B8\u51FA\u6765\u7684\u54B8\u9C9C\uFF0C\u869D\u6CB9\u9171\u6CB9\u52A0\u59DC\uFF0C\u9E21\u8089\u8584\u7247\u6ED1\u5AE9\uFF0C\u9999\u83C7\u548C\u6728\u8033\u6ED1\u8106\uFF0C\u6C64\u6C41\u5C11\u3002",
     tasteEn: "Steamed savoury flavour from oyster sauce, soy and ginger; silky thin chicken slices, slippery shiitake and wood ear, little liquid.",
     c: "chinese",
     m: "steam",
@@ -6115,54 +6081,54 @@ var CHINESE = [
     t: [12, 25],
     i: [pr("chicken_thigh", 120), ve("shiitake", 60), ve("wood_ear", 25), se("oyster_sauce", 4), se("reduced_salt_soy_sauce", 3), se("ginger_paste", 3), se("cornstarch", 3), oi("sesame_oil", 2)],
     ways: [
-      way("香菇蒸鸡盖糙米饭配西兰花", "Steamed chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
-      way("香菇蒸鸡配蒸红薯和上海青", "Steamed chicken on sweet potato with bok choy", SWEET_POTATO, [ve("bok_choy", 140)]),
-      way("香菇蒸鸡配馒头和四季豆", "Steamed chicken with a steamed bun and green beans", "steamed_bun", [ve("frozen_green_beans", 130)])
+      way("\u9999\u83C7\u84B8\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Steamed chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
+      way("\u9999\u83C7\u84B8\u9E21\u914D\u84B8\u7EA2\u85AF\u548C\u4E0A\u6D77\u9752", "Steamed chicken on sweet potato with bok choy", SWEET_POTATO, [ve("bok_choy", 140)]),
+      way("\u9999\u83C7\u84B8\u9E21\u914D\u9992\u5934\u548C\u56DB\u5B63\u8C46", "Steamed chicken with a steamed bun and green beans", "steamed_bun", [ve("frozen_green_beans", 130)])
     ]
   }),
   dish({
     id: "beef_mapo_tofu",
-    zh: "牛肉丁麻婆豆腐",
+    zh: "\u725B\u8089\u4E01\u9EBB\u5A46\u8C46\u8150",
     en: "Mapo tofu with diced beef and peppers",
-    sum: "牛后腿肉切小丁炒散，加麻婆酱和豆瓣酱，下豆腐、青椒煮 8 分钟",
+    sum: "\u725B\u540E\u817F\u8089\u5207\u5C0F\u4E01\u7092\u6563\uFF0C\u52A0\u9EBB\u5A46\u9171\u548C\u8C46\u74E3\u9171\uFF0C\u4E0B\u8C46\u8150\u3001\u9752\u6912\u716E 8 \u5206\u949F",
     sumEn: "Small diced beef round browned, simmered 8 minutes with mapo and chili bean sauce, tofu and green pepper.",
-    taste: "麻辣咸香，花椒粉的麻和豆瓣酱的辣都明显，豆腐嫩，牛肉丁和青椒有嚼劲，酱汁稠，适合拌饭。",
+    taste: "\u9EBB\u8FA3\u54B8\u9999\uFF0C\u82B1\u6912\u7C89\u7684\u9EBB\u548C\u8C46\u74E3\u9171\u7684\u8FA3\u90FD\u660E\u663E\uFF0C\u8C46\u8150\u5AE9\uFF0C\u725B\u8089\u4E01\u548C\u9752\u6912\u6709\u56BC\u52B2\uFF0C\u9171\u6C41\u7A20\uFF0C\u9002\u5408\u62CC\u996D\u3002",
     tasteEn: "Numbing, spicy and salty, with clear Sichuan pepper and doubanjiang heat; soft tofu, diced beef and peppers in a thick sauce for rice.",
     c: "chinese",
     m: "stew",
     t: [12, 20],
     i: [pr("firm_tofu", 150), pr("lean_beef", 55), ve("green_pepper", 100), se("mapo_sauce", 12), se("doubanjiang", 3), se("sichuan_pepper_powder", 1)],
     ways: [
-      way("麻婆豆腐盖米饭配上海青", "Mapo tofu over rice with bok choy", RICE, [ve("bok_choy", 100)]),
-      way("麻婆豆腐盖糙米饭配西兰花", "Mapo tofu over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
-      way("麻婆豆腐盖杂粮饭配黄瓜", "Mapo tofu over multigrain rice with cucumber", GRAINS, [ve("cucumber", 80)])
+      way("\u9EBB\u5A46\u8C46\u8150\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Mapo tofu over rice with bok choy", RICE, [ve("bok_choy", 100)]),
+      way("\u9EBB\u5A46\u8C46\u8150\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Mapo tofu over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
+      way("\u9EBB\u5A46\u8C46\u8150\u76D6\u6742\u7CAE\u996D\u914D\u9EC4\u74DC", "Mapo tofu over multigrain rice with cucumber", GRAINS, [ve("cucumber", 80)])
     ]
   }),
   dish({
     id: "five_spice_braised_chicken",
-    zh: "五香卤鸡胸",
+    zh: "\u4E94\u9999\u5364\u9E21\u80F8",
     en: "Five-spice braised chicken breast",
-    sum: "鸡胸肉与胡萝卜、洋葱用酱油和五香粉小火卤 25 分钟",
+    sum: "\u9E21\u80F8\u8089\u4E0E\u80E1\u841D\u535C\u3001\u6D0B\u8471\u7528\u9171\u6CB9\u548C\u4E94\u9999\u7C89\u5C0F\u706B\u5364 25 \u5206\u949F",
     sumEn: "Chicken breast with carrot and onion, simmered 25 minutes in soy sauce and five-spice.",
-    taste: "酱油和五香粉的咸香，姜味，鸡胸肉卤得紧实偏瘦，胡萝卜和洋葱带甜，不辣。",
+    taste: "\u9171\u6CB9\u548C\u4E94\u9999\u7C89\u7684\u54B8\u9999\uFF0C\u59DC\u5473\uFF0C\u9E21\u80F8\u8089\u5364\u5F97\u7D27\u5B9E\u504F\u7626\uFF0C\u80E1\u841D\u535C\u548C\u6D0B\u8471\u5E26\u751C\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Savoury soy and five-spice with ginger; the breast is firm and lean, carrot and onion add sweetness; not spicy.",
     c: "chinese",
     m: "braise",
     t: [10, 40],
     i: [pr("chicken_breast", 108), ve("carrot", 60), ve("onion", 30), se("reduced_salt_soy_sauce", 5), se("five_spice_powder", 1), se("ginger_paste", 3)],
     ways: [
-      way("五香卤鸡胸盖米饭配青椒", "Five-spice chicken over rice with green pepper", RICE, [ve("green_pepper", 120)]),
-      way("五香卤鸡胸拌面配上海青", "Five-spice chicken with noodles and bok choy", "fresh_noodles", [ve("bok_choy", 140)]),
-      way("手撕五香鸡拌紫甘蓝", "Shredded five-spice chicken with red cabbage", null, [ve("red_cabbage", 100), tp("sesame_seeds", 3)], 5)
+      way("\u4E94\u9999\u5364\u9E21\u80F8\u76D6\u7C73\u996D\u914D\u9752\u6912", "Five-spice chicken over rice with green pepper", RICE, [ve("green_pepper", 120)]),
+      way("\u4E94\u9999\u5364\u9E21\u80F8\u62CC\u9762\u914D\u4E0A\u6D77\u9752", "Five-spice chicken with noodles and bok choy", "fresh_noodles", [ve("bok_choy", 140)]),
+      way("\u624B\u6495\u4E94\u9999\u9E21\u62CC\u7D2B\u7518\u84DD", "Shredded five-spice chicken with red cabbage", null, [ve("red_cabbage", 100), tp("sesame_seeds", 3)], 5)
     ]
   }),
   dish({
     id: "tomato_tofu_egg_scramble",
-    zh: "番茄豆腐滑蛋",
+    zh: "\u756A\u8304\u8C46\u8150\u6ED1\u86CB",
     en: "Tomato tofu and soft scrambled egg",
-    sum: "番茄块炒出汁，下切块北豆腐焖 3 分钟，淋入蛋液炒至刚凝固",
+    sum: "\u756A\u8304\u5757\u7092\u51FA\u6C41\uFF0C\u4E0B\u5207\u5757\u5317\u8C46\u8150\u7116 3 \u5206\u949F\uFF0C\u6DCB\u5165\u86CB\u6DB2\u7092\u81F3\u521A\u51DD\u56FA",
     sumEn: "Tomato wedges cooked down, firm tofu simmered 3 minutes in the juice, then beaten egg stirred in until just set.",
-    taste: "番茄酸甜，番茄酱再添一点甜，豆腐吸汤软嫩，鸡蛋滑，咸味淡。",
+    taste: "\u756A\u8304\u9178\u751C\uFF0C\u756A\u8304\u9171\u518D\u6DFB\u4E00\u70B9\u751C\uFF0C\u8C46\u8150\u5438\u6C64\u8F6F\u5AE9\uFF0C\u9E21\u86CB\u6ED1\uFF0C\u54B8\u5473\u6DE1\u3002",
     tasteEn: "Sweet-tart tomato, a little more sweetness from ketchup, soft tofu that soaks up the juices and silky egg; lightly salted.",
     c: "chinese",
     m: "stir_fry",
@@ -6172,11 +6138,11 @@ var CHINESE = [
   }),
   dish({
     id: "tomato_shrimp_egg_stirfry",
-    zh: "番茄虾仁炒蛋",
+    zh: "\u756A\u8304\u867E\u4EC1\u7092\u86CB",
     en: "Tomato, shrimp and scrambled eggs",
-    sum: "鸡蛋炒到刚凝固盛出，番茄炒出汁，下虾仁和鸡蛋拌匀",
+    sum: "\u9E21\u86CB\u7092\u5230\u521A\u51DD\u56FA\u76DB\u51FA\uFF0C\u756A\u8304\u7092\u51FA\u6C41\uFF0C\u4E0B\u867E\u4EC1\u548C\u9E21\u86CB\u62CC\u5300",
     sumEn: "Eggs scrambled until just set and set aside, tomato cooked down, shrimp and eggs folded back in.",
-    taste: "番茄酸甜带鲜，虾仁弹牙，鸡蛋嫩，酱油味淡咸。",
+    taste: "\u756A\u8304\u9178\u751C\u5E26\u9C9C\uFF0C\u867E\u4EC1\u5F39\u7259\uFF0C\u9E21\u86CB\u5AE9\uFF0C\u9171\u6CB9\u5473\u6DE1\u54B8\u3002",
     tasteEn: "Sweet-tart, savoury tomato with springy shrimp and tender egg; lightly salty from soy sauce.",
     c: "chinese",
     m: "stir_fry",
@@ -6186,11 +6152,11 @@ var CHINESE = [
   }),
   dish({
     id: "kung_pao_chicken",
-    zh: "宫保鸡丁",
+    zh: "\u5BAB\u4FDD\u9E21\u4E01",
     en: "Kung pao chicken",
-    sum: "鸡丁与彩椒、胡萝卜、芹菜大火快炒，加醋、酱油和少许糖，撒花生",
+    sum: "\u9E21\u4E01\u4E0E\u5F69\u6912\u3001\u80E1\u841D\u535C\u3001\u82B9\u83DC\u5927\u706B\u5FEB\u7092\uFF0C\u52A0\u918B\u3001\u9171\u6CB9\u548C\u5C11\u8BB8\u7CD6\uFF0C\u6492\u82B1\u751F",
     sumEn: "Chicken cubes stir-fried hot with pepper, carrot and celery, seasoned with vinegar, soy and a little sugar, topped with peanuts.",
-    taste: "酸甜微辣，黑醋的酸、少许糖和辣酱，花生脆，鸡丁嫩，彩椒胡萝卜芹菜脆，酱汁收得干，不麻。",
+    taste: "\u9178\u751C\u5FAE\u8FA3\uFF0C\u9ED1\u918B\u7684\u9178\u3001\u5C11\u8BB8\u7CD6\u548C\u8FA3\u9171\uFF0C\u82B1\u751F\u8106\uFF0C\u9E21\u4E01\u5AE9\uFF0C\u5F69\u6912\u80E1\u841D\u535C\u82B9\u83DC\u8106\uFF0C\u9171\u6C41\u6536\u5F97\u5E72\uFF0C\u4E0D\u9EBB\u3002",
     tasteEn: "Sweet, sour and mildly spicy from black vinegar, a little sugar and chili sauce; crunchy peanuts, tender chicken and crisp vegetables in a dry glaze, without numbing pepper.",
     c: "chinese",
     m: "stir_fry",
@@ -6200,11 +6166,11 @@ var CHINESE = [
   }),
   dish({
     id: "green_pepper_pork_strips",
-    zh: "青椒肉丝",
+    zh: "\u9752\u6912\u8089\u4E1D",
     en: "Pork strips with peppers",
-    sum: "猪腿肉切丝滑炒变色，加青椒、彩椒丝用蚝油和酱油炒熟",
+    sum: "\u732A\u817F\u8089\u5207\u4E1D\u6ED1\u7092\u53D8\u8272\uFF0C\u52A0\u9752\u6912\u3001\u5F69\u6912\u4E1D\u7528\u869D\u6CB9\u548C\u9171\u6CB9\u7092\u719F",
     sumEn: "Pork strips stir-fried until pale, then cooked with pepper strips in oyster and soy sauce.",
-    taste: "咸鲜带一点蚝油的甜，有蒜香，肉丝滑嫩，青椒和彩椒脆，不辣。",
+    taste: "\u54B8\u9C9C\u5E26\u4E00\u70B9\u869D\u6CB9\u7684\u751C\uFF0C\u6709\u849C\u9999\uFF0C\u8089\u4E1D\u6ED1\u5AE9\uFF0C\u9752\u6912\u548C\u5F69\u6912\u8106\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Savoury with a little sweetness from oyster sauce and some garlic; silky pork strips and crisp peppers; not spicy.",
     c: "chinese",
     m: "stir_fry",
@@ -6214,11 +6180,11 @@ var CHINESE = [
   }),
   dish({
     id: "steamed_cod_shiitake",
-    zh: "清蒸鳕鱼香菇",
+    zh: "\u6E05\u84B8\u9CD5\u9C7C\u9999\u83C7",
     en: "Steamed cod with shiitake and bok choy",
-    sum: "鳕鱼与香菇铺盘淋酱油，上锅蒸 10 分钟，配焯上海青",
+    sum: "\u9CD5\u9C7C\u4E0E\u9999\u83C7\u94FA\u76D8\u6DCB\u9171\u6CB9\uFF0C\u4E0A\u9505\u84B8 10 \u5206\u949F\uFF0C\u914D\u712F\u4E0A\u6D77\u9752",
     sumEn: "Cod and shiitake on a plate with soy sauce, steamed 10 minutes, served with blanched bok choy.",
-    taste: "清淡咸鲜，酱油和姜的香，香油提味，鳕鱼细嫩，香菇滑，上海青脆。",
+    taste: "\u6E05\u6DE1\u54B8\u9C9C\uFF0C\u9171\u6CB9\u548C\u59DC\u7684\u9999\uFF0C\u9999\u6CB9\u63D0\u5473\uFF0C\u9CD5\u9C7C\u7EC6\u5AE9\uFF0C\u9999\u83C7\u6ED1\uFF0C\u4E0A\u6D77\u9752\u8106\u3002",
     tasteEn: "Light and savoury with soy and ginger and a touch of sesame oil; delicate cod, slippery shiitake and crisp bok choy.",
     c: "chinese",
     m: "steam",
@@ -6229,11 +6195,11 @@ var CHINESE = [
   }),
   dish({
     id: "sesame_chicken_cucumber_salad",
-    zh: "麻酱鸡丝拌黄瓜",
+    zh: "\u9EBB\u9171\u9E21\u4E1D\u62CC\u9EC4\u74DC",
     en: "Sesame chicken and cucumber salad",
-    sum: "即食鸡胸肉撕丝，和黄瓜、紫甘蓝用芝麻酱、醋和酱油拌匀",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u6495\u4E1D\uFF0C\u548C\u9EC4\u74DC\u3001\u7D2B\u7518\u84DD\u7528\u829D\u9EBB\u9171\u3001\u918B\u548C\u9171\u6CB9\u62CC\u5300",
     sumEn: "Ready-cooked chicken shredded and tossed with cucumber and red cabbage in sesame paste, vinegar and soy.",
-    taste: "凉拌，芝麻酱浓香，醋带酸、酱油带咸，黄瓜和紫甘蓝脆，鸡丝味淡。",
+    taste: "\u51C9\u62CC\uFF0C\u829D\u9EBB\u9171\u6D53\u9999\uFF0C\u918B\u5E26\u9178\u3001\u9171\u6CB9\u5E26\u54B8\uFF0C\u9EC4\u74DC\u548C\u7D2B\u7518\u84DD\u8106\uFF0C\u9E21\u4E1D\u5473\u6DE1\u3002",
     tasteEn: "A cold salad with rich sesame paste, a sour edge from vinegar and saltiness from soy; crisp cucumber and cabbage, mild shredded chicken.",
     c: "chinese",
     m: "assemble",
@@ -6244,29 +6210,29 @@ var CHINESE = [
   }),
   dish({
     id: "tomato_tofu_chicken_stew",
-    zh: "番茄豆腐炖鸡腿",
+    zh: "\u756A\u8304\u8C46\u8150\u7096\u9E21\u817F",
     en: "Tomato tofu and chicken thigh stew",
-    sum: "鸡腿肉块与番茄、北豆腐加酱油炖 20 分钟，豆腐吸饱汤汁",
+    sum: "\u9E21\u817F\u8089\u5757\u4E0E\u756A\u8304\u3001\u5317\u8C46\u8150\u52A0\u9171\u6CB9\u7096 20 \u5206\u949F\uFF0C\u8C46\u8150\u5438\u9971\u6C64\u6C41",
     sumEn: "Chicken thigh cubes stewed 20 minutes with tomato, firm tofu and soy sauce until the tofu takes up the broth.",
-    taste: "番茄酸甜，豆腐吸饱汤汁，鸡腿肉嫩，有姜香，咸味淡，汤汁多。",
+    taste: "\u756A\u8304\u9178\u751C\uFF0C\u8C46\u8150\u5438\u9971\u6C64\u6C41\uFF0C\u9E21\u817F\u8089\u5AE9\uFF0C\u6709\u59DC\u9999\uFF0C\u54B8\u5473\u6DE1\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Sweet-tart tomato, tofu that soaks up the broth, tender thigh meat and ginger; lightly salted with plenty of broth.",
     c: "chinese",
     m: "stew",
     t: [10, 35],
     i: [pr("firm_tofu", 145), pr("chicken_thigh", 55), ve("tomato", 170), ve("onion", 25), se("reduced_salt_soy_sauce", 4), se("ketchup", 8), se("ginger_paste", 2), oi("sesame_oil", 2), se("salt", 0.3)],
     ways: [
-      way("豆腐炖鸡腿盖米饭配上海青", "Tofu chicken stew over rice with bok choy", RICE, [ve("bok_choy", 100)]),
-      way("豆腐炖鸡腿盖小米饭配西兰花", "Tofu chicken stew over millet rice with broccoli", MILLET, [ve("frozen_broccoli", 100)]),
-      way("豆腐炖鸡腿拌面配菠菜", "Tofu chicken stew with noodles and spinach", "fresh_noodles", [ve("frozen_spinach", 100)])
+      way("\u8C46\u8150\u7096\u9E21\u817F\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Tofu chicken stew over rice with bok choy", RICE, [ve("bok_choy", 100)]),
+      way("\u8C46\u8150\u7096\u9E21\u817F\u76D6\u5C0F\u7C73\u996D\u914D\u897F\u5170\u82B1", "Tofu chicken stew over millet rice with broccoli", MILLET, [ve("frozen_broccoli", 100)]),
+      way("\u8C46\u8150\u7096\u9E21\u817F\u62CC\u9762\u914D\u83E0\u83DC", "Tofu chicken stew with noodles and spinach", "fresh_noodles", [ve("frozen_spinach", 100)])
     ]
   }),
   dish({
     id: "homestyle_tofu_pork_slices",
-    zh: "家常豆腐炒肉片",
+    zh: "\u5BB6\u5E38\u8C46\u8150\u7092\u8089\u7247",
     en: "Home-style tofu with pork slices",
-    sum: "猪大排切片滑炒，下煎黄的北豆腐块，加青椒、胡萝卜、木耳和豆瓣酱炒熟",
+    sum: "\u732A\u5927\u6392\u5207\u7247\u6ED1\u7092\uFF0C\u4E0B\u714E\u9EC4\u7684\u5317\u8C46\u8150\u5757\uFF0C\u52A0\u9752\u6912\u3001\u80E1\u841D\u535C\u3001\u6728\u8033\u548C\u8C46\u74E3\u9171\u7092\u719F",
     sumEn: "Pork loin slices stir-fried until pale, then pan-browned firm tofu, green pepper, carrot and wood ear with chili bean sauce.",
-    taste: "豆瓣酱的咸辣香，豆腐煎黄外韧内嫩，肉片滑，青椒、胡萝卜和木耳口感脆滑，微辣。",
+    taste: "\u8C46\u74E3\u9171\u7684\u54B8\u8FA3\u9999\uFF0C\u8C46\u8150\u714E\u9EC4\u5916\u97E7\u5185\u5AE9\uFF0C\u8089\u7247\u6ED1\uFF0C\u9752\u6912\u3001\u80E1\u841D\u535C\u548C\u6728\u8033\u53E3\u611F\u8106\u6ED1\uFF0C\u5FAE\u8FA3\u3002",
     tasteEn: "Salty, mildly spicy doubanjiang; pan-browned tofu with a firm skin and soft middle, silky pork, and crisp green pepper, carrot and wood ear.",
     c: "chinese",
     m: "stir_fry",
@@ -6278,11 +6244,11 @@ var CHINESE = [
 var MEXICAN = [
   dish({
     id: "salsa_shredded_chicken",
-    zh: "墨西哥番茄手撕鸡",
+    zh: "\u58A8\u897F\u54E5\u756A\u8304\u624B\u6495\u9E21",
     en: "Pressure-cooker salsa chicken",
-    sum: "鸡胸肉、番茄碎、洋葱、青椒加墨西哥香料，压力锅压 12 分钟后撕散",
+    sum: "\u9E21\u80F8\u8089\u3001\u756A\u8304\u788E\u3001\u6D0B\u8471\u3001\u9752\u6912\u52A0\u58A8\u897F\u54E5\u9999\u6599\uFF0C\u538B\u529B\u9505\u538B 12 \u5206\u949F\u540E\u6495\u6563",
     sumEn: "Chicken breast with crushed tomato, onion, pepper and taco spice, pressure-cooked 12 minutes, then shredded.",
-    taste: "番茄微酸，墨西哥香料带咸香和微辣，青柠提酸，鸡胸撕成丝，酱汁多，适合包饼或拌饭。",
+    taste: "\u756A\u8304\u5FAE\u9178\uFF0C\u58A8\u897F\u54E5\u9999\u6599\u5E26\u54B8\u9999\u548C\u5FAE\u8FA3\uFF0C\u9752\u67E0\u63D0\u9178\uFF0C\u9E21\u80F8\u6495\u6210\u4E1D\uFF0C\u9171\u6C41\u591A\uFF0C\u9002\u5408\u5305\u997C\u6216\u62CC\u996D\u3002",
     tasteEn: "Mildly tart tomato with salty, slightly spicy taco seasoning and a lime lift; shredded breast in plenty of sauce for tortillas or rice.",
     c: "mexican",
     m: "pressure_cook",
@@ -6290,18 +6256,18 @@ var MEXICAN = [
     t: [10, 30],
     i: [pr("chicken_breast", 110), ve("crushed_tomatoes", 130), ve("onion", 40), ve("green_pepper", 40), se("taco_seasoning", 2.5), se("lime", 8)],
     ways: [
-      way("番茄手撕鸡卷玉米饼配紫甘蓝", "Salsa chicken in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("tomato", 70), tp("lime", 8)]),
-      way("番茄手撕鸡盖糙米饭配彩椒玉米", "Salsa chicken over brown rice with red pepper and corn", BROWN, [ve("red_bell_pepper", 100), ve("frozen_corn", 60)]),
-      way("番茄手撕鸡配土豆和生菜番茄", "Salsa chicken on a microwaved potato with lettuce and tomato", MICROWAVE_POTATO, [ve("romaine", 80), ve("tomato", 80)])
+      way("\u756A\u8304\u624B\u6495\u9E21\u5377\u7389\u7C73\u997C\u914D\u7D2B\u7518\u84DD", "Salsa chicken in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("tomato", 70), tp("lime", 8)]),
+      way("\u756A\u8304\u624B\u6495\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u5F69\u6912\u7389\u7C73", "Salsa chicken over brown rice with red pepper and corn", BROWN, [ve("red_bell_pepper", 100), ve("frozen_corn", 60)]),
+      way("\u756A\u8304\u624B\u6495\u9E21\u914D\u571F\u8C46\u548C\u751F\u83DC\u756A\u8304", "Salsa chicken on a microwaved potato with lettuce and tomato", MICROWAVE_POTATO, [ve("romaine", 80), ve("tomato", 80)])
     ]
   }),
   dish({
     id: "orange_carnitas_pork",
-    zh: "青柠孜然手撕猪肉（carnitas）",
+    zh: "\u9752\u67E0\u5B5C\u7136\u624B\u6495\u732A\u8089\uFF08carnitas\uFF09",
     en: "Pressure-cooker cumin-lime carnitas-style pork",
-    sum: "猪腿肉加洋葱、青柠汁、孜然和牛至，压力锅压 45 分钟后撕散",
+    sum: "\u732A\u817F\u8089\u52A0\u6D0B\u8471\u3001\u9752\u67E0\u6C41\u3001\u5B5C\u7136\u548C\u725B\u81F3\uFF0C\u538B\u529B\u9505\u538B 45 \u5206\u949F\u540E\u6495\u6563",
     sumEn: "Pork leg with onion, lime juice, cumin and oregano, pressure-cooked 45 minutes, then shredded.",
-    taste: "孜然的暖香、青柠的酸和牛至的草香，猪肉撕成丝，软嫩偏干，不辣。",
+    taste: "\u5B5C\u7136\u7684\u6696\u9999\u3001\u9752\u67E0\u7684\u9178\u548C\u725B\u81F3\u7684\u8349\u9999\uFF0C\u732A\u8089\u6495\u6210\u4E1D\uFF0C\u8F6F\u5AE9\u504F\u5E72\uFF0C\u4E0D\u8FA3\u3002",
     tasteEn: "Warm cumin, lime sourness and oregano; shredded pork that is soft and fairly dry, not spicy.",
     c: "mexican",
     m: "pressure_cook",
@@ -6309,18 +6275,18 @@ var MEXICAN = [
     t: [10, 70],
     i: [pr("lean_pork_leg", 120), ve("onion", 50), se("ground_cumin", 1.5), se("dried_oregano", 1), se("lime", 15), se("salt", 0.4), se("stock_paste", 1.25)],
     ways: [
-      way("孜然手撕猪肉卷玉米饼配紫甘蓝", "Carnitas in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("green_pepper", 60), tp("lime", 8)]),
-      way("孜然手撕猪肉盖糙米饭配番茄", "Carnitas over brown rice with tomato", BROWN, [ve("tomato", 100), ve("frozen_corn", 60)]),
-      way("孜然手撕猪肉生菜包", "Carnitas lettuce wraps", null, [ve("romaine", 100), ve("cherry_tomato", 70)], 5)
+      way("\u5B5C\u7136\u624B\u6495\u732A\u8089\u5377\u7389\u7C73\u997C\u914D\u7D2B\u7518\u84DD", "Carnitas in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("green_pepper", 60), tp("lime", 8)]),
+      way("\u5B5C\u7136\u624B\u6495\u732A\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u756A\u8304", "Carnitas over brown rice with tomato", BROWN, [ve("tomato", 100), ve("frozen_corn", 60)]),
+      way("\u5B5C\u7136\u624B\u6495\u732A\u8089\u751F\u83DC\u5305", "Carnitas lettuce wraps", null, [ve("romaine", 100), ve("cherry_tomato", 70)], 5)
     ]
   }),
   dish({
     id: "beef_barbacoa",
-    zh: "香料炖牛腱（barbacoa）",
+    zh: "\u9999\u6599\u7096\u725B\u8171\uFF08barbacoa\uFF09",
     en: "Beef barbacoa",
-    sum: "牛腱块与洋葱、番茄、辣椒粉和孜然一起压力锅炖 50 分钟后撕散",
+    sum: "\u725B\u8171\u5757\u4E0E\u6D0B\u8471\u3001\u756A\u8304\u3001\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u4E00\u8D77\u538B\u529B\u9505\u7096 50 \u5206\u949F\u540E\u6495\u6563",
     sumEn: "Beef shank cubes with onion, tomato, chili powder and cumin, pressure-cooked 50 minutes, then shredded.",
-    taste: "辣椒粉和孜然的咸香微辣，番茄微酸，青柠提酸，牛腱炖到撕散，汤汁多。",
+    taste: "\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u7684\u54B8\u9999\u5FAE\u8FA3\uFF0C\u756A\u8304\u5FAE\u9178\uFF0C\u9752\u67E0\u63D0\u9178\uFF0C\u725B\u8171\u7096\u5230\u6495\u6563\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Savoury and mildly spicy from chili powder and cumin, with a gentle tomato tang and lime; shank braised until it shreds, in plenty of juices.",
     c: "mexican",
     m: "pressure_cook",
@@ -6328,71 +6294,71 @@ var MEXICAN = [
     t: [12, 75],
     i: [pr("beef_shank_raw", 105), ve("onion", 50), ve("crushed_tomatoes", 130), se("chili_powder_blend", 2), se("ground_cumin", 1), se("dried_oregano", 1), se("lime", 8), se("salt", 0.3)],
     ways: [
-      way("香料炖牛腱卷玉米饼配紫甘蓝", "Barbacoa in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("cherry_tomato", 70)]),
-      way("香料炖牛腱配蒸红薯和四季豆", "Barbacoa on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 150)]),
-      way("香料炖牛腱盖糙米饭配玉米生菜", "Barbacoa over brown rice with corn and lettuce", BROWN, [ve("frozen_corn", 60), ve("romaine", 100)])
+      way("\u9999\u6599\u7096\u725B\u8171\u5377\u7389\u7C73\u997C\u914D\u7D2B\u7518\u84DD", "Barbacoa in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 100), ve("cherry_tomato", 70)]),
+      way("\u9999\u6599\u7096\u725B\u8171\u914D\u84B8\u7EA2\u85AF\u548C\u56DB\u5B63\u8C46", "Barbacoa on sweet potato with green beans", SWEET_POTATO, [ve("frozen_green_beans", 150)]),
+      way("\u9999\u6599\u7096\u725B\u8171\u76D6\u7CD9\u7C73\u996D\u914D\u7389\u7C73\u751F\u83DC", "Barbacoa over brown rice with corn and lettuce", BROWN, [ve("frozen_corn", 60), ve("romaine", 100)])
     ]
   }),
   dish({
     id: "carne_guisada",
-    zh: "番茄土豆炖牛肉（carne guisada）",
+    zh: "\u756A\u8304\u571F\u8C46\u7096\u725B\u8089\uFF08carne guisada\uFF09",
     en: "Carne guisada beef and potato stew",
-    sum: "牛腱块、土豆、番茄碎、青椒加辣椒粉和孜然，小火炖 100 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u571F\u8C46\u3001\u756A\u8304\u788E\u3001\u9752\u6912\u52A0\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\uFF0C\u5C0F\u706B\u7096 100 \u5206\u949F",
     sumEn: "Beef shank cubes, potato, crushed tomato and pepper with chili powder and cumin, simmered 100 minutes.",
-    taste: "辣椒粉和孜然的咸香微辣，牛腱炖约 100 分钟很软烂，土豆粉糯吸汤，番茄酱汁偏稠。",
+    taste: "\u8FA3\u6912\u7C89\u548C\u5B5C\u7136\u7684\u54B8\u9999\u5FAE\u8FA3\uFF0C\u725B\u8171\u7096\u7EA6 100 \u5206\u949F\u5F88\u8F6F\u70C2\uFF0C\u571F\u8C46\u7C89\u7CEF\u5438\u6C64\uFF0C\u756A\u8304\u9171\u6C41\u504F\u7A20\u3002",
     tasteEn: "Savoury and mildly spicy from chili powder and cumin; shank braised about 100 minutes until very tender, floury potato and a thick tomato sauce.",
     c: "mexican",
     m: "stew",
     t: [15, 120],
     i: [pr("beef_shank_raw", 105), st("potato", 70), ve("crushed_tomatoes", 130), ve("onion", 40), ve("green_pepper", 40), se("chili_powder_blend", 2), se("ground_cumin", 1), se("dried_oregano", 1), se("salt", 0.3)],
     ways: [
-      way("番茄炖牛肉卷玉米饼配青椒", "Carne guisada in corn tortillas with green pepper", "corn_tortilla", [ve("green_pepper", 120), tp("lime", 8)]),
-      way("番茄炖牛肉盖糙米饭配菠菜", "Carne guisada over brown rice with spinach", BROWN, [ve("frozen_spinach", 150)]),
-      way("番茄炖牛肉盖杂粮饭配玉米", "Carne guisada over multigrain rice with corn", GRAINS, [ve("frozen_corn", 60), ve("frozen_broccoli", 130)])
+      way("\u756A\u8304\u7096\u725B\u8089\u5377\u7389\u7C73\u997C\u914D\u9752\u6912", "Carne guisada in corn tortillas with green pepper", "corn_tortilla", [ve("green_pepper", 120), tp("lime", 8)]),
+      way("\u756A\u8304\u7096\u725B\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u83E0\u83DC", "Carne guisada over brown rice with spinach", BROWN, [ve("frozen_spinach", 150)]),
+      way("\u756A\u8304\u7096\u725B\u8089\u76D6\u6742\u7CAE\u996D\u914D\u7389\u7C73", "Carne guisada over multigrain rice with corn", GRAINS, [ve("frozen_corn", 60), ve("frozen_broccoli", 130)])
     ]
   }),
   dish({
     id: "chicken_taco_filling",
-    zh: "墨西哥香料手撕鸡腿肉",
+    zh: "\u58A8\u897F\u54E5\u9999\u6599\u624B\u6495\u9E21\u817F\u8089",
     en: "Taco-spiced shredded chicken thigh",
-    sum: "鸡腿肉块加番茄碎、洋葱、彩椒和墨西哥香料煮 25 分钟，撕散",
+    sum: "\u9E21\u817F\u8089\u5757\u52A0\u756A\u8304\u788E\u3001\u6D0B\u8471\u3001\u5F69\u6912\u548C\u58A8\u897F\u54E5\u9999\u6599\u716E 25 \u5206\u949F\uFF0C\u6495\u6563",
     sumEn: "Chicken thigh pieces cooked 25 minutes with crushed tomato, onion, pepper and taco spice, then shredded.",
-    taste: "塔可调味料的咸香微辣，番茄微酸，鸡腿肉撕散后嫩，汤汁多。",
+    taste: "\u5854\u53EF\u8C03\u5473\u6599\u7684\u54B8\u9999\u5FAE\u8FA3\uFF0C\u756A\u8304\u5FAE\u9178\uFF0C\u9E21\u817F\u8089\u6495\u6563\u540E\u5AE9\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Salty, mildly spicy taco seasoning with a gentle tomato tang; shredded thigh meat is tender and juicy.",
     c: "mexican",
     m: "stew",
     t: [12, 40],
     i: [pr("chicken_thigh", 125), ve("crushed_tomatoes", 130), ve("onion", 40), ve("red_bell_pepper", 40), se("taco_seasoning", 3)],
     ways: [
-      way("塔可鸡腿肉卷玉米饼配生菜番茄", "Taco chicken in corn tortillas with lettuce and tomato", "corn_tortilla", [ve("romaine", 80), ve("tomato", 80)]),
-      way("塔可鸡腿肉盖糙米饭配玉米", "Taco chicken over brown rice with corn", BROWN, [ve("frozen_corn", 50), ve("frozen_green_beans", 110)]),
-      way("塔可鸡腿肉配土豆和彩椒", "Taco chicken on a microwaved potato with red pepper", MICROWAVE_POTATO, [ve("red_bell_pepper", 120)])
+      way("\u5854\u53EF\u9E21\u817F\u8089\u5377\u7389\u7C73\u997C\u914D\u751F\u83DC\u756A\u8304", "Taco chicken in corn tortillas with lettuce and tomato", "corn_tortilla", [ve("romaine", 80), ve("tomato", 80)]),
+      way("\u5854\u53EF\u9E21\u817F\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u7389\u7C73", "Taco chicken over brown rice with corn", BROWN, [ve("frozen_corn", 50), ve("frozen_green_beans", 110)]),
+      way("\u5854\u53EF\u9E21\u817F\u8089\u914D\u571F\u8C46\u548C\u5F69\u6912", "Taco chicken on a microwaved potato with red pepper", MICROWAVE_POTATO, [ve("red_bell_pepper", 120)])
     ]
   }),
   dish({
     id: "chicken_tortilla_soup",
-    zh: "墨西哥鸡肉玉米汤",
+    zh: "\u58A8\u897F\u54E5\u9E21\u8089\u7389\u7C73\u6C64",
     en: "Chicken tortilla soup",
-    sum: "鸡胸肉、玉米粒、番茄、洋葱加高汤和香料煮 25 分钟，挤青柠",
+    sum: "\u9E21\u80F8\u8089\u3001\u7389\u7C73\u7C92\u3001\u756A\u8304\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u548C\u9999\u6599\u716E 25 \u5206\u949F\uFF0C\u6324\u9752\u67E0",
     sumEn: "Chicken breast, corn, tomato and onion simmered 25 minutes in stock with spice, finished with lime.",
-    taste: "番茄清汤打底，墨西哥香料微辣，青柠带酸，玉米粒带甜，鸡肉软。",
+    taste: "\u756A\u8304\u6E05\u6C64\u6253\u5E95\uFF0C\u58A8\u897F\u54E5\u9999\u6599\u5FAE\u8FA3\uFF0C\u9752\u67E0\u5E26\u9178\uFF0C\u7389\u7C73\u7C92\u5E26\u751C\uFF0C\u9E21\u8089\u8F6F\u3002",
     tasteEn: "A light tomato broth with mildly spicy Mexican seasoning, lime sourness, sweet corn and soft chicken.",
     c: "mexican",
     m: "simmer",
     t: [12, 40],
     i: [pr("chicken_breast", 95), st("frozen_corn", 40), ve("crushed_tomatoes", 130), ve("onion", 30), ve("green_pepper", 30), se("stock_paste", 2), se("taco_seasoning", 2), se("lime", 8)],
     ways: [
-      way("墨西哥鸡汤配玉米饼条和生菜", "Tortilla soup with tortilla strips and lettuce", "corn_tortilla", [ve("romaine", 140)]),
-      way("墨西哥鸡汤泡饭配小番茄紫甘蓝", "Tortilla soup over rice with cherry tomatoes and red cabbage", RICE, [ve("cherry_tomato", 100), ve("red_cabbage", 50)])
+      way("\u58A8\u897F\u54E5\u9E21\u6C64\u914D\u7389\u7C73\u997C\u6761\u548C\u751F\u83DC", "Tortilla soup with tortilla strips and lettuce", "corn_tortilla", [ve("romaine", 140)]),
+      way("\u58A8\u897F\u54E5\u9E21\u6C64\u6CE1\u996D\u914D\u5C0F\u756A\u8304\u7D2B\u7518\u84DD", "Tortilla soup over rice with cherry tomatoes and red cabbage", RICE, [ve("cherry_tomato", 100), ve("red_cabbage", 50)])
     ]
   }),
   dish({
     id: "shrimp_fajita_skillet",
-    zh: "墨西哥彩椒炒虾仁（fajita）",
+    zh: "\u58A8\u897F\u54E5\u5F69\u6912\u7092\u867E\u4EC1\uFF08fajita\uFF09",
     en: "Shrimp fajita skillet",
-    sum: "虾仁与彩椒、青椒、洋葱用烤肉香料大火快炒，挤青柠",
+    sum: "\u867E\u4EC1\u4E0E\u5F69\u6912\u3001\u9752\u6912\u3001\u6D0B\u8471\u7528\u70E4\u8089\u9999\u6599\u5927\u706B\u5FEB\u7092\uFF0C\u6324\u9752\u67E0",
     sumEn: "Shrimp stir-fried hot with peppers and onion in fajita spice, finished with lime.",
-    taste: "烤肉香料的咸香微辣带烟熏，彩椒洋葱炒软带甜，虾弹牙，青柠提酸。",
+    taste: "\u70E4\u8089\u9999\u6599\u7684\u54B8\u9999\u5FAE\u8FA3\u5E26\u70DF\u718F\uFF0C\u5F69\u6912\u6D0B\u8471\u7092\u8F6F\u5E26\u751C\uFF0C\u867E\u5F39\u7259\uFF0C\u9752\u67E0\u63D0\u9178\u3002",
     tasteEn: "Salty, mildly spicy and smoky fajita seasoning; sweet, soft peppers and onion, springy shrimp and a lime lift.",
     c: "mexican",
     m: "stir_fry",
@@ -6402,11 +6368,11 @@ var MEXICAN = [
   }),
   dish({
     id: "fish_tacos_cabbage",
-    zh: "墨西哥鱼肉玉米饼卷",
+    zh: "\u58A8\u897F\u54E5\u9C7C\u8089\u7389\u7C73\u997C\u5377",
     en: "Fish tacos with red cabbage",
-    sum: "罗非鱼片抹香料煎熟撕块，配紫甘蓝丝和番茄卷进玉米饼",
+    sum: "\u7F57\u975E\u9C7C\u7247\u62B9\u9999\u6599\u714E\u719F\u6495\u5757\uFF0C\u914D\u7D2B\u7518\u84DD\u4E1D\u548C\u756A\u8304\u5377\u8FDB\u7389\u7C73\u997C",
     sumEn: "Tilapia rubbed with spice and pan-fried, flaked and rolled in a tortilla with red cabbage and tomato.",
-    taste: "罗非鱼抹香料煎熟，味淡肉嫩，紫甘蓝脆，番茄和青柠清爽，用玉米饼卷着吃。",
+    taste: "\u7F57\u975E\u9C7C\u62B9\u9999\u6599\u714E\u719F\uFF0C\u5473\u6DE1\u8089\u5AE9\uFF0C\u7D2B\u7518\u84DD\u8106\uFF0C\u756A\u8304\u548C\u9752\u67E0\u6E05\u723D\uFF0C\u7528\u7389\u7C73\u997C\u5377\u7740\u5403\u3002",
     tasteEn: "Lightly spiced, mild and tender tilapia with crisp red cabbage, tomato and lime, rolled in corn tortillas.",
     c: "mexican",
     m: "pan_fry",
@@ -6416,11 +6382,11 @@ var MEXICAN = [
   }),
   dish({
     id: "chicken_burrito_bowl",
-    zh: "鸡肉玉米饭碗",
+    zh: "\u9E21\u8089\u7389\u7C73\u996D\u7897",
     en: "Chicken and corn burrito bowl",
-    sum: "即食鸡胸肉、毛豆、玉米粒、番茄、生菜摆在饭上，挤青柠汁",
+    sum: "\u5373\u98DF\u9E21\u80F8\u8089\u3001\u6BDB\u8C46\u3001\u7389\u7C73\u7C92\u3001\u756A\u8304\u3001\u751F\u83DC\u6446\u5728\u996D\u4E0A\uFF0C\u6324\u9752\u67E0\u6C41",
     sumEn: "Ready-cooked chicken, edamame, corn, tomato and lettuce over rice, finished with lime.",
-    taste: "清爽，青柠带酸，香料味淡，即食鸡肉紧实，毛豆和玉米粒有嚼劲，生菜番茄脆。",
+    taste: "\u6E05\u723D\uFF0C\u9752\u67E0\u5E26\u9178\uFF0C\u9999\u6599\u5473\u6DE1\uFF0C\u5373\u98DF\u9E21\u8089\u7D27\u5B9E\uFF0C\u6BDB\u8C46\u548C\u7389\u7C73\u7C92\u6709\u56BC\u52B2\uFF0C\u751F\u83DC\u756A\u8304\u8106\u3002",
     tasteEn: "Fresh and lime-tart with mild spice; firm ready-cooked chicken, chewy edamame and corn, crisp romaine and tomato.",
     c: "mexican",
     m: "assemble",
@@ -6431,31 +6397,31 @@ var MEXICAN = [
   }),
   dish({
     id: "mexican_tofu_black_bean_bowl",
-    zh: "墨西哥香料豆腐黑豆碗",
+    zh: "\u58A8\u897F\u54E5\u9999\u6599\u8C46\u8150\u9ED1\u8C46\u7897",
     en: "Mexican-spiced tofu and black bean bowl",
-    sum: "北豆腐捏碎与黑豆、毛豆、彩椒加塔可调味粉焖煮 15 分钟",
+    sum: "\u5317\u8C46\u8150\u634F\u788E\u4E0E\u9ED1\u8C46\u3001\u6BDB\u8C46\u3001\u5F69\u6912\u52A0\u5854\u53EF\u8C03\u5473\u7C89\u7116\u716E 15 \u5206\u949F",
     sumEn: "Crumbled firm tofu, black beans, edamame and peppers simmered 15 minutes with taco seasoning and lime.",
-    taste: "塔可调味料的咸香微辣，青柠带酸，豆腐碎吸足味道，黑豆绵软，毛豆有嚼劲。",
+    taste: "\u5854\u53EF\u8C03\u5473\u6599\u7684\u54B8\u9999\u5FAE\u8FA3\uFF0C\u9752\u67E0\u5E26\u9178\uFF0C\u8C46\u8150\u788E\u5438\u8DB3\u5473\u9053\uFF0C\u9ED1\u8C46\u7EF5\u8F6F\uFF0C\u6BDB\u8C46\u6709\u56BC\u52B2\u3002",
     tasteEn: "Salty, mildly spicy taco seasoning with lime; crumbled tofu that takes up the flavour, soft black beans and chewy edamame.",
     c: "mexican",
     m: "stew",
     t: [10, 25],
     i: [pr("firm_tofu", 130), pr("canned_black_beans", 85), pr("frozen_edamame", 52), ve("red_bell_pepper", 50), ve("green_pepper", 40), ve("onion", 20), se("taco_seasoning", 4), se("lime", 8)],
     ways: [
-      way("豆腐黑豆碗盖糙米饭配生菜", "Tofu bean bowl over brown rice with lettuce", BROWN, [ve("romaine", 100)]),
-      way("豆腐黑豆碗卷玉米饼配紫甘蓝", "Tofu bean bowl in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 80), tp("lime", 8)]),
-      way("豆腐黑豆碗配土豆和菠菜", "Tofu bean bowl on a microwaved potato with spinach", MICROWAVE_POTATO, [ve("frozen_spinach", 100)])
+      way("\u8C46\u8150\u9ED1\u8C46\u7897\u76D6\u7CD9\u7C73\u996D\u914D\u751F\u83DC", "Tofu bean bowl over brown rice with lettuce", BROWN, [ve("romaine", 100)]),
+      way("\u8C46\u8150\u9ED1\u8C46\u7897\u5377\u7389\u7C73\u997C\u914D\u7D2B\u7518\u84DD", "Tofu bean bowl in corn tortillas with red cabbage", "corn_tortilla", [ve("red_cabbage", 80), tp("lime", 8)]),
+      way("\u8C46\u8150\u9ED1\u8C46\u7897\u914D\u571F\u8C46\u548C\u83E0\u83DC", "Tofu bean bowl on a microwaved potato with spinach", MICROWAVE_POTATO, [ve("frozen_spinach", 100)])
     ]
   })
 ];
 var JAPANESE = [
   dish({
     id: "teriyaki_braised_chicken",
-    zh: "照烧焖鸡胸",
+    zh: "\u7167\u70E7\u7116\u9E21\u80F8",
     en: "Teriyaki braised chicken",
-    sum: "鸡胸肉和洋葱加照烧酱，平底锅加盖焖 15 分钟，撒芝麻",
+    sum: "\u9E21\u80F8\u8089\u548C\u6D0B\u8471\u52A0\u7167\u70E7\u9171\uFF0C\u5E73\u5E95\u9505\u52A0\u76D6\u7116 15 \u5206\u949F\uFF0C\u6492\u829D\u9EBB",
     sumEn: "Chicken breast and onion in teriyaki sauce, braised under a lid in a pan 15 minutes, sprinkled with sesame.",
-    taste: "照烧酱的甜咸，洋葱出甜，芝麻带香，鸡胸肉嫩，酱汁稠亮。",
+    taste: "\u7167\u70E7\u9171\u7684\u751C\u54B8\uFF0C\u6D0B\u8471\u51FA\u751C\uFF0C\u829D\u9EBB\u5E26\u9999\uFF0C\u9E21\u80F8\u8089\u5AE9\uFF0C\u9171\u6C41\u7A20\u4EAE\u3002",
     tasteEn: "Sweet-salty teriyaki with sweet onion and sesame; tender breast in a thick glossy sauce.",
     c: "japanese",
     m: "braise",
@@ -6463,108 +6429,108 @@ var JAPANESE = [
     t: [10, 25],
     i: [pr("chicken_breast", 108), ve("onion", 40), se("teriyaki_sauce", 12), tp("sesame_seeds", 2)],
     ways: [
-      way("照烧鸡胸盖米饭配西兰花", "Teriyaki chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 160)]),
-      way("照烧鸡胸拌荞麦面配上海青", "Teriyaki chicken with soba and bok choy", SOBA, [ve("bok_choy", 160)]),
-      way("照烧鸡胸盖糙米饭配南瓜毛豆", "Teriyaki chicken over brown rice with pumpkin and edamame", BROWN, [ve("pumpkin", 100), ve("frozen_edamame", 60)])
+      way("\u7167\u70E7\u9E21\u80F8\u76D6\u7C73\u996D\u914D\u897F\u5170\u82B1", "Teriyaki chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 160)]),
+      way("\u7167\u70E7\u9E21\u80F8\u62CC\u835E\u9EA6\u9762\u914D\u4E0A\u6D77\u9752", "Teriyaki chicken with soba and bok choy", SOBA, [ve("bok_choy", 160)]),
+      way("\u7167\u70E7\u9E21\u80F8\u76D6\u7CD9\u7C73\u996D\u914D\u5357\u74DC\u6BDB\u8C46", "Teriyaki chicken over brown rice with pumpkin and edamame", BROWN, [ve("pumpkin", 100), ve("frozen_edamame", 60)])
     ]
   }),
   dish({
     id: "nikujaga",
-    zh: "土豆炖牛肉（肉じゃが）",
+    zh: "\u571F\u8C46\u7096\u725B\u8089\uFF08\u8089\u3058\u3083\u304C\uFF09",
     en: "Nikujaga beef and potato simmer",
-    sum: "牛肉片、土豆、洋葱、胡萝卜用酱油、味醂和高汤煮 25 分钟",
+    sum: "\u725B\u8089\u7247\u3001\u571F\u8C46\u3001\u6D0B\u8471\u3001\u80E1\u841D\u535C\u7528\u9171\u6CB9\u3001\u5473\u9182\u548C\u9AD8\u6C64\u716E 25 \u5206\u949F",
     sumEn: "Beef slices, potato, onion and carrot simmered 25 minutes in soy sauce, mirin and stock.",
-    taste: "酱油和味醂的甜咸，味道淡口，土豆吸汤软糯，牛肉嫩，洋葱胡萝卜带甜，汤汁多。",
+    taste: "\u9171\u6CB9\u548C\u5473\u9182\u7684\u751C\u54B8\uFF0C\u5473\u9053\u6DE1\u53E3\uFF0C\u571F\u8C46\u5438\u6C64\u8F6F\u7CEF\uFF0C\u725B\u8089\u5AE9\uFF0C\u6D0B\u8471\u80E1\u841D\u535C\u5E26\u751C\uFF0C\u6C64\u6C41\u591A\u3002",
     tasteEn: "Gently sweet-salty from soy sauce and mirin; potato soaks up the broth, tender beef, sweet onion and carrot, plenty of liquid.",
     c: "japanese",
     m: "simmer",
     t: [15, 40],
     i: [pr("lean_beef", 110), st("potato", 100), ve("onion", 50), ve("carrot", 40), se("reduced_salt_soy_sauce", 4), se("mirin", 5), se("stock_paste", 2.5)],
     ways: [
-      way("土豆炖牛肉盖米饭配四季豆", "Nikujaga over rice with green beans", RICE, [ve("frozen_green_beans", 130)]),
-      way("土豆炖牛肉配上海青", "Nikujaga with bok choy", null, [ve("bok_choy", 140)]),
-      way("土豆炖牛肉盖糙米饭配毛豆", "Nikujaga over brown rice with edamame", BROWN, [ve("frozen_edamame", 35), ve("bok_choy", 120)])
+      way("\u571F\u8C46\u7096\u725B\u8089\u76D6\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Nikujaga over rice with green beans", RICE, [ve("frozen_green_beans", 130)]),
+      way("\u571F\u8C46\u7096\u725B\u8089\u914D\u4E0A\u6D77\u9752", "Nikujaga with bok choy", null, [ve("bok_choy", 140)]),
+      way("\u571F\u8C46\u7096\u725B\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u6BDB\u8C46", "Nikujaga over brown rice with edamame", BROWN, [ve("frozen_edamame", 35), ve("bok_choy", 120)])
     ]
   }),
   dish({
     id: "gyudon_beef",
-    zh: "牛丼（牛肉洋葱）",
+    zh: "\u725B\u4E3C\uFF08\u725B\u8089\u6D0B\u8471\uFF09",
     en: "Gyudon beef and onion simmer",
-    sum: "牛肉片和洋葱用酱油、味醂和高汤小火煮 15 分钟",
+    sum: "\u725B\u8089\u7247\u548C\u6D0B\u8471\u7528\u9171\u6CB9\u3001\u5473\u9182\u548C\u9AD8\u6C64\u5C0F\u706B\u716E 15 \u5206\u949F",
     sumEn: "Beef slices and onion simmered 15 minutes in soy sauce, mirin and stock.",
-    taste: "酱油和味醂的甜咸，有姜香，洋葱煮软出甜，牛肉片薄嫩，汤汁适合拌饭。",
+    taste: "\u9171\u6CB9\u548C\u5473\u9182\u7684\u751C\u54B8\uFF0C\u6709\u59DC\u9999\uFF0C\u6D0B\u8471\u716E\u8F6F\u51FA\u751C\uFF0C\u725B\u8089\u7247\u8584\u5AE9\uFF0C\u6C64\u6C41\u9002\u5408\u62CC\u996D\u3002",
     tasteEn: "Sweet-salty soy and mirin with ginger; onion cooked soft and sweet, thin tender beef, and a broth for spooning over rice.",
     c: "japanese",
     m: "simmer",
     t: [10, 25],
     i: [pr("beef_hotpot_slices", 110), ve("onion", 80), se("reduced_salt_soy_sauce", 4), se("mirin", 6), se("stock_paste", 2.5), se("ginger_paste", 2)],
     ways: [
-      way("牛丼盖米饭配菠菜", "Gyudon over rice with spinach", RICE, [ve("frozen_spinach", 150)]),
-      way("牛丼盖糙米饭配西兰花毛豆", "Gyudon over brown rice with broccoli and edamame", BROWN, [ve("frozen_broccoli", 120), ve("frozen_edamame", 35)]),
-      way("牛丼拌荞麦面配胡萝卜", "Gyudon with soba and carrot", SOBA, [ve("carrot", 80), ve("bok_choy", 80)])
+      way("\u725B\u4E3C\u76D6\u7C73\u996D\u914D\u83E0\u83DC", "Gyudon over rice with spinach", RICE, [ve("frozen_spinach", 150)]),
+      way("\u725B\u4E3C\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1\u6BDB\u8C46", "Gyudon over brown rice with broccoli and edamame", BROWN, [ve("frozen_broccoli", 120), ve("frozen_edamame", 35)]),
+      way("\u725B\u4E3C\u62CC\u835E\u9EA6\u9762\u914D\u80E1\u841D\u535C", "Gyudon with soba and carrot", SOBA, [ve("carrot", 80), ve("bok_choy", 80)])
     ]
   }),
   dish({
     id: "miso_pork_mushroom_stew",
-    zh: "味噌猪肉蘑菇煲",
+    zh: "\u5473\u564C\u732A\u8089\u8611\u83C7\u7172",
     en: "Miso pork and mushroom stew",
-    sum: "猪腿肉片与白蘑菇、洋葱用味噌、味醂和高汤焖 20 分钟",
+    sum: "\u732A\u817F\u8089\u7247\u4E0E\u767D\u8611\u83C7\u3001\u6D0B\u8471\u7528\u5473\u564C\u3001\u5473\u9182\u548C\u9AD8\u6C64\u7116 20 \u5206\u949F",
     sumEn: "Pork slices with mushroom and onion, braised 20 minutes in miso, mirin and stock.",
-    taste: "味噌的咸鲜和发酵香，味醂带一点甜，蘑菇出鲜，猪肉软，汤汁清。",
+    taste: "\u5473\u564C\u7684\u54B8\u9C9C\u548C\u53D1\u9175\u9999\uFF0C\u5473\u9182\u5E26\u4E00\u70B9\u751C\uFF0C\u8611\u83C7\u51FA\u9C9C\uFF0C\u732A\u8089\u8F6F\uFF0C\u6C64\u6C41\u6E05\u3002",
     tasteEn: "Savoury, fermented miso with a touch of mirin sweetness and mushroom depth; soft pork in a clear broth.",
     c: "japanese",
     m: "braise",
     t: [12, 35],
     i: [pr("lean_pork_leg", 120), ve("button_mushroom", 90), ve("onion", 30), se("miso", 8), se("mirin", 3), se("ginger_paste", 2), se("stock_paste", 2)],
     ways: [
-      way("味噌猪肉煲盖米饭配上海青", "Miso pork over rice with bok choy", RICE, [ve("bok_choy", 125)]),
-      way("味噌猪肉煲盖糙米饭配西兰花", "Miso pork over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
-      way("味噌猪肉煲拌荞麦面配四季豆", "Miso pork with soba and green beans", SOBA, [ve("frozen_green_beans", 140)])
+      way("\u5473\u564C\u732A\u8089\u7172\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Miso pork over rice with bok choy", RICE, [ve("bok_choy", 125)]),
+      way("\u5473\u564C\u732A\u8089\u7172\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Miso pork over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
+      way("\u5473\u564C\u732A\u8089\u7172\u62CC\u835E\u9EA6\u9762\u914D\u56DB\u5B63\u8C46", "Miso pork with soba and green beans", SOBA, [ve("frozen_green_beans", 140)])
     ]
   }),
   dish({
     id: "japanese_chicken_curry",
-    zh: "日式咖喱鸡",
+    zh: "\u65E5\u5F0F\u5496\u55B1\u9E21",
     en: "Japanese chicken curry",
-    sum: "鸡胸肉块、土豆、胡萝卜、洋葱加高汤煮软，溶入咖喱块",
+    sum: "\u9E21\u80F8\u8089\u5757\u3001\u571F\u8C46\u3001\u80E1\u841D\u535C\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u716E\u8F6F\uFF0C\u6EB6\u5165\u5496\u55B1\u5757",
     sumEn: "Chicken cubes, potato, carrot and onion simmered in stock until soft, then thickened with curry roux.",
-    taste: "咖喱块的香料味，偏咸甜，辣度看所用的咖喱块，土豆软粉，鸡胸偏淡，汤汁稠。",
+    taste: "\u5496\u55B1\u5757\u7684\u9999\u6599\u5473\uFF0C\u504F\u54B8\u751C\uFF0C\u8FA3\u5EA6\u770B\u6240\u7528\u7684\u5496\u55B1\u5757\uFF0C\u571F\u8C46\u8F6F\u7C89\uFF0C\u9E21\u80F8\u504F\u6DE1\uFF0C\u6C64\u6C41\u7A20\u3002",
     tasteEn: "Curry roux spice, salty-sweet, with heat depending on the roux; soft floury potato, mild breast and a thick sauce.",
     c: "japanese",
     m: "stew",
     t: [15, 40],
     i: [pr("chicken_breast", 100), st("potato", 60), ve("carrot", 50), ve("onion", 50), se("curry_roux", 8), se("stock_paste", 2)],
     ways: [
-      way("咖喱鸡盖米饭配南瓜", "Curry chicken over rice with pumpkin", RICE, [ve("pumpkin", 110)]),
-      way("咖喱鸡盖糙米饭配西兰花", "Curry chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
-      way("咖喱鸡拌荞麦面配上海青", "Curry chicken with soba and bok choy", SOBA, [ve("bok_choy", 125)])
+      way("\u5496\u55B1\u9E21\u76D6\u7C73\u996D\u914D\u5357\u74DC", "Curry chicken over rice with pumpkin", RICE, [ve("pumpkin", 110)]),
+      way("\u5496\u55B1\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Curry chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)]),
+      way("\u5496\u55B1\u9E21\u62CC\u835E\u9EA6\u9762\u914D\u4E0A\u6D77\u9752", "Curry chicken with soba and bok choy", SOBA, [ve("bok_choy", 125)])
     ]
   }),
   dish({
     id: "soy_mirin_chicken_dice",
-    zh: "酱油味醂煮鸡腿丁",
+    zh: "\u9171\u6CB9\u5473\u9182\u716E\u9E21\u817F\u4E01",
     en: "Soy and mirin simmered chicken thigh",
-    sum: "鸡腿肉丁加洋葱、酱油、味醂和姜，煮到收汁",
+    sum: "\u9E21\u817F\u8089\u4E01\u52A0\u6D0B\u8471\u3001\u9171\u6CB9\u3001\u5473\u9182\u548C\u59DC\uFF0C\u716E\u5230\u6536\u6C41",
     sumEn: "Diced chicken thigh with onion, soy sauce, mirin and ginger, cooked down until the liquid is gone.",
-    taste: "酱油和味醂的甜咸，有姜香，煮到收汁，鸡腿丁嫩，酱汁浓而少。",
+    taste: "\u9171\u6CB9\u548C\u5473\u9182\u7684\u751C\u54B8\uFF0C\u6709\u59DC\u9999\uFF0C\u716E\u5230\u6536\u6C41\uFF0C\u9E21\u817F\u4E01\u5AE9\uFF0C\u9171\u6C41\u6D53\u800C\u5C11\u3002",
     tasteEn: "Sweet-salty soy and mirin with ginger, cooked down to a glaze; tender thigh dice in a concentrated, small amount of sauce.",
     c: "japanese",
     m: "simmer",
     t: [12, 20],
     i: [pr("chicken_thigh", 140), ve("onion", 30), se("reduced_salt_soy_sauce", 5), se("mirin", 5), se("ginger_paste", 3)],
     ways: [
-      way("酱油鸡腿丁盖米饭配西兰花", "Soy chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 160)]),
-      way("酱油鸡腿丁盖糙米饭配菠菜毛豆", "Soy chicken over brown rice with spinach and edamame", BROWN, [ve("frozen_spinach", 110), ve("frozen_edamame", 50)]),
-      way("酱油鸡腿丁拌荞麦面配上海青", "Soy chicken with soba and bok choy", SOBA, [ve("bok_choy", 160), tp("sesame_seeds", 3)])
+      way("\u9171\u6CB9\u9E21\u817F\u4E01\u76D6\u7C73\u996D\u914D\u897F\u5170\u82B1", "Soy chicken over rice with broccoli", RICE, [ve("frozen_broccoli", 160)]),
+      way("\u9171\u6CB9\u9E21\u817F\u4E01\u76D6\u7CD9\u7C73\u996D\u914D\u83E0\u83DC\u6BDB\u8C46", "Soy chicken over brown rice with spinach and edamame", BROWN, [ve("frozen_spinach", 110), ve("frozen_edamame", 50)]),
+      way("\u9171\u6CB9\u9E21\u817F\u4E01\u62CC\u835E\u9EA6\u9762\u914D\u4E0A\u6D77\u9752", "Soy chicken with soba and bok choy", SOBA, [ve("bok_choy", 160), tp("sesame_seeds", 3)])
     ]
   }),
   dish({
     id: "miso_salmon_spinach",
-    zh: "味噌煎三文鱼配菠菜",
+    zh: "\u5473\u564C\u714E\u4E09\u6587\u9C7C\u914D\u83E0\u83DC",
     en: "Miso salmon with spinach",
-    sum: "三文鱼抹味噌和味醂腌 10 分钟后煎熟，菠菜同锅炒软",
+    sum: "\u4E09\u6587\u9C7C\u62B9\u5473\u564C\u548C\u5473\u9182\u814C 10 \u5206\u949F\u540E\u714E\u719F\uFF0C\u83E0\u83DC\u540C\u9505\u7092\u8F6F",
     sumEn: "Salmon marinated 10 minutes in miso and mirin, pan-fried, with spinach wilted in the same pan.",
-    taste: "味噌和味醂腌过，咸鲜微甜，煎出焦边，三文鱼油润，菠菜炒软。",
+    taste: "\u5473\u564C\u548C\u5473\u9182\u814C\u8FC7\uFF0C\u54B8\u9C9C\u5FAE\u751C\uFF0C\u714E\u51FA\u7126\u8FB9\uFF0C\u4E09\u6587\u9C7C\u6CB9\u6DA6\uFF0C\u83E0\u83DC\u7092\u8F6F\u3002",
     tasteEn: "Marinated in miso and mirin, salty-savoury and slightly sweet, with browned edges; rich salmon and wilted spinach.",
     c: "japanese",
     m: "pan_fry",
@@ -6574,11 +6540,11 @@ var JAPANESE = [
   }),
   dish({
     id: "mackerel_cucumber_rice_bowl",
-    zh: "茄汁鲭鱼黄瓜饭碗",
+    zh: "\u8304\u6C41\u9CAD\u9C7C\u9EC4\u74DC\u996D\u7897",
     en: "Tomato mackerel and cucumber rice bowl",
-    sum: "罐头茄汁鲭鱼和黄瓜片、紫甘蓝丝摆在饭上，淋醋撒芝麻，不用开火",
+    sum: "\u7F50\u5934\u8304\u6C41\u9CAD\u9C7C\u548C\u9EC4\u74DC\u7247\u3001\u7D2B\u7518\u84DD\u4E1D\u6446\u5728\u996D\u4E0A\uFF0C\u6DCB\u918B\u6492\u829D\u9EBB\uFF0C\u4E0D\u7528\u5F00\u706B",
     sumEn: "Canned mackerel in tomato sauce over rice with cucumber and red cabbage, rice vinegar and sesame; no cooking.",
-    taste: "茄汁鲭鱼酸甜咸鲜，鱼味明显，醋提酸，黄瓜和紫甘蓝脆，芝麻带香，冷着吃。",
+    taste: "\u8304\u6C41\u9CAD\u9C7C\u9178\u751C\u54B8\u9C9C\uFF0C\u9C7C\u5473\u660E\u663E\uFF0C\u918B\u63D0\u9178\uFF0C\u9EC4\u74DC\u548C\u7D2B\u7518\u84DD\u8106\uFF0C\u829D\u9EBB\u5E26\u9999\uFF0C\u51B7\u7740\u5403\u3002",
     tasteEn: "Tomato-packed mackerel is sweet-tart and salty with a distinct fish flavour, lifted by vinegar; crisp cucumber and cabbage, sesame, eaten cold.",
     c: "japanese",
     m: "assemble",
@@ -6589,11 +6555,11 @@ var JAPANESE = [
   }),
   dish({
     id: "cold_soba_chicken",
-    zh: "凉荞麦面鸡丝",
+    zh: "\u51C9\u835E\u9EA6\u9762\u9E21\u4E1D",
     en: "Cold soba with chicken and cucumber",
-    sum: "荞麦面煮熟过凉水，拌鸡丝、毛豆、黄瓜、胡萝卜、紫甘蓝丝和海苔，淋酱油醋汁",
+    sum: "\u835E\u9EA6\u9762\u716E\u719F\u8FC7\u51C9\u6C34\uFF0C\u62CC\u9E21\u4E1D\u3001\u6BDB\u8C46\u3001\u9EC4\u74DC\u3001\u80E1\u841D\u535C\u3001\u7D2B\u7518\u84DD\u4E1D\u548C\u6D77\u82D4\uFF0C\u6DCB\u9171\u6CB9\u918B\u6C41",
     sumEn: "Soba boiled and rinsed cold, tossed with shredded chicken, edamame, cucumber, carrot, red cabbage and nori in a soy-vinegar dressing.",
-    taste: "凉面，酱油醋汁咸酸清爽，荞麦有谷物香，鸡丝、毛豆、黄瓜脆爽，香油和海苔提香。",
+    taste: "\u51C9\u9762\uFF0C\u9171\u6CB9\u918B\u6C41\u54B8\u9178\u6E05\u723D\uFF0C\u835E\u9EA6\u6709\u8C37\u7269\u9999\uFF0C\u9E21\u4E1D\u3001\u6BDB\u8C46\u3001\u9EC4\u74DC\u8106\u723D\uFF0C\u9999\u6CB9\u548C\u6D77\u82D4\u63D0\u9999\u3002",
     tasteEn: "Cold noodles in a salty-sour soy and vinegar dressing; nutty soba, shredded chicken, edamame and crisp vegetables, with sesame oil and nori.",
     c: "japanese",
     m: "assemble",
@@ -6604,11 +6570,11 @@ var JAPANESE = [
   }),
   dish({
     id: "teriyaki_tofu_chicken_dice",
-    zh: "照烧豆腐鸡丁",
+    zh: "\u7167\u70E7\u8C46\u8150\u9E21\u4E01",
     en: "Teriyaki tofu and chicken dice",
-    sum: "鸡腿丁与北豆腐块煎上色，加彩椒、胡萝卜和照烧汁收汁，撒芝麻",
+    sum: "\u9E21\u817F\u4E01\u4E0E\u5317\u8C46\u8150\u5757\u714E\u4E0A\u8272\uFF0C\u52A0\u5F69\u6912\u3001\u80E1\u841D\u535C\u548C\u7167\u70E7\u6C41\u6536\u6C41\uFF0C\u6492\u829D\u9EBB",
     sumEn: "Chicken thigh dice and firm tofu browned, then red pepper, carrot and teriyaki sauce reduced to a glaze, sprinkled with sesame.",
-    taste: "照烧汁的甜咸，豆腐煎出略韧的外皮，鸡丁嫩，彩椒带甜，撒芝麻。",
+    taste: "\u7167\u70E7\u6C41\u7684\u751C\u54B8\uFF0C\u8C46\u8150\u714E\u51FA\u7565\u97E7\u7684\u5916\u76AE\uFF0C\u9E21\u4E01\u5AE9\uFF0C\u5F69\u6912\u5E26\u751C\uFF0C\u6492\u829D\u9EBB\u3002",
     tasteEn: "Sweet-salty teriyaki; tofu with a browned, slightly firm skin, tender chicken, sweet bell pepper and sesame.",
     c: "japanese",
     m: "pan_fry",
@@ -6618,67 +6584,67 @@ var JAPANESE = [
   }),
   dish({
     id: "miso_tofu_chicken_pot",
-    zh: "日式豆腐味噌鸡肉锅",
+    zh: "\u65E5\u5F0F\u8C46\u8150\u5473\u564C\u9E21\u8089\u9505",
     en: "Japanese miso tofu and chicken pot",
-    sum: "鸡腿肉块与白萝卜、胡萝卜、香菇煮 15 分钟，下北豆腐，化入味噌",
+    sum: "\u9E21\u817F\u8089\u5757\u4E0E\u767D\u841D\u535C\u3001\u80E1\u841D\u535C\u3001\u9999\u83C7\u716E 15 \u5206\u949F\uFF0C\u4E0B\u5317\u8C46\u8150\uFF0C\u5316\u5165\u5473\u564C",
     sumEn: "Chicken thigh cubes simmered 15 minutes with daikon, carrot and shiitake, then firm tofu, with miso stirred in.",
-    taste: "味噌汤一样的咸鲜，有姜香，白萝卜煮软清甜，豆腐嫩，香菇出鲜，汤多。",
+    taste: "\u5473\u564C\u6C64\u4E00\u6837\u7684\u54B8\u9C9C\uFF0C\u6709\u59DC\u9999\uFF0C\u767D\u841D\u535C\u716E\u8F6F\u6E05\u751C\uFF0C\u8C46\u8150\u5AE9\uFF0C\u9999\u83C7\u51FA\u9C9C\uFF0C\u6C64\u591A\u3002",
     tasteEn: "Savoury like miso soup, with ginger; soft sweet radish, tender tofu and shiitake in plenty of broth.",
     c: "japanese",
     m: "simmer",
     t: [10, 30],
     i: [pr("firm_tofu", 150), pr("chicken_thigh", 50), ve("white_radish", 70), ve("carrot", 40), ve("shiitake", 30), se("miso", 9), se("ginger_paste", 2), oi("sesame_oil", 2)],
     ways: [
-      way("味噌豆腐鸡肉锅盖米饭配上海青", "Miso tofu pot over rice with bok choy", RICE, [ve("bok_choy", 110)]),
-      way("味噌豆腐鸡肉锅盖糙米饭配菠菜", "Miso tofu pot over brown rice with spinach", BROWN, [ve("frozen_spinach", 110)]),
-      way("味噌豆腐鸡肉锅拌荞麦面配南瓜", "Miso tofu pot with soba and pumpkin", SOBA, [ve("pumpkin", 100)])
+      way("\u5473\u564C\u8C46\u8150\u9E21\u8089\u9505\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Miso tofu pot over rice with bok choy", RICE, [ve("bok_choy", 110)]),
+      way("\u5473\u564C\u8C46\u8150\u9E21\u8089\u9505\u76D6\u7CD9\u7C73\u996D\u914D\u83E0\u83DC", "Miso tofu pot over brown rice with spinach", BROWN, [ve("frozen_spinach", 110)]),
+      way("\u5473\u564C\u8C46\u8150\u9E21\u8089\u9505\u62CC\u835E\u9EA6\u9762\u914D\u5357\u74DC", "Miso tofu pot with soba and pumpkin", SOBA, [ve("pumpkin", 100)])
     ]
   })
 ];
 var SOUTHEAST_ASIAN = [
   dish({
     id: "thai_red_curry_chicken",
-    zh: "清汤红咖喱鸡（丛林咖喱）",
+    zh: "\u6E05\u6C64\u7EA2\u5496\u55B1\u9E21\uFF08\u4E1B\u6797\u5496\u55B1\uFF09",
     en: "Thai jungle curry chicken",
-    sum: "红咖喱酱炒香，加高汤、鸡胸肉块、西葫芦和彩椒煮 15 分钟，挤青柠",
+    sum: "\u7EA2\u5496\u55B1\u9171\u7092\u9999\uFF0C\u52A0\u9AD8\u6C64\u3001\u9E21\u80F8\u8089\u5757\u3001\u897F\u846B\u82A6\u548C\u5F69\u6912\u716E 15 \u5206\u949F\uFF0C\u6324\u9752\u67E0",
     sumEn: "Red curry paste fried until fragrant, then chicken, zucchini and pepper simmered in stock 15 minutes, finished with lime.",
-    taste: "红咖喱的辣和香料味，辣度中等，汤清不加椰奶，青柠带酸，鱼露点咸鲜，四季豆西葫芦脆嫩。",
+    taste: "\u7EA2\u5496\u55B1\u7684\u8FA3\u548C\u9999\u6599\u5473\uFF0C\u8FA3\u5EA6\u4E2D\u7B49\uFF0C\u6C64\u6E05\u4E0D\u52A0\u6930\u5976\uFF0C\u9752\u67E0\u5E26\u9178\uFF0C\u9C7C\u9732\u70B9\u54B8\u9C9C\uFF0C\u56DB\u5B63\u8C46\u897F\u846B\u82A6\u8106\u5AE9\u3002",
     tasteEn: "Medium red curry heat and spice in a clear broth without coconut milk, with lime sourness, a little fish sauce and tender-crisp green beans and zucchini.",
     c: "southeast_asian",
     m: "stew",
     t: [12, 30],
     i: [pr("chicken_breast", 105), ve("zucchini", 60), ve("red_bell_pepper", 40), ve("green_beans", 40), se("stock_paste", 2), se("red_curry_paste", 6), se("fish_sauce", 0.5), se("curry_powder", 1), se("lime", 8)],
     ways: [
-      way("红咖喱鸡盖米饭配上海青", "Red curry chicken over rice with bok choy", RICE, [ve("bok_choy", 100)]),
-      way("红咖喱鸡盖糙米饭配西兰花", "Red curry chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 100)]),
-      way("红咖喱鸡拌米粉配南瓜", "Red curry chicken with rice vermicelli and pumpkin", VERMICELLI, [ve("pumpkin", 100)])
+      way("\u7EA2\u5496\u55B1\u9E21\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Red curry chicken over rice with bok choy", RICE, [ve("bok_choy", 100)]),
+      way("\u7EA2\u5496\u55B1\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Red curry chicken over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 100)]),
+      way("\u7EA2\u5496\u55B1\u9E21\u62CC\u7C73\u7C89\u914D\u5357\u74DC", "Red curry chicken with rice vermicelli and pumpkin", VERMICELLI, [ve("pumpkin", 100)])
     ]
   }),
   dish({
     id: "chicken_adobo",
-    zh: "菲律宾酱油醋焖鸡（adobo）",
+    zh: "\u83F2\u5F8B\u5BBE\u9171\u6CB9\u918B\u7116\u9E21\uFF08adobo\uFF09",
     en: "Chicken adobo",
-    sum: "鸡腿肉与洋葱、酱油、米醋和蒜蓉酱一起焖 25 分钟",
+    sum: "\u9E21\u817F\u8089\u4E0E\u6D0B\u8471\u3001\u9171\u6CB9\u3001\u7C73\u918B\u548C\u849C\u84C9\u9171\u4E00\u8D77\u7116 25 \u5206\u949F",
     sumEn: "Chicken thighs with onion, soy sauce, rice vinegar and garlic, braised 25 minutes.",
-    taste: "咸酸口，醋焖过后酸味变柔和，蒜香和黑胡椒明显，酱汁偏稀适合拌饭。",
+    taste: "\u54B8\u9178\u53E3\uFF0C\u918B\u7116\u8FC7\u540E\u9178\u5473\u53D8\u67D4\u548C\uFF0C\u849C\u9999\u548C\u9ED1\u80E1\u6912\u660E\u663E\uFF0C\u9171\u6C41\u504F\u7A00\u9002\u5408\u62CC\u996D\u3002",
     tasteEn: "Salty and tangy; the vinegar mellows as it braises, with clear garlic and black pepper, and a thin sauce that soaks into rice.",
     c: "southeast_asian",
     m: "braise",
     t: [10, 40],
     i: [pr("chicken_thigh", 120), ve("onion", 40), se("reduced_salt_soy_sauce", 6), se("rice_vinegar", 10), se("garlic_paste", 3), se("ground_black_pepper", 0.5)],
     ways: [
-      way("酱油醋焖鸡盖米饭配四季豆", "Adobo over rice with green beans", RICE, [ve("frozen_green_beans", 160)]),
-      way("酱油醋焖鸡盖糙米饭配番茄黄瓜", "Adobo over brown rice with tomato and cucumber", BROWN, [ve("tomato", 100), ve("cucumber", 60)]),
-      way("酱油醋焖鸡拌米粉配上海青", "Adobo with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 160)])
+      way("\u9171\u6CB9\u918B\u7116\u9E21\u76D6\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Adobo over rice with green beans", RICE, [ve("frozen_green_beans", 160)]),
+      way("\u9171\u6CB9\u918B\u7116\u9E21\u76D6\u7CD9\u7C73\u996D\u914D\u756A\u8304\u9EC4\u74DC", "Adobo over brown rice with tomato and cucumber", BROWN, [ve("tomato", 100), ve("cucumber", 60)]),
+      way("\u9171\u6CB9\u918B\u7116\u9E21\u62CC\u7C73\u7C89\u914D\u4E0A\u6D77\u9752", "Adobo with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 160)])
     ]
   }),
   dish({
     id: "thai_beef_pumpkin_curry",
-    zh: "泰式牛肉南瓜咖喱",
+    zh: "\u6CF0\u5F0F\u725B\u8089\u5357\u74DC\u5496\u55B1",
     en: "Thai beef and pumpkin curry",
-    sum: "牛腱块和南瓜、洋葱加高汤和红咖喱酱，压力锅煮 40 分钟，南瓜压成泥",
+    sum: "\u725B\u8171\u5757\u548C\u5357\u74DC\u3001\u6D0B\u8471\u52A0\u9AD8\u6C64\u548C\u7EA2\u5496\u55B1\u9171\uFF0C\u538B\u529B\u9505\u716E 40 \u5206\u949F\uFF0C\u5357\u74DC\u538B\u6210\u6CE5",
     sumEn: "Beef shank cubes with pumpkin and onion in stock and red curry paste, pressure-cooked 40 minutes, the pumpkin mashed in for body.",
-    taste: "红咖喱的辣不重，南瓜压成泥让汤汁稠而带甜，鱼露点咸鲜，牛腱软烂。",
+    taste: "\u7EA2\u5496\u55B1\u7684\u8FA3\u4E0D\u91CD\uFF0C\u5357\u74DC\u538B\u6210\u6CE5\u8BA9\u6C64\u6C41\u7A20\u800C\u5E26\u751C\uFF0C\u9C7C\u9732\u70B9\u54B8\u9C9C\uFF0C\u725B\u8171\u8F6F\u70C2\u3002",
     tasteEn: "Mild red curry heat; mashed pumpkin makes the sauce thick and sweet, fish sauce adds savouriness, and the shank is tender.",
     c: "southeast_asian",
     m: "pressure_cook",
@@ -6686,18 +6652,18 @@ var SOUTHEAST_ASIAN = [
     t: [12, 60],
     i: [pr("beef_shank_raw", 105), ve("pumpkin", 180), ve("onion", 30), se("stock_paste", 2.5), se("red_curry_paste", 5), se("fish_sauce", 1)],
     ways: [
-      way("南瓜牛肉咖喱盖米饭配上海青", "Beef curry over rice with bok choy", RICE, [ve("bok_choy", 100)]),
-      way("南瓜牛肉咖喱盖糙米饭配四季豆", "Beef curry over brown rice with green beans", BROWN, [ve("frozen_green_beans", 100)]),
-      way("南瓜牛肉咖喱拌米粉配黄瓜", "Beef curry with rice vermicelli and cucumber", VERMICELLI, [ve("cucumber", 80)])
+      way("\u5357\u74DC\u725B\u8089\u5496\u55B1\u76D6\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Beef curry over rice with bok choy", RICE, [ve("bok_choy", 100)]),
+      way("\u5357\u74DC\u725B\u8089\u5496\u55B1\u76D6\u7CD9\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Beef curry over brown rice with green beans", BROWN, [ve("frozen_green_beans", 100)]),
+      way("\u5357\u74DC\u725B\u8089\u5496\u55B1\u62CC\u7C73\u7C89\u914D\u9EC4\u74DC", "Beef curry with rice vermicelli and cucumber", VERMICELLI, [ve("cucumber", 80)])
     ]
   }),
   dish({
     id: "bo_kho_beef",
-    zh: "越南番茄炖牛腱（bò kho）",
+    zh: "\u8D8A\u5357\u756A\u8304\u7096\u725B\u8171\uFF08b\xF2 kho\uFF09",
     en: "Vietnamese spiced beef and tomato stew (bo kho)",
-    sum: "牛腱块、胡萝卜、番茄碎加五香粉和鱼露，压力锅炖 40 分钟",
+    sum: "\u725B\u8171\u5757\u3001\u80E1\u841D\u535C\u3001\u756A\u8304\u788E\u52A0\u4E94\u9999\u7C89\u548C\u9C7C\u9732\uFF0C\u538B\u529B\u9505\u7096 40 \u5206\u949F",
     sumEn: "Beef shank cubes, carrot and crushed tomato with five-spice and fish sauce, pressure-cooked 40 minutes.",
-    taste: "番茄微酸，五香粉带暖香，鱼露咸鲜，牛腱软烂，胡萝卜带甜，汤汁红亮。",
+    taste: "\u756A\u8304\u5FAE\u9178\uFF0C\u4E94\u9999\u7C89\u5E26\u6696\u9999\uFF0C\u9C7C\u9732\u54B8\u9C9C\uFF0C\u725B\u8171\u8F6F\u70C2\uFF0C\u80E1\u841D\u535C\u5E26\u751C\uFF0C\u6C64\u6C41\u7EA2\u4EAE\u3002",
     tasteEn: "A mild tomato tang with warm five-spice, fish-sauce saltiness, tender shank and sweet carrot in a red broth.",
     c: "southeast_asian",
     m: "pressure_cook",
@@ -6705,18 +6671,18 @@ var SOUTHEAST_ASIAN = [
     t: [12, 65],
     i: [pr("beef_shank_raw", 105), ve("carrot", 70), ve("crushed_tomatoes", 130), ve("onion", 40), se("five_spice_powder", 0.8), se("fish_sauce", 1), se("garlic_paste", 2), se("ginger_paste", 2), se("stock_paste", 2)],
     ways: [
-      way("越南炖牛腱拌米粉配上海青", "Bo kho with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 125)]),
-      way("越南炖牛腱盖米饭配四季豆", "Bo kho over rice with green beans", RICE, [ve("frozen_green_beans", 120)]),
-      way("越南炖牛腱盖糙米饭配西兰花", "Bo kho over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 130), tp("lime", 8)])
+      way("\u8D8A\u5357\u7096\u725B\u8171\u62CC\u7C73\u7C89\u914D\u4E0A\u6D77\u9752", "Bo kho with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 125)]),
+      way("\u8D8A\u5357\u7096\u725B\u8171\u76D6\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Bo kho over rice with green beans", RICE, [ve("frozen_green_beans", 120)]),
+      way("\u8D8A\u5357\u7096\u725B\u8171\u76D6\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Bo kho over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 130), tp("lime", 8)])
     ]
   }),
   dish({
     id: "dry_spice_braised_beef",
-    zh: "干香料炖牛肉（rendang 风味）",
+    zh: "\u5E72\u9999\u6599\u7096\u725B\u8089\uFF08rendang \u98CE\u5473\uFF09",
     en: "Rendang-style dry-spice braised beef",
-    sum: "牛腱块加咖喱粉、肉桂、洋葱和少许高汤，压力锅压 40 分钟，开盖收干",
+    sum: "\u725B\u8171\u5757\u52A0\u5496\u55B1\u7C89\u3001\u8089\u6842\u3001\u6D0B\u8471\u548C\u5C11\u8BB8\u9AD8\u6C64\uFF0C\u538B\u529B\u9505\u538B 40 \u5206\u949F\uFF0C\u5F00\u76D6\u6536\u5E72",
     sumEn: "Beef shank cubes with curry powder, cinnamon, onion and a little stock, pressure-cooked 40 minutes, then reduced uncovered until nearly dry.",
-    taste: "咖喱粉、肉桂和孜然的干香料味，开盖收干后味道浓，酱油咸香，青柠提酸，牛腱软烂偏干。",
+    taste: "\u5496\u55B1\u7C89\u3001\u8089\u6842\u548C\u5B5C\u7136\u7684\u5E72\u9999\u6599\u5473\uFF0C\u5F00\u76D6\u6536\u5E72\u540E\u5473\u9053\u6D53\uFF0C\u9171\u6CB9\u54B8\u9999\uFF0C\u9752\u67E0\u63D0\u9178\uFF0C\u725B\u8171\u8F6F\u70C2\u504F\u5E72\u3002",
     tasteEn: "Dry spice from curry powder, cinnamon and cumin, concentrated by cooking down uncovered; salty soy, a lime lift and tender, fairly dry shank.",
     c: "southeast_asian",
     m: "pressure_cook",
@@ -6724,36 +6690,36 @@ var SOUTHEAST_ASIAN = [
     t: [12, 65],
     i: [pr("beef_shank_raw", 105), ve("onion", 60), se("stock_paste", 1.5), se("curry_powder", 3), se("ground_cinnamon", 0.3), se("ground_cumin", 1), se("garlic_paste", 2), se("ginger_paste", 2), se("reduced_salt_soy_sauce", 4), se("lime", 8)],
     ways: [
-      way("干香料牛肉盖米饭配四季豆", "Dry-spice beef over rice with green beans", RICE, [ve("frozen_green_beans", 160)]),
-      way("干香料牛肉盖糙米饭配上海青", "Dry-spice beef over brown rice with bok choy", BROWN, [ve("bok_choy", 160)]),
-      way("干香料牛肉配蒸红薯和胡萝卜", "Dry-spice beef on sweet potato with carrot", SWEET_POTATO, [ve("carrot", 150)])
+      way("\u5E72\u9999\u6599\u725B\u8089\u76D6\u7C73\u996D\u914D\u56DB\u5B63\u8C46", "Dry-spice beef over rice with green beans", RICE, [ve("frozen_green_beans", 160)]),
+      way("\u5E72\u9999\u6599\u725B\u8089\u76D6\u7CD9\u7C73\u996D\u914D\u4E0A\u6D77\u9752", "Dry-spice beef over brown rice with bok choy", BROWN, [ve("bok_choy", 160)]),
+      way("\u5E72\u9999\u6599\u725B\u8089\u914D\u84B8\u7EA2\u85AF\u548C\u80E1\u841D\u535C", "Dry-spice beef on sweet potato with carrot", SWEET_POTATO, [ve("carrot", 150)])
     ]
   }),
   dish({
     id: "tom_yum_chicken_soup",
-    zh: "泰式酸辣鸡肉汤（tom yum 风味）",
+    zh: "\u6CF0\u5F0F\u9178\u8FA3\u9E21\u8089\u6C64\uFF08tom yum \u98CE\u5473\uFF09",
     en: "Tom yum style chicken soup",
-    sum: "鸡胸肉、蘑菇、番茄加高汤和红咖喱酱煮 15 分钟，加鱼露，挤足青柠",
+    sum: "\u9E21\u80F8\u8089\u3001\u8611\u83C7\u3001\u756A\u8304\u52A0\u9AD8\u6C64\u548C\u7EA2\u5496\u55B1\u9171\u716E 15 \u5206\u949F\uFF0C\u52A0\u9C7C\u9732\uFF0C\u6324\u8DB3\u9752\u67E0",
     sumEn: "Chicken breast, mushroom and tomato simmered 15 minutes in a clear stock with red curry paste and fish sauce, finished with plenty of lime.",
-    taste: "酸辣汤，青柠的酸明显，红咖喱酱和是拉差带辣，鱼露咸鲜，蘑菇和番茄清爽，汤清。",
+    taste: "\u9178\u8FA3\u6C64\uFF0C\u9752\u67E0\u7684\u9178\u660E\u663E\uFF0C\u7EA2\u5496\u55B1\u9171\u548C\u662F\u62C9\u5DEE\u5E26\u8FA3\uFF0C\u9C7C\u9732\u54B8\u9C9C\uFF0C\u8611\u83C7\u548C\u756A\u8304\u6E05\u723D\uFF0C\u6C64\u6E05\u3002",
     tasteEn: "A hot and sour soup with clear lime sourness, heat from red curry paste and sriracha, salty fish sauce, fresh mushrooms and tomato in a clear broth.",
     c: "southeast_asian",
     m: "simmer",
     t: [12, 30],
     i: [pr("chicken_breast", 100), ve("button_mushroom", 80), ve("tomato", 60), se("stock_paste", 2.5), se("red_curry_paste", 4), se("fish_sauce", 0.5), se("lime", 15), se("sriracha", 1)],
     ways: [
-      way("酸辣鸡肉汤配米粉和上海青", "Tom yum soup with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 140)]),
-      way("酸辣鸡肉汤泡饭配菠菜", "Tom yum soup over rice with spinach", RICE, [ve("frozen_spinach", 110)]),
-      way("酸辣鸡肉汤泡糙米饭配西兰花", "Tom yum soup over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)])
+      way("\u9178\u8FA3\u9E21\u8089\u6C64\u914D\u7C73\u7C89\u548C\u4E0A\u6D77\u9752", "Tom yum soup with rice vermicelli and bok choy", VERMICELLI, [ve("bok_choy", 140)]),
+      way("\u9178\u8FA3\u9E21\u8089\u6C64\u6CE1\u996D\u914D\u83E0\u83DC", "Tom yum soup over rice with spinach", RICE, [ve("frozen_spinach", 110)]),
+      way("\u9178\u8FA3\u9E21\u8089\u6C64\u6CE1\u7CD9\u7C73\u996D\u914D\u897F\u5170\u82B1", "Tom yum soup over brown rice with broccoli", BROWN, [ve("frozen_broccoli", 140)])
     ]
   }),
   dish({
     id: "thai_spicy_chicken_stirfry",
-    zh: "泰式辣炒鸡腿丁",
+    zh: "\u6CF0\u5F0F\u8FA3\u7092\u9E21\u817F\u4E01",
     en: "Thai spicy diced chicken stir-fry",
-    sum: "鸡腿肉丁与四季豆、彩椒、毛豆大火快炒，加蚝油、鱼露和是拉差辣酱",
+    sum: "\u9E21\u817F\u8089\u4E01\u4E0E\u56DB\u5B63\u8C46\u3001\u5F69\u6912\u3001\u6BDB\u8C46\u5927\u706B\u5FEB\u7092\uFF0C\u52A0\u869D\u6CB9\u3001\u9C7C\u9732\u548C\u662F\u62C9\u5DEE\u8FA3\u9171",
     sumEn: "Diced chicken thigh stir-fried hot with green beans, pepper and edamame, seasoned with oyster sauce, fish sauce and sriracha.",
-    taste: "咸辣微甜，蚝油、鱼露和是拉差的味道，鸡腿丁嫩，四季豆和彩椒脆，快炒带锅气。",
+    taste: "\u54B8\u8FA3\u5FAE\u751C\uFF0C\u869D\u6CB9\u3001\u9C7C\u9732\u548C\u662F\u62C9\u5DEE\u7684\u5473\u9053\uFF0C\u9E21\u817F\u4E01\u5AE9\uFF0C\u56DB\u5B63\u8C46\u548C\u5F69\u6912\u8106\uFF0C\u5FEB\u7092\u5E26\u9505\u6C14\u3002",
     tasteEn: "Salty, spicy and slightly sweet from oyster sauce, fish sauce and sriracha; tender chicken thigh and crisp green beans and pepper, stir-fried hot.",
     c: "southeast_asian",
     m: "stir_fry",
@@ -6763,11 +6729,11 @@ var SOUTHEAST_ASIAN = [
   }),
   dish({
     id: "shrimp_rice_noodle_stirfry",
-    zh: "虾仁毛豆炒米粉",
+    zh: "\u867E\u4EC1\u6BDB\u8C46\u7092\u7C73\u7C89",
     en: "Shrimp and edamame rice noodle stir-fry",
-    sum: "虾仁和毛豆、胡萝卜、上海青快炒，拌入泡软的米粉和甜辣酱，撒花生",
+    sum: "\u867E\u4EC1\u548C\u6BDB\u8C46\u3001\u80E1\u841D\u535C\u3001\u4E0A\u6D77\u9752\u5FEB\u7092\uFF0C\u62CC\u5165\u6CE1\u8F6F\u7684\u7C73\u7C89\u548C\u751C\u8FA3\u9171\uFF0C\u6492\u82B1\u751F",
     sumEn: "Shrimp, edamame, carrot and bok choy stir-fried quickly, tossed with soaked rice noodles and sweet chili sauce, topped with peanuts.",
-    taste: "甜辣酱的甜辣，鱼露咸鲜，青柠带酸，米粉软滑，虾弹牙，花生脆。",
+    taste: "\u751C\u8FA3\u9171\u7684\u751C\u8FA3\uFF0C\u9C7C\u9732\u54B8\u9C9C\uFF0C\u9752\u67E0\u5E26\u9178\uFF0C\u7C73\u7C89\u8F6F\u6ED1\uFF0C\u867E\u5F39\u7259\uFF0C\u82B1\u751F\u8106\u3002",
     tasteEn: "Sweet and spicy chili sauce with salty fish sauce and lime; soft smooth noodles, springy shrimp and crunchy peanuts.",
     c: "southeast_asian",
     m: "stir_fry",
@@ -6777,11 +6743,11 @@ var SOUTHEAST_ASIAN = [
   }),
   dish({
     id: "lime_steamed_basa",
-    zh: "青柠蒸龙利鱼",
+    zh: "\u9752\u67E0\u84B8\u9F99\u5229\u9C7C",
     en: "Lime-steamed basa with napa cabbage",
-    sum: "龙利鱼和大白菜、上海青、蘑菇铺盘，淋青柠汁、鱼露和甜辣酱，蒸 10 分钟",
+    sum: "\u9F99\u5229\u9C7C\u548C\u5927\u767D\u83DC\u3001\u4E0A\u6D77\u9752\u3001\u8611\u83C7\u94FA\u76D8\uFF0C\u6DCB\u9752\u67E0\u6C41\u3001\u9C7C\u9732\u548C\u751C\u8FA3\u9171\uFF0C\u84B8 10 \u5206\u949F",
     sumEn: "Basa fillet on napa cabbage, bok choy and mushroom with lime, fish sauce and sweet chili sauce, steamed 10 minutes.",
-    taste: "青柠的酸、鱼露的咸鲜和甜辣酱的甜辣，龙利鱼细嫩，白菜、上海青和蘑菇清淡出汁。",
+    taste: "\u9752\u67E0\u7684\u9178\u3001\u9C7C\u9732\u7684\u54B8\u9C9C\u548C\u751C\u8FA3\u9171\u7684\u751C\u8FA3\uFF0C\u9F99\u5229\u9C7C\u7EC6\u5AE9\uFF0C\u767D\u83DC\u3001\u4E0A\u6D77\u9752\u548C\u8611\u83C7\u6E05\u6DE1\u51FA\u6C41\u3002",
     tasteEn: "Lime sourness, salty fish sauce and sweet-spicy chili sauce; delicate basa with light, juicy cabbage, bok choy and mushrooms.",
     c: "southeast_asian",
     m: "steam",
@@ -6792,11 +6758,11 @@ var SOUTHEAST_ASIAN = [
   }),
   dish({
     id: "chicken_larb_lettuce",
-    zh: "泰式青柠鸡丁生菜包（larb 风味）",
+    zh: "\u6CF0\u5F0F\u9752\u67E0\u9E21\u4E01\u751F\u83DC\u5305\uFF08larb \u98CE\u5473\uFF09",
     en: "Larb-style diced chicken in lettuce",
-    sum: "鸡胸肉切小丁炒熟，拌红洋葱、小番茄、青柠汁和鱼露，用生菜包着吃",
+    sum: "\u9E21\u80F8\u8089\u5207\u5C0F\u4E01\u7092\u719F\uFF0C\u62CC\u7EA2\u6D0B\u8471\u3001\u5C0F\u756A\u8304\u3001\u9752\u67E0\u6C41\u548C\u9C7C\u9732\uFF0C\u7528\u751F\u83DC\u5305\u7740\u5403",
     sumEn: "Small diced chicken breast cooked through, tossed with red onion, cherry tomato, lime and fish sauce, eaten wrapped in lettuce.",
-    taste: "青柠的酸和鱼露的咸鲜，是拉差带辣，鸡丁偏干，红洋葱和小番茄清爽，用生菜包着吃。",
+    taste: "\u9752\u67E0\u7684\u9178\u548C\u9C7C\u9732\u7684\u54B8\u9C9C\uFF0C\u662F\u62C9\u5DEE\u5E26\u8FA3\uFF0C\u9E21\u4E01\u504F\u5E72\uFF0C\u7EA2\u6D0B\u8471\u548C\u5C0F\u756A\u8304\u6E05\u723D\uFF0C\u7528\u751F\u83DC\u5305\u7740\u5403\u3002",
     tasteEn: "Lime sourness and salty fish sauce with sriracha heat; fairly dry chicken, fresh red onion and cherry tomato, wrapped in lettuce.",
     c: "southeast_asian",
     m: "stir_fry",
@@ -6806,11 +6772,11 @@ var SOUTHEAST_ASIAN = [
   }),
   dish({
     id: "thai_sweet_chili_tofu_chicken",
-    zh: "泰式甜辣豆腐鸡丁",
+    zh: "\u6CF0\u5F0F\u751C\u8FA3\u8C46\u8150\u9E21\u4E01",
     en: "Thai sweet chili tofu and chicken",
-    sum: "鸡腿丁与北豆腐块煎上色，加四季豆、彩椒，拌甜辣酱和鱼露",
+    sum: "\u9E21\u817F\u4E01\u4E0E\u5317\u8C46\u8150\u5757\u714E\u4E0A\u8272\uFF0C\u52A0\u56DB\u5B63\u8C46\u3001\u5F69\u6912\uFF0C\u62CC\u751C\u8FA3\u9171\u548C\u9C7C\u9732",
     sumEn: "Chicken thigh dice and firm tofu browned, tossed with green beans and pepper in sweet chili and fish sauce.",
-    taste: "甜辣酱的甜辣，鱼露点咸鲜，甜味偏重，豆腐煎出略韧的外皮，鸡丁嫩，四季豆和彩椒脆。",
+    taste: "\u751C\u8FA3\u9171\u7684\u751C\u8FA3\uFF0C\u9C7C\u9732\u70B9\u54B8\u9C9C\uFF0C\u751C\u5473\u504F\u91CD\uFF0C\u8C46\u8150\u714E\u51FA\u7565\u97E7\u7684\u5916\u76AE\uFF0C\u9E21\u4E01\u5AE9\uFF0C\u56DB\u5B63\u8C46\u548C\u5F69\u6912\u8106\u3002",
     tasteEn: "Sweet-spicy chili sauce with a little fish sauce, on the sweet side; pan-browned tofu, tender chicken, crisp green beans and pepper.",
     c: "southeast_asian",
     m: "stir_fry",
@@ -6828,106 +6794,106 @@ var fin = (equipment, minutes, act, actEn, steps, stepsEn) => ({
   steps,
   stepsEn
 });
-var WATER_MW = "加一勺水，盖上微波高火";
+var WATER_MW = "\u52A0\u4E00\u52FA\u6C34\uFF0C\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B";
 var FINISH = {
   steamed_broccoli_lemon: [
-    fin(["steamer"], 5, "蒸西兰花", "steam the broccoli", ["冷冻西兰花直接上锅大火蒸 5 分钟", "淋柠檬汁和橄榄油，撒一点盐"], ["steam the frozen broccoli over high heat for 5 minutes, no thawing", "dress with lemon juice, olive oil and a pinch of salt"]),
-    fin(["microwave"], 4, "微波西兰花", "microwave the broccoli", [`冷冻西兰花${WATER_MW} 4 分钟`, "沥干，淋柠檬汁和橄榄油，撒一点盐"], ["microwave the frozen broccoli with a spoon of water, covered, on high for 4 minutes", "drain and dress with lemon juice, olive oil and a pinch of salt"])
+    fin(["steamer"], 5, "\u84B8\u897F\u5170\u82B1", "steam the broccoli", ["\u51B7\u51BB\u897F\u5170\u82B1\u76F4\u63A5\u4E0A\u9505\u5927\u706B\u84B8 5 \u5206\u949F", "\u6DCB\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9\uFF0C\u6492\u4E00\u70B9\u76D0"], ["steam the frozen broccoli over high heat for 5 minutes, no thawing", "dress with lemon juice, olive oil and a pinch of salt"]),
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u897F\u5170\u82B1", "microwave the broccoli", [`\u51B7\u51BB\u897F\u5170\u82B1${WATER_MW} 4 \u5206\u949F`, "\u6CA5\u5E72\uFF0C\u6DCB\u67E0\u6AAC\u6C41\u548C\u6A44\u6984\u6CB9\uFF0C\u6492\u4E00\u70B9\u76D0"], ["microwave the frozen broccoli with a spoon of water, covered, on high for 4 minutes", "drain and dress with lemon juice, olive oil and a pinch of salt"])
   ],
   garlic_bok_choy: [
-    fin(["stove"], 4, "炒上海青", "stir-fry the bok choy", ["上海青洗净切段", "锅里放{oil}，大火炒 3 到 4 分钟", "加蒜蓉酱和一点盐炒匀"], ["wash the bok choy and cut it into pieces", "stir-fry in {oil} over high heat for 3 to 4 minutes", "stir in the garlic paste and a pinch of salt"])
+    fin(["stove"], 4, "\u7092\u4E0A\u6D77\u9752", "stir-fry the bok choy", ["\u4E0A\u6D77\u9752\u6D17\u51C0\u5207\u6BB5", "\u9505\u91CC\u653E{oil}\uFF0C\u5927\u706B\u7092 3 \u5230 4 \u5206\u949F", "\u52A0\u849C\u84C9\u9171\u548C\u4E00\u70B9\u76D0\u7092\u5300"], ["wash the bok choy and cut it into pieces", "stir-fry in {oil} over high heat for 3 to 4 minutes", "stir in the garlic paste and a pinch of salt"])
   ],
   oyster_broccoli: [
-    fin(["stove"], 3, "焯西兰花", "blanch the broccoli", ["锅里水烧开，冷冻西兰花下锅焯 2 到 3 分钟", "捞出沥干，淋蚝油和香油"], ["blanch the frozen broccoli in boiling water for 2 to 3 minutes", "drain and dress with the oyster sauce and sesame oil"]),
-    fin(["microwave"], 4, "微波西兰花", "microwave the broccoli", [`冷冻西兰花${WATER_MW} 4 分钟`, "沥干，淋蚝油和香油"], ["microwave the frozen broccoli with a spoon of water, covered, on high for 4 minutes", "drain and dress with the oyster sauce and sesame oil"])
+    fin(["stove"], 3, "\u712F\u897F\u5170\u82B1", "blanch the broccoli", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u897F\u5170\u82B1\u4E0B\u9505\u712F 2 \u5230 3 \u5206\u949F", "\u635E\u51FA\u6CA5\u5E72\uFF0C\u6DCB\u869D\u6CB9\u548C\u9999\u6CB9"], ["blanch the frozen broccoli in boiling water for 2 to 3 minutes", "drain and dress with the oyster sauce and sesame oil"]),
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u897F\u5170\u82B1", "microwave the broccoli", [`\u51B7\u51BB\u897F\u5170\u82B1${WATER_MW} 4 \u5206\u949F`, "\u6CA5\u5E72\uFF0C\u6DCB\u869D\u6CB9\u548C\u9999\u6CB9"], ["microwave the frozen broccoli with a spoon of water, covered, on high for 4 minutes", "drain and dress with the oyster sauce and sesame oil"])
   ],
   goma_ae_spinach: [
-    fin(["microwave"], 3, "微波菠菜", "microwave the spinach", ["冷冻菠菜盖上微波高火 3 分钟", "挤干水，拌芝麻酱和生抽"], ["microwave the frozen spinach, covered, on high for 3 minutes", "squeeze it dry and mix with the sesame paste and soy sauce"]),
-    fin(["stove"], 2, "焯菠菜", "blanch the spinach", ["锅里水烧开，冷冻菠菜下锅煮 2 分钟", "捞出挤干水，拌芝麻酱和生抽"], ["cook the frozen spinach in boiling water for 2 minutes", "drain, squeeze it dry and mix with the sesame paste and soy sauce"])
+    fin(["microwave"], 3, "\u5FAE\u6CE2\u83E0\u83DC", "microwave the spinach", ["\u51B7\u51BB\u83E0\u83DC\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B 3 \u5206\u949F", "\u6324\u5E72\u6C34\uFF0C\u62CC\u829D\u9EBB\u9171\u548C\u751F\u62BD"], ["microwave the frozen spinach, covered, on high for 3 minutes", "squeeze it dry and mix with the sesame paste and soy sauce"]),
+    fin(["stove"], 2, "\u712F\u83E0\u83DC", "blanch the spinach", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u83E0\u83DC\u4E0B\u9505\u716E 2 \u5206\u949F", "\u635E\u51FA\u6324\u5E72\u6C34\uFF0C\u62CC\u829D\u9EBB\u9171\u548C\u751F\u62BD"], ["cook the frozen spinach in boiling water for 2 minutes", "drain, squeeze it dry and mix with the sesame paste and soy sauce"])
   ],
   greek_cucumber_tomato_salad: [
-    fin([], 5, "拌沙拉", "toss the salad", ["黄瓜、番茄切块，红洋葱切细丝", "撒牛至，淋橄榄油和柠檬汁拌匀"], ["cut the cucumber and tomato into chunks and the red onion into thin slices", "sprinkle with oregano and toss with olive oil and lemon juice"])
+    fin([], 5, "\u62CC\u6C99\u62C9", "toss the salad", ["\u9EC4\u74DC\u3001\u756A\u8304\u5207\u5757\uFF0C\u7EA2\u6D0B\u8471\u5207\u7EC6\u4E1D", "\u6492\u725B\u81F3\uFF0C\u6DCB\u6A44\u6984\u6CB9\u548C\u67E0\u6AAC\u6C41\u62CC\u5300"], ["cut the cucumber and tomato into chunks and the red onion into thin slices", "sprinkle with oregano and toss with olive oil and lemon juice"])
   ],
   steamed_pumpkin_soy: [
-    fin(["steamer"], 10, "蒸南瓜", "steam the pumpkin", ["南瓜切块，上锅大火蒸 10 分钟到筷子能扎透", "拌酱油和香油"], ["cut the pumpkin into chunks and steam over high heat for 10 minutes, until a chopstick goes through", "toss with the soy sauce and sesame oil"]),
-    fin(["microwave"], 6, "微波南瓜", "microwave the pumpkin", [`南瓜切块，${WATER_MW} 6 分钟到筷子能扎透`, "拌酱油和香油"], ["cut the pumpkin into chunks and microwave with a spoon of water, covered, on high for 6 minutes, until a chopstick goes through", "toss with the soy sauce and sesame oil"])
+    fin(["steamer"], 10, "\u84B8\u5357\u74DC", "steam the pumpkin", ["\u5357\u74DC\u5207\u5757\uFF0C\u4E0A\u9505\u5927\u706B\u84B8 10 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F", "\u62CC\u9171\u6CB9\u548C\u9999\u6CB9"], ["cut the pumpkin into chunks and steam over high heat for 10 minutes, until a chopstick goes through", "toss with the soy sauce and sesame oil"]),
+    fin(["microwave"], 6, "\u5FAE\u6CE2\u5357\u74DC", "microwave the pumpkin", [`\u5357\u74DC\u5207\u5757\uFF0C${WATER_MW} 6 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F`, "\u62CC\u9171\u6CB9\u548C\u9999\u6CB9"], ["cut the pumpkin into chunks and microwave with a spoon of water, covered, on high for 6 minutes, until a chopstick goes through", "toss with the soy sauce and sesame oil"])
   ],
   fresh_salsa_salad: [
-    fin([], 5, "切番茄碎", "make the salsa", ["番茄、红洋葱、黄瓜切小丁", "挤青柠汁，加一点盐拌匀"], ["dice the tomato, red onion and cucumber", "squeeze over the lime and mix in a pinch of salt"])
+    fin([], 5, "\u5207\u756A\u8304\u788E", "make the salsa", ["\u756A\u8304\u3001\u7EA2\u6D0B\u8471\u3001\u9EC4\u74DC\u5207\u5C0F\u4E01", "\u6324\u9752\u67E0\u6C41\uFF0C\u52A0\u4E00\u70B9\u76D0\u62CC\u5300"], ["dice the tomato, red onion and cucumber", "squeeze over the lime and mix in a pinch of salt"])
   ],
   sauteed_zucchini_lemon: [
-    fin(["stove"], 5, "炒西葫芦", "sauté the zucchini", ["西葫芦切片", "锅里放{oil}，中火炒 4 到 5 分钟到软", "撒意式香草，挤柠檬汁，加一点盐"], ["slice the zucchini", "sauté in {oil} over medium heat for 4 to 5 minutes until soft", "finish with the Italian herbs, a squeeze of lemon and a pinch of salt"])
+    fin(["stove"], 5, "\u7092\u897F\u846B\u82A6", "saut\xE9 the zucchini", ["\u897F\u846B\u82A6\u5207\u7247", "\u9505\u91CC\u653E{oil}\uFF0C\u4E2D\u706B\u7092 4 \u5230 5 \u5206\u949F\u5230\u8F6F", "\u6492\u610F\u5F0F\u9999\u8349\uFF0C\u6324\u67E0\u6AAC\u6C41\uFF0C\u52A0\u4E00\u70B9\u76D0"], ["slice the zucchini", "saut\xE9 in {oil} over medium heat for 4 to 5 minutes until soft", "finish with the Italian herbs, a squeeze of lemon and a pinch of salt"])
   ],
   lemon_green_beans_almond: [
-    fin(["microwave"], 4, "微波四季豆", "microwave the green beans", [`冷冻四季豆${WATER_MW} 4 分钟，咬一根全软才算熟`, "拌柠檬汁和一点盐，撒杏仁"], ["microwave the frozen green beans with a spoon of water, covered, on high for 4 minutes; they are done when one bites soft all through", "toss with lemon juice and a pinch of salt and scatter the almonds"]),
-    fin(["stove"], 5, "煮四季豆", "boil the green beans", ["锅里水烧开，冷冻四季豆煮 5 分钟到全软", "沥干，拌柠檬汁和一点盐，撒杏仁"], ["boil the frozen green beans for 5 minutes until soft all through", "drain, toss with lemon juice and a pinch of salt and scatter the almonds"])
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u56DB\u5B63\u8C46", "microwave the green beans", [`\u51B7\u51BB\u56DB\u5B63\u8C46${WATER_MW} 4 \u5206\u949F\uFF0C\u54AC\u4E00\u6839\u5168\u8F6F\u624D\u7B97\u719F`, "\u62CC\u67E0\u6AAC\u6C41\u548C\u4E00\u70B9\u76D0\uFF0C\u6492\u674F\u4EC1"], ["microwave the frozen green beans with a spoon of water, covered, on high for 4 minutes; they are done when one bites soft all through", "toss with lemon juice and a pinch of salt and scatter the almonds"]),
+    fin(["stove"], 5, "\u716E\u56DB\u5B63\u8C46", "boil the green beans", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u56DB\u5B63\u8C46\u716E 5 \u5206\u949F\u5230\u5168\u8F6F", "\u6CA5\u5E72\uFF0C\u62CC\u67E0\u6AAC\u6C41\u548C\u4E00\u70B9\u76D0\uFF0C\u6492\u674F\u4EC1"], ["boil the frozen green beans for 5 minutes until soft all through", "drain, toss with lemon juice and a pinch of salt and scatter the almonds"])
   ],
   microwave_spinach_sesame: [
-    fin(["microwave"], 4, "微波菠菜", "microwave the spinach", ["冷冻菠菜盖上微波高火 4 分钟", "挤干水，拌酱油和香油，撒芝麻"], ["microwave the frozen spinach, covered, on high for 4 minutes", "squeeze it dry, mix with the soy sauce and sesame oil and scatter the sesame seeds"]),
-    fin(["stove"], 2, "焯菠菜", "blanch the spinach", ["锅里水烧开，冷冻菠菜下锅煮 2 分钟", "捞出挤干水，拌酱油和香油，撒芝麻"], ["cook the frozen spinach in boiling water for 2 minutes", "drain, squeeze it dry, mix with the soy sauce and sesame oil and scatter the sesame seeds"])
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u83E0\u83DC", "microwave the spinach", ["\u51B7\u51BB\u83E0\u83DC\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B 4 \u5206\u949F", "\u6324\u5E72\u6C34\uFF0C\u62CC\u9171\u6CB9\u548C\u9999\u6CB9\uFF0C\u6492\u829D\u9EBB"], ["microwave the frozen spinach, covered, on high for 4 minutes", "squeeze it dry, mix with the soy sauce and sesame oil and scatter the sesame seeds"]),
+    fin(["stove"], 2, "\u712F\u83E0\u83DC", "blanch the spinach", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u83E0\u83DC\u4E0B\u9505\u716E 2 \u5206\u949F", "\u635E\u51FA\u6324\u5E72\u6C34\uFF0C\u62CC\u9171\u6CB9\u548C\u9999\u6CB9\uFF0C\u6492\u829D\u9EBB"], ["cook the frozen spinach in boiling water for 2 minutes", "drain, squeeze it dry, mix with the soy sauce and sesame oil and scatter the sesame seeds"])
   ],
   quick_garlic_spinach: [
-    fin(["stove"], 2, "炒菠菜", "stir-fry the spinach", ["菠菜洗净切段", "锅里放{oil}，大火炒 2 分钟到变软", "加蒜蓉酱和一点盐炒匀"], ["wash the spinach and cut it into lengths", "stir-fry in {oil} over high heat for 2 minutes until wilted", "stir in the garlic paste and a pinch of salt"])
+    fin(["stove"], 2, "\u7092\u83E0\u83DC", "stir-fry the spinach", ["\u83E0\u83DC\u6D17\u51C0\u5207\u6BB5", "\u9505\u91CC\u653E{oil}\uFF0C\u5927\u706B\u7092 2 \u5206\u949F\u5230\u53D8\u8F6F", "\u52A0\u849C\u84C9\u9171\u548C\u4E00\u70B9\u76D0\u7092\u5300"], ["wash the spinach and cut it into lengths", "stir-fry in {oil} over high heat for 2 minutes until wilted", "stir in the garlic paste and a pinch of salt"])
   ],
   steamed_carrot_coins: [
-    fin(["steamer"], 10, "蒸胡萝卜", "steam the carrot", ["胡萝卜切厚片，上锅蒸 10 分钟到筷子能扎透", "拌橄榄油、一点盐和黑胡椒"], ["cut the carrot into thick coins and steam for 10 minutes, until a chopstick goes through", "toss with olive oil, a pinch of salt and black pepper"]),
-    fin(["microwave"], 5, "微波胡萝卜", "microwave the carrot", [`胡萝卜切厚片，${WATER_MW} 5 分钟`, "拌橄榄油、一点盐和黑胡椒"], ["cut the carrot into thick coins and microwave with a spoon of water, covered, on high for 5 minutes", "toss with olive oil, a pinch of salt and black pepper"])
+    fin(["steamer"], 10, "\u84B8\u80E1\u841D\u535C", "steam the carrot", ["\u80E1\u841D\u535C\u5207\u539A\u7247\uFF0C\u4E0A\u9505\u84B8 10 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F", "\u62CC\u6A44\u6984\u6CB9\u3001\u4E00\u70B9\u76D0\u548C\u9ED1\u80E1\u6912"], ["cut the carrot into thick coins and steam for 10 minutes, until a chopstick goes through", "toss with olive oil, a pinch of salt and black pepper"]),
+    fin(["microwave"], 5, "\u5FAE\u6CE2\u80E1\u841D\u535C", "microwave the carrot", [`\u80E1\u841D\u535C\u5207\u539A\u7247\uFF0C${WATER_MW} 5 \u5206\u949F`, "\u62CC\u6A44\u6984\u6CB9\u3001\u4E00\u70B9\u76D0\u548C\u9ED1\u80E1\u6912"], ["cut the carrot into thick coins and microwave with a spoon of water, covered, on high for 5 minutes", "toss with olive oil, a pinch of salt and black pepper"])
   ],
   soy_green_beans_microwave: [
-    fin(["microwave"], 4, "微波四季豆", "microwave the green beans", [`冷冻四季豆${WATER_MW} 4 分钟，咬一根全软才算熟`, "拌酱油和香油"], ["microwave the frozen green beans with a spoon of water, covered, on high for 4 minutes; they are done when one bites soft all through", "toss with the soy sauce and sesame oil"]),
-    fin(["stove"], 5, "煮四季豆", "boil the green beans", ["锅里水烧开，冷冻四季豆煮 5 分钟到全软", "沥干，拌酱油和香油"], ["boil the frozen green beans for 5 minutes until soft all through", "drain and toss with the soy sauce and sesame oil"])
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u56DB\u5B63\u8C46", "microwave the green beans", [`\u51B7\u51BB\u56DB\u5B63\u8C46${WATER_MW} 4 \u5206\u949F\uFF0C\u54AC\u4E00\u6839\u5168\u8F6F\u624D\u7B97\u719F`, "\u62CC\u9171\u6CB9\u548C\u9999\u6CB9"], ["microwave the frozen green beans with a spoon of water, covered, on high for 4 minutes; they are done when one bites soft all through", "toss with the soy sauce and sesame oil"]),
+    fin(["stove"], 5, "\u716E\u56DB\u5B63\u8C46", "boil the green beans", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u56DB\u5B63\u8C46\u716E 5 \u5206\u949F\u5230\u5168\u8F6F", "\u6CA5\u5E72\uFF0C\u62CC\u9171\u6CB9\u548C\u9999\u6CB9"], ["boil the frozen green beans for 5 minutes until soft all through", "drain and toss with the soy sauce and sesame oil"])
   ],
   tomato_cucumber_salad: [
-    fin([], 4, "拌番茄黄瓜", "toss the tomato and cucumber", ["番茄和黄瓜切块", "拌橄榄油、米醋和一点盐"], ["cut the tomato and cucumber into chunks", "toss with olive oil, rice vinegar and a pinch of salt"])
+    fin([], 4, "\u62CC\u756A\u8304\u9EC4\u74DC", "toss the tomato and cucumber", ["\u756A\u8304\u548C\u9EC4\u74DC\u5207\u5757", "\u62CC\u6A44\u6984\u6CB9\u3001\u7C73\u918B\u548C\u4E00\u70B9\u76D0"], ["cut the tomato and cucumber into chunks", "toss with olive oil, rice vinegar and a pinch of salt"])
   ],
   purple_cabbage_vinegar: [
-    fin([], 5, "拌紫甘蓝", "toss the cabbage", ["紫甘蓝和胡萝卜切细丝", "拌米醋、橄榄油和一点盐"], ["shred the purple cabbage and carrot", "toss with rice vinegar, olive oil and a pinch of salt"])
+    fin([], 5, "\u62CC\u7D2B\u7518\u84DD", "toss the cabbage", ["\u7D2B\u7518\u84DD\u548C\u80E1\u841D\u535C\u5207\u7EC6\u4E1D", "\u62CC\u7C73\u918B\u3001\u6A44\u6984\u6CB9\u548C\u4E00\u70B9\u76D0"], ["shred the purple cabbage and carrot", "toss with rice vinegar, olive oil and a pinch of salt"])
   ],
   romaine_cherry_tomato_salad: [
-    fin([], 4, "拌生菜沙拉", "toss the salad", ["生菜撕块，小番茄对半切", "拌橄榄油、柠檬汁和一点盐"], ["tear the lettuce and halve the cherry tomatoes", "toss with olive oil, lemon juice and a pinch of salt"])
+    fin([], 4, "\u62CC\u751F\u83DC\u6C99\u62C9", "toss the salad", ["\u751F\u83DC\u6495\u5757\uFF0C\u5C0F\u756A\u8304\u5BF9\u534A\u5207", "\u62CC\u6A44\u6984\u6CB9\u3001\u67E0\u6AAC\u6C41\u548C\u4E00\u70B9\u76D0"], ["tear the lettuce and halve the cherry tomatoes", "toss with olive oil, lemon juice and a pinch of salt"])
   ],
-  [RICE]: riceFinish("白米", "white rice", 40, [4, 30], 25),
-  [BROWN]: riceFinish("糙米", "brown rice", 60, [22, 45], 50),
-  [GRAINS]: riceFinish("杂粮米", "mixed grains", 50, [20, 45], 45),
-  [MILLET]: riceFinish("小米", "millet", 35, [10, 30], 25),
+  [RICE]: riceFinish("\u767D\u7C73", "white rice", 40, [4, 30], 25),
+  [BROWN]: riceFinish("\u7CD9\u7C73", "brown rice", 60, [22, 45], 50),
+  [GRAINS]: riceFinish("\u6742\u7CAE\u7C73", "mixed grains", 50, [20, 45], 45),
+  [MILLET]: riceFinish("\u5C0F\u7C73", "millet", 35, [10, 30], 25),
   [QUINOA]: [
-    fin(["stove"], 15, "煮藜麦", "cook the quinoa", ["藜麦冲洗，加两倍的水煮开", "盖上盖子小火煮 15 分钟到水吸干"], ["rinse the quinoa and bring it to a boil in twice its volume of water", "cover and simmer on low for 15 minutes until the water is absorbed"])
+    fin(["stove"], 15, "\u716E\u85DC\u9EA6", "cook the quinoa", ["\u85DC\u9EA6\u51B2\u6D17\uFF0C\u52A0\u4E24\u500D\u7684\u6C34\u716E\u5F00", "\u76D6\u4E0A\u76D6\u5B50\u5C0F\u706B\u716E 15 \u5206\u949F\u5230\u6C34\u5438\u5E72"], ["rinse the quinoa and bring it to a boil in twice its volume of water", "cover and simmer on low for 15 minutes until the water is absorbed"])
   ],
-  [PASTA]: pastaFinish("意面", "pasta"),
-  [WW_PASTA]: pastaFinish("全麦意面", "whole-wheat pasta"),
+  [PASTA]: pastaFinish("\u610F\u9762", "pasta"),
+  [WW_PASTA]: pastaFinish("\u5168\u9EA6\u610F\u9762", "whole-wheat pasta"),
   [SOBA]: [
-    fin(["stove"], 6, "煮荞麦面", "boil the soba", ["一锅水烧开，荞麦面下锅煮到软", "捞出过凉水，沥干"], ["bring a pot of water to a boil and cook the soba until tender", "rinse under cold water and drain"])
+    fin(["stove"], 6, "\u716E\u835E\u9EA6\u9762", "boil the soba", ["\u4E00\u9505\u6C34\u70E7\u5F00\uFF0C\u835E\u9EA6\u9762\u4E0B\u9505\u716E\u5230\u8F6F", "\u635E\u51FA\u8FC7\u51C9\u6C34\uFF0C\u6CA5\u5E72"], ["bring a pot of water to a boil and cook the soba until tender", "rinse under cold water and drain"])
   ],
   [VERMICELLI]: [
-    fin(["kettle"], 10, "泡米粉", "soak the vermicelli", ["烧一壶开水浇在米粉上，泡 10 分钟到软", "沥干"], ["pour boiling water from the kettle over the vermicelli and soak for 10 minutes until soft", "drain"]),
-    fin(["stove"], 10, "泡米粉", "soak the vermicelli", ["锅里水烧开后关火，放米粉泡 10 分钟到软", "沥干"], ["bring a pot of water to a boil, take it off the heat and soak the vermicelli for 10 minutes until soft", "drain"])
+    fin(["kettle"], 10, "\u6CE1\u7C73\u7C89", "soak the vermicelli", ["\u70E7\u4E00\u58F6\u5F00\u6C34\u6D47\u5728\u7C73\u7C89\u4E0A\uFF0C\u6CE1 10 \u5206\u949F\u5230\u8F6F", "\u6CA5\u5E72"], ["pour boiling water from the kettle over the vermicelli and soak for 10 minutes until soft", "drain"]),
+    fin(["stove"], 10, "\u6CE1\u7C73\u7C89", "soak the vermicelli", ["\u9505\u91CC\u6C34\u70E7\u5F00\u540E\u5173\u706B\uFF0C\u653E\u7C73\u7C89\u6CE1 10 \u5206\u949F\u5230\u8F6F", "\u6CA5\u5E72"], ["bring a pot of water to a boil, take it off the heat and soak the vermicelli for 10 minutes until soft", "drain"])
   ],
   [SWEET_POTATO]: [
-    fin(["steamer"], 25, "蒸红薯", "steam the sweet potato", ["红薯洗净，连皮上锅蒸 25 分钟到筷子能扎透"], ["wash the sweet potato and steam it in its skin for 25 minutes, until a chopstick goes through"]),
-    fin(["microwave"], 8, "微波红薯", "microwave the sweet potato", ["红薯洗净，用叉子扎几个孔", "微波高火 8 分钟，中途翻一面，到筷子能扎透"], ["wash the sweet potato and prick it a few times with a fork", "microwave on high for 8 minutes, turning it halfway, until a chopstick goes through"])
+    fin(["steamer"], 25, "\u84B8\u7EA2\u85AF", "steam the sweet potato", ["\u7EA2\u85AF\u6D17\u51C0\uFF0C\u8FDE\u76AE\u4E0A\u9505\u84B8 25 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F"], ["wash the sweet potato and steam it in its skin for 25 minutes, until a chopstick goes through"]),
+    fin(["microwave"], 8, "\u5FAE\u6CE2\u7EA2\u85AF", "microwave the sweet potato", ["\u7EA2\u85AF\u6D17\u51C0\uFF0C\u7528\u53C9\u5B50\u624E\u51E0\u4E2A\u5B54", "\u5FAE\u6CE2\u9AD8\u706B 8 \u5206\u949F\uFF0C\u4E2D\u9014\u7FFB\u4E00\u9762\uFF0C\u5230\u7B77\u5B50\u80FD\u624E\u900F"], ["wash the sweet potato and prick it a few times with a fork", "microwave on high for 8 minutes, turning it halfway, until a chopstick goes through"])
   ],
   [MICROWAVE_POTATO]: [
-    fin(["microwave"], 8, "微波土豆", "microwave the potato", ["土豆洗净，用叉子扎几个孔", "微波高火 8 分钟，中途翻一面，到筷子能扎透"], ["wash the potato and prick it a few times with a fork", "microwave on high for 8 minutes, turning it halfway, until a chopstick goes through"])
+    fin(["microwave"], 8, "\u5FAE\u6CE2\u571F\u8C46", "microwave the potato", ["\u571F\u8C46\u6D17\u51C0\uFF0C\u7528\u53C9\u5B50\u624E\u51E0\u4E2A\u5B54", "\u5FAE\u6CE2\u9AD8\u706B 8 \u5206\u949F\uFF0C\u4E2D\u9014\u7FFB\u4E00\u9762\uFF0C\u5230\u7B77\u5B50\u80FD\u624E\u900F"], ["wash the potato and prick it a few times with a fork", "microwave on high for 8 minutes, turning it halfway, until a chopstick goes through"])
   ],
   [BABY_POTATOES]: [
-    fin(["steamer"], 20, "蒸小土豆", "steam the baby potatoes", ["小土豆洗净，上锅蒸 20 分钟到筷子能扎透", "拌橄榄油、烟熏红椒粉和一点盐"], ["wash the baby potatoes and steam them for 20 minutes, until a chopstick goes through", "toss with olive oil, smoked paprika and a pinch of salt"]),
-    fin(["stove"], 20, "煮小土豆", "boil the baby potatoes", ["小土豆冷水下锅，煮开后再煮 15 分钟到筷子能扎透", "沥干，拌橄榄油、烟熏红椒粉和一点盐"], ["put the baby potatoes in cold water, bring to a boil and simmer 15 minutes, until a chopstick goes through", "drain and toss with olive oil, smoked paprika and a pinch of salt"])
+    fin(["steamer"], 20, "\u84B8\u5C0F\u571F\u8C46", "steam the baby potatoes", ["\u5C0F\u571F\u8C46\u6D17\u51C0\uFF0C\u4E0A\u9505\u84B8 20 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F", "\u62CC\u6A44\u6984\u6CB9\u3001\u70DF\u718F\u7EA2\u6912\u7C89\u548C\u4E00\u70B9\u76D0"], ["wash the baby potatoes and steam them for 20 minutes, until a chopstick goes through", "toss with olive oil, smoked paprika and a pinch of salt"]),
+    fin(["stove"], 20, "\u716E\u5C0F\u571F\u8C46", "boil the baby potatoes", ["\u5C0F\u571F\u8C46\u51B7\u6C34\u4E0B\u9505\uFF0C\u716E\u5F00\u540E\u518D\u716E 15 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F", "\u6CA5\u5E72\uFF0C\u62CC\u6A44\u6984\u6CB9\u3001\u70DF\u718F\u7EA2\u6912\u7C89\u548C\u4E00\u70B9\u76D0"], ["put the baby potatoes in cold water, bring to a boil and simmer 15 minutes, until a chopstick goes through", "drain and toss with olive oil, smoked paprika and a pinch of salt"])
   ],
   [CORN]: [
-    fin(["steamer"], 20, "蒸玉米", "steam the corn", ["糯玉米上锅蒸 20 分钟"], ["steam the corn cobs for 20 minutes"]),
-    fin(["stove"], 15, "煮玉米", "boil the corn", ["糯玉米放进开水锅里煮 15 分钟"], ["boil the corn cobs for 15 minutes"])
+    fin(["steamer"], 20, "\u84B8\u7389\u7C73", "steam the corn", ["\u7CEF\u7389\u7C73\u4E0A\u9505\u84B8 20 \u5206\u949F"], ["steam the corn cobs for 20 minutes"]),
+    fin(["stove"], 15, "\u716E\u7389\u7C73", "boil the corn", ["\u7CEF\u7389\u7C73\u653E\u8FDB\u5F00\u6C34\u9505\u91CC\u716E 15 \u5206\u949F"], ["boil the corn cobs for 15 minutes"])
   ]
 };
 function riceFinish(zh, en, cooker, pressure, stove) {
   return [
-    fin(["rice_cooker"], cooker, `煮${zh}`, `cook the ${en}`, [`${zh}淘洗后加水，电饭锅按煮饭键`, "跳到保温后再焖 10 分钟"], [`rinse the ${en}, add water and start the rice cooker`, "leave it 10 minutes after it switches to warm"]),
-    fin(["pressure_cooker"], pressure[1], `煮${zh}`, `cook the ${en}`, [`${zh}淘洗后加水，压力锅高压 ${pressure[0]} 分钟`, "自然泄压 10 分钟"], [`rinse the ${en}, add water and cook at high pressure for ${pressure[0]} minutes`, "let the pressure drop on its own for 10 minutes"]),
-    fin(["stove"], stove + 10, `煮${zh}`, `cook the ${en}`, [`${zh}淘洗后加水煮开`, `盖上盖子小火煮 ${stove} 分钟，关火焖 10 分钟`], [`rinse the ${en}, add water and bring to a boil`, `cover and simmer on low for ${stove} minutes, then leave covered off the heat for 10 minutes`])
+    fin(["rice_cooker"], cooker, `\u716E${zh}`, `cook the ${en}`, [`${zh}\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u7535\u996D\u9505\u6309\u716E\u996D\u952E`, "\u8DF3\u5230\u4FDD\u6E29\u540E\u518D\u7116 10 \u5206\u949F"], [`rinse the ${en}, add water and start the rice cooker`, "leave it 10 minutes after it switches to warm"]),
+    fin(["pressure_cooker"], pressure[1], `\u716E${zh}`, `cook the ${en}`, [`${zh}\u6DD8\u6D17\u540E\u52A0\u6C34\uFF0C\u538B\u529B\u9505\u9AD8\u538B ${pressure[0]} \u5206\u949F`, "\u81EA\u7136\u6CC4\u538B 10 \u5206\u949F"], [`rinse the ${en}, add water and cook at high pressure for ${pressure[0]} minutes`, "let the pressure drop on its own for 10 minutes"]),
+    fin(["stove"], stove + 10, `\u716E${zh}`, `cook the ${en}`, [`${zh}\u6DD8\u6D17\u540E\u52A0\u6C34\u716E\u5F00`, `\u76D6\u4E0A\u76D6\u5B50\u5C0F\u706B\u716E ${stove} \u5206\u949F\uFF0C\u5173\u706B\u7116 10 \u5206\u949F`], [`rinse the ${en}, add water and bring to a boil`, `cover and simmer on low for ${stove} minutes, then leave covered off the heat for 10 minutes`])
   ];
 }
 function pastaFinish(zh, en) {
   return [
-    fin(["stove"], 10, `煮${zh}`, `boil the ${en}`, ["一锅水烧开，加一点盐", `${zh}下锅煮 10 分钟，捞出沥干`], ["bring a pot of water to a boil with a pinch of salt", `cook the ${en} for 10 minutes and drain`])
+    fin(["stove"], 10, `\u716E${zh}`, `boil the ${en}`, ["\u4E00\u9505\u6C34\u70E7\u5F00\uFF0C\u52A0\u4E00\u70B9\u76D0", `${zh}\u4E0B\u9505\u716E 10 \u5206\u949F\uFF0C\u635E\u51FA\u6CA5\u5E72`], ["bring a pot of water to a boil with a pinch of salt", `cook the ${en} for 10 minutes and drain`])
   ];
 }
 var withFinish = (d) => {
@@ -7074,7 +7040,7 @@ function rescale(grams, from, to, basis) {
   return grams;
 }
 function shortZh(food) {
-  return food.zh.replace(/（[^）]*）$/, "").replace(/罐头$/, "");
+  return food.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, "").replace(/\u7F50\u5934$/, "");
 }
 function renamed(text, from, to, en) {
   if (en) {
@@ -7139,16 +7105,16 @@ function swapUnavailable(dish2, blocked, opts = {}, swapOut = blocked) {
 
 // src/cooking/planner/library.ts
 var EQUIPMENT_WORDS = [
-  ["oven", /(?<!microwave |dutch )oven|烤箱/],
-  ["air_fryer", /air ?fryer|空气炸锅|空气锅/],
-  ["rice_cooker", /rice ?cooker|电饭煲|电饭锅/],
-  ["pressure_cooker", /pressure ?cooker|instant ?pot|multi ?cooker|压力锅|高压锅/],
-  ["slow_cooker", /slow ?cooker|crock ?pot|慢炖锅|电炖锅/],
-  ["steamer", /steam|蒸/],
-  ["microwave", /microwave|微波/],
-  ["kettle", /kettle|水壶/],
-  ["soy_milk_maker", /soy ?milk|soymilk|豆浆机/],
-  ["toaster", /toaster|烤面包机|多士炉/]
+  ["oven", /(?<!microwave |dutch )oven|\u70E4\u7BB1/],
+  ["air_fryer", /air ?fryer|\u7A7A\u6C14\u70B8\u9505|\u7A7A\u6C14\u9505/],
+  ["rice_cooker", /rice ?cooker|\u7535\u996D\u7172|\u7535\u996D\u9505/],
+  ["pressure_cooker", /pressure ?cooker|instant ?pot|multi ?cooker|\u538B\u529B\u9505|\u9AD8\u538B\u9505/],
+  ["slow_cooker", /slow ?cooker|crock ?pot|\u6162\u7096\u9505|\u7535\u7096\u9505/],
+  ["steamer", /steam|\u84B8/],
+  ["microwave", /microwave|\u5FAE\u6CE2/],
+  ["kettle", /kettle|\u6C34\u58F6/],
+  ["soy_milk_maker", /soy ?milk|soymilk|\u8C46\u6D46\u673A/],
+  ["toaster", /toaster|\u70E4\u9762\u5305\u673A|\u591A\u58EB\u7089/]
 ];
 function equipmentNamed(entry) {
   const text = entry.toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim();
@@ -7464,15 +7430,15 @@ function stapleLines(lib, ref, kcal, dayKcal, boost = 1) {
   return tag(serving.ingredients, "staple", dish2.id, Math.max(0, k));
 }
 var BREAKFAST_UNITS = {
-  low_fat_milk: { grams: 250, label: "杯" },
-  whole_milk: { grams: 250, label: "杯" },
-  soy_milk_unsweetened: { grams: 250, label: "杯" },
-  whole_wheat_toast: { grams: 35, label: "片" },
-  wholegrain_toast: { grams: 35, label: "片" },
-  steamed_bun: { grams: 50, label: "半个" },
-  whole_wheat_pita: { grams: 40, label: "个" },
-  corn_tortilla: { grams: 30, label: "张" },
-  oats: { grams: 30, label: "袋" }
+  low_fat_milk: { grams: 250, label: "\u676F" },
+  whole_milk: { grams: 250, label: "\u676F" },
+  soy_milk_unsweetened: { grams: 250, label: "\u676F" },
+  whole_wheat_toast: { grams: 35, label: "\u7247" },
+  wholegrain_toast: { grams: 35, label: "\u7247" },
+  steamed_bun: { grams: 50, label: "\u534A\u4E2A" },
+  whole_wheat_pita: { grams: 40, label: "\u4E2A" },
+  corn_tortilla: { grams: 30, label: "\u5F20" },
+  oats: { grams: 30, label: "\u888B" }
 };
 function breakfastUnit(food) {
   return food.unit ?? BREAKFAST_UNITS[food.id] ?? null;
@@ -7507,16 +7473,16 @@ function growBreakfast(lines2, target, extraKcal = 0) {
 }
 var SNACK_UNITS = [
   [
-    { food: "low_fat_milk", grams: 250, label: "杯" },
-    { food: "greek_yogurt", grams: 150, label: "杯" },
-    { food: "plain_yogurt", grams: 150, label: "杯" },
-    { food: "whole_milk", grams: 250, label: "杯" }
+    { food: "low_fat_milk", grams: 250, label: "\u676F" },
+    { food: "greek_yogurt", grams: 150, label: "\u676F" },
+    { food: "plain_yogurt", grams: 150, label: "\u676F" },
+    { food: "whole_milk", grams: 250, label: "\u676F" }
   ],
   [
-    { food: "mixed_nuts", grams: 25, label: "小包" },
-    { food: "almonds", grams: 25, label: "小包" },
-    { food: "walnuts", grams: 25, label: "小包" },
-    { food: "peanuts", grams: 25, label: "小包" }
+    { food: "mixed_nuts", grams: 25, label: "\u5C0F\u5305" },
+    { food: "almonds", grams: 25, label: "\u5C0F\u5305" },
+    { food: "walnuts", grams: 25, label: "\u5C0F\u5305" },
+    { food: "peanuts", grams: 25, label: "\u5C0F\u5305" }
   ]
 ];
 function snackLines(lib, short, sodium) {
@@ -8175,7 +8141,7 @@ function storageText(sp, lib) {
     if (c.kind === "box") {
       return {
         name: t("meals.store.box.name"),
-        detail: `${t("meals.store.box.spec", { ml: BOX_ML })} · ${t("meals.store.box.split", { total: c.potMeals, now: c.eatenAtPrep, count: c.count })}`,
+        detail: `${t("meals.store.box.spec", { ml: BOX_ML })} \xB7 ${t("meals.store.box.split", { total: c.potMeals, now: c.eatenAtPrep, count: c.count })}`,
         count: t("meals.store.count", { count: c.count })
       };
     }
@@ -9533,17 +9499,17 @@ function unusedInventoryRawWarnings(inventoryGrams, shopping) {
     if (isRawFlesh(food)) {
       if (leftoverGrams < 30)
         continue;
-      const message = zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生肉冷藏仅 1–2 天），请压平装袋冷冻（${RAW_FREEZER_WEEKS} 周内用完）。` : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1–2 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
+      const message = zh2 ? `\u5E93\u5B58${name}\u5269\u4F59\u7EA6 ${leftoverGrams}g \u672A\u6392\u5165\u672C\u6B21\u8BA1\u5212\uFF08\u751F\u8089\u51B7\u85CF\u4EC5 1\u20132 \u5929\uFF09\uFF0C\u8BF7\u538B\u5E73\u88C5\u888B\u51B7\u51BB\uFF08${RAW_FREEZER_WEEKS} \u5468\u5185\u7528\u5B8C\uFF09\u3002` : `${leftoverGrams}g of raw ${name} in inventory is not scheduled in this plan (raw meat keeps only 1\u20132 days chilled). Flatten, bag, and freeze it (use within ${RAW_FREEZER_WEEKS} weeks).`;
       out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
     } else if (food.roles.includes("protein") && !food.unit && (food.keeps === "d1-2" || food.keeps === "d3-5")) {
       if (leftoverGrams < 50)
         continue;
-      const message = zh2 ? `库存${name}约 ${leftoverGrams}g 未排入本次正餐主蛋白（冷藏保质期短，建议作加餐/配菜或浸水冷藏尽快食用）。` : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
+      const message = zh2 ? `\u5E93\u5B58${name}\u7EA6 ${leftoverGrams}g \u672A\u6392\u5165\u672C\u6B21\u6B63\u9910\u4E3B\u86CB\u767D\uFF08\u51B7\u85CF\u4FDD\u8D28\u671F\u77ED\uFF0C\u5EFA\u8BAE\u4F5C\u52A0\u9910/\u914D\u83DC\u6216\u6D78\u6C34\u51B7\u85CF\u5C3D\u5FEB\u98DF\u7528\uFF09\u3002` : `Inventory ${name} (~${leftoverGrams}g) is not used as a main protein in this plan (short fridge shelf life; use as a side/snack or store chilled in fresh water soon).`;
       out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
     } else if (food.roles.includes("veg") && food.category === "produce" && (food.keeps === "d1-2" || food.keeps === "d3-5" || food.keeps === "w1")) {
       if (leftoverGrams < 80)
         continue;
-      const message = food.keeps === "d1-2" ? zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（绿叶菜保质期短，建议第 2 天前吃完或焯水冷冻）。` : `Inventory ${name} (~${leftoverGrams}g left unused; leafy greens spoil quickly—eat by Day 2 or blanch and freeze).` : food.keeps === "d3-5" ? zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（生鲜蔬菜建议第 4–5 天前吃完）。` : `Inventory ${name} (~${leftoverGrams}g left unused; fresh produce—eat by Day 4–5).` : zh2 ? `库存${name}剩余约 ${leftoverGrams}g 未排入本次计划（建议 1 周内放蔬果抽屉用完）。` : `Inventory ${name} (~${leftoverGrams}g left unused; keep in crisper and use within 1 week).`;
+      const message = food.keeps === "d1-2" ? zh2 ? `\u5E93\u5B58${name}\u5269\u4F59\u7EA6 ${leftoverGrams}g \u672A\u6392\u5165\u672C\u6B21\u8BA1\u5212\uFF08\u7EFF\u53F6\u83DC\u4FDD\u8D28\u671F\u77ED\uFF0C\u5EFA\u8BAE\u7B2C 2 \u5929\u524D\u5403\u5B8C\u6216\u712F\u6C34\u51B7\u51BB\uFF09\u3002` : `Inventory ${name} (~${leftoverGrams}g left unused; leafy greens spoil quickly\u2014eat by Day 2 or blanch and freeze).` : food.keeps === "d3-5" ? zh2 ? `\u5E93\u5B58${name}\u5269\u4F59\u7EA6 ${leftoverGrams}g \u672A\u6392\u5165\u672C\u6B21\u8BA1\u5212\uFF08\u751F\u9C9C\u852C\u83DC\u5EFA\u8BAE\u7B2C 4\u20135 \u5929\u524D\u5403\u5B8C\uFF09\u3002` : `Inventory ${name} (~${leftoverGrams}g left unused; fresh produce\u2014eat by Day 4\u20135).` : zh2 ? `\u5E93\u5B58${name}\u5269\u4F59\u7EA6 ${leftoverGrams}g \u672A\u6392\u5165\u672C\u6B21\u8BA1\u5212\uFF08\u5EFA\u8BAE 1 \u5468\u5185\u653E\u852C\u679C\u62BD\u5C49\u7528\u5B8C\uFF09\u3002` : `Inventory ${name} (~${leftoverGrams}g left unused; keep in crisper and use within 1 week).`;
       out.push({ foodId, invGrams: Math.round(invG), usedGrams, leftoverGrams, message });
     }
   }
@@ -9867,12 +9833,12 @@ function rowText2(row) {
       if (row.dish === "egg") {
         const zh2 = getLocale() === "zh-CN";
         return zh2 ? {
-          name: `水煮蛋 · ${row.portions} 份（带壳冷藏）`,
-          detail: "煮至全熟后带壳集中放冷藏下层并标明“熟蛋”，吃前现剥（全熟带壳冷藏可保存 3–7 天，勿提前剥壳切开）。",
+          name: `\u6C34\u716E\u86CB \xB7 ${row.portions} \u4EFD\uFF08\u5E26\u58F3\u51B7\u85CF\uFF09`,
+          detail: "\u716E\u81F3\u5168\u719F\u540E\u5E26\u58F3\u96C6\u4E2D\u653E\u51B7\u85CF\u4E0B\u5C42\u5E76\u6807\u660E\u201C\u719F\u86CB\u201D\uFF0C\u5403\u524D\u73B0\u5265\uFF08\u5168\u719F\u5E26\u58F3\u51B7\u85CF\u53EF\u4FDD\u5B58 3\u20137 \u5929\uFF0C\u52FF\u63D0\u524D\u5265\u58F3\u5207\u5F00\uFF09\u3002",
           until
         } : {
-          name: `Hard-boiled eggs · ${row.portions} portions (unpeeled)`,
-          detail: "Chill unpeeled in a labeled container and peel just before eating (fully set unpeeled eggs keep 3–7 days chilled; do not peel or slice ahead).",
+          name: `Hard-boiled eggs \xB7 ${row.portions} portions (unpeeled)`,
+          detail: "Chill unpeeled in a labeled container and peel just before eating (fully set unpeeled eggs keep 3\u20137 days chilled; do not peel or slice ahead).",
           until
         };
       }
@@ -9924,15 +9890,15 @@ function formatComponentStorageText(sp, _draft, _lib) {
     if (c.kind === "box") {
       return {
         name: t("meals.store.box.name"),
-        detail: `${t("meals.store.box.spec", { ml: BOX_ML })} · ${t("meals.store.box.split", { total: c.potMeals, now: c.eatenAtPrep, count: c.count })}`,
+        detail: `${t("meals.store.box.spec", { ml: BOX_ML })} \xB7 ${t("meals.store.box.split", { total: c.potMeals, now: c.eatenAtPrep, count: c.count })}`,
         count: t("meals.store.count", { count: c.count })
       };
     }
     if (c.kind === "potContainer") {
       const zh2 = getLocale() === "zh-CN";
       return {
-        name: zh2 ? "大保鲜盒" : "Component containers",
-        detail: zh2 ? "每种预制组件装 1 个带盖大保鲜盒冷藏，吃时按顿舀出复热" : "1 lidded fridge container per prepped component (protein, staple, root veg)",
+        name: zh2 ? "\u5927\u4FDD\u9C9C\u76D2" : "Component containers",
+        detail: zh2 ? "\u6BCF\u79CD\u9884\u5236\u7EC4\u4EF6\u88C5 1 \u4E2A\u5E26\u76D6\u5927\u4FDD\u9C9C\u76D2\u51B7\u85CF\uFF0C\u5403\u65F6\u6309\u987F\u8200\u51FA\u590D\u70ED" : "1 lidded fridge container per prepped component (protein, staple, root veg)",
         count: t("meals.store.count", { count: c.count })
       };
     }
@@ -9991,11 +9957,11 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     if (b.food === "egg") {
       if (measured.prepGrams > 0) {
         const count = Math.max(1, Math.round(measured.prepGrams / 50));
-        return zh2 ? `鸡蛋 (${measured.prepGrams}g，约 ${count} 个)` : `egg (${measured.prepGrams}g, ~${count} eggs)`;
+        return zh2 ? `\u9E21\u86CB (${measured.prepGrams}g\uFF0C\u7EA6 ${count} \u4E2A)` : `egg (${measured.prepGrams}g, ~${count} eggs)`;
       }
-      return zh2 ? "鸡蛋" : "egg";
+      return zh2 ? "\u9E21\u86CB" : "egg";
     }
-    const weightNote = measured.prepGrams > 0 ? measured.basis === "dry_for_cooked" ? zh2 ? ` (${measured.prepGrams}g 干米 → 约 ${measured.cookedGrams}g 熟)` : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)` : ` (${measured.prepGrams}g)` : "";
+    const weightNote = measured.prepGrams > 0 ? measured.basis === "dry_for_cooked" ? zh2 ? ` (${measured.prepGrams}g \u5E72\u7C73 \u2192 \u7EA6 ${measured.cookedGrams}g \u719F)` : ` (${measured.prepGrams}g dry -> ~${measured.cookedGrams}g cooked)` : ` (${measured.prepGrams}g)` : "";
     return zh2 ? `${foodName2(b.food)}${weightNote}` : food ? `${food.en || b.food}${weightNote}` : b.food;
   };
   const coSteamEntries = sortedBatches.map((batch) => ({
@@ -10034,7 +10000,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
     const mergedGroup = mergedGroupByBatchId.get(b.id);
     if (mergedGroup) {
       const cutId = String(idx++);
-      const cutVerb = zh2 ? "洗净切块" : "Wash and cut";
+      const cutVerb = zh2 ? "\u6D17\u51C0\u5207\u5757" : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -10047,11 +10013,11 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       const cutIds = mergedCutIds.get(mergedGroup);
       cutIds.push(cutId);
       if (cutIds.length === mergedGroup.length) {
-        const itemsSummary = mergedGroup.map((x) => x.label).join(zh2 ? "、" : ", ");
+        const itemsSummary = mergedGroup.map((x) => x.label).join(zh2 ? "\u3001" : ", ");
         const waitMin = Math.max(...mergedGroup.map((x) => x.route.waitMin));
         steps.push({
           id: String(idx++),
-          text: zh2 ? `同笼上锅蒸（${itemsSummary}）：分盘或分格码进蒸笼，水开上汽蒸 ${waitMin} 分钟至筷子可轻松扎透` : `Steam together (${itemsSummary}): arrange in steamer basket/tiers and steam ${waitMin} min until fork-tender`,
+          text: zh2 ? `\u540C\u7B3C\u4E0A\u9505\u84B8\uFF08${itemsSummary}\uFF09\uFF1A\u5206\u76D8\u6216\u5206\u683C\u7801\u8FDB\u84B8\u7B3C\uFF0C\u6C34\u5F00\u4E0A\u6C7D\u84B8 ${waitMin} \u5206\u949F\u81F3\u7B77\u5B50\u53EF\u8F7B\u677E\u624E\u900F` : `Steam together (${itemsSummary}): arrange in steamer basket/tiers and steam ${waitMin} min until fork-tender`,
           device: kitchen.has("steamer") ? "steamer" : "stove",
           pot: null,
           active: 2,
@@ -10067,7 +10033,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       const cookId = String(idx++);
       steps.push({
         id: cutId,
-        text: zh2 ? `切大块 ${label}` : `Cut into chunks ${label}`,
+        text: zh2 ? `\u5207\u5927\u5757 ${label}` : `Cut into chunks ${label}`,
         device: "counter",
         pot: b.id,
         active: 4,
@@ -10076,7 +10042,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       });
       steps.push({
         id: blanchId,
-        text: zh2 ? `${label}: 冷水下锅加姜葱料酒焯水去血沫，捞出洗净` : `${label}: blanch in cold water with ginger and scallion, skim and rinse`,
+        text: zh2 ? `${label}: \u51B7\u6C34\u4E0B\u9505\u52A0\u59DC\u8471\u6599\u9152\u712F\u6C34\u53BB\u8840\u6CAB\uFF0C\u635E\u51FA\u6D17\u51C0` : `${label}: blanch in cold water with ginger and scallion, skim and rinse`,
         device: "stove",
         pot: b.id,
         active: 2,
@@ -10085,7 +10051,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       });
       steps.push({
         id: cookId,
-        text: zh2 ? `${label}: 转入电压力锅加水与香料压熟（压好后冷藏切片）` : `${label}: transfer to pressure cooker and cook 30 min until tender, chill for slicing`,
+        text: zh2 ? `${label}: \u8F6C\u5165\u7535\u538B\u529B\u9505\u52A0\u6C34\u4E0E\u9999\u6599\u538B\u719F\uFF08\u538B\u597D\u540E\u51B7\u85CF\u5207\u7247\uFF09` : `${label}: transfer to pressure cooker and cook 30 min until tender, chill for slicing`,
         device: "pressure_cooker",
         pot: b.id,
         active: 1,
@@ -10109,7 +10075,7 @@ function defaultComponentPrepSteps(draft, solved, devices, people = 1, sessionId
       const cutId = prepId;
       const cookId = String(idx++);
       const isPanSear = b.kind === "protein" && route2.method === "pan_sear";
-      const cutVerb = zh2 ? b.food === "egg" ? "清洗准备" : isRiceFood(b.food) ? "淘洗称重" : isPanSear ? "改刀腌制（去腥入底味）" : b.kind === "protein" ? "改刀分装" : "洗净切块" : b.food === "egg" ? "Rinse and set out" : isRiceFood(b.food) ? "Rinse and measure" : isPanSear ? "Trim & marinate" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
+      const cutVerb = zh2 ? b.food === "egg" ? "\u6E05\u6D17\u51C6\u5907" : isRiceFood(b.food) ? "\u6DD8\u6D17\u79F0\u91CD" : isPanSear ? "\u6539\u5200\u814C\u5236\uFF08\u53BB\u8165\u5165\u5E95\u5473\uFF09" : b.kind === "protein" ? "\u6539\u5200\u5206\u88C5" : "\u6D17\u51C0\u5207\u5757" : b.food === "egg" ? "Rinse and set out" : isRiceFood(b.food) ? "Rinse and measure" : isPanSear ? "Trim & marinate" : b.kind === "protein" ? "Trim/portion" : "Wash and cut";
       steps.push({
         id: cutId,
         text: `${cutVerb} ${label}`,
@@ -10307,7 +10273,7 @@ function structureProblems2(draft, lib, ctx) {
           rule: "pot",
           batch: b.id,
           food: b.food,
-          message: `Batch ${b.id} (${b.food}): rawG ${g2(b.rawG)}g is outside ${range.min}–${range.max}g for ${b.meals.length} meals (${people} person(s)).`
+          message: `Batch ${b.id} (${b.food}): rawG ${g2(b.rawG)}g is outside ${range.min}\u2013${range.max}g for ${b.meals.length} meals (${people} person(s)).`
         });
       }
     }
@@ -10738,18 +10704,18 @@ function checkComponentDraft(input, ctx, opts = {}) {
   if (!includeBreakfast || !includeSnack) {
     const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(draft, m));
     const zh2 = getLocale() === "zh-CN";
-    const mealLabels = zh2 ? includedLabels.join("、") : includedLabels.join(", ");
+    const mealLabels = zh2 ? includedLabels.join("\u3001") : includedLabels.join(", ");
     for (const d of plan.days) {
       const kcalGap = Math.max(0, Math.round(d.target.kcal - d.totals.kcal));
       const proteinGap = Math.max(0, Math.round(d.target.protein - d.totals.protein));
       const fatGap = d.totals.fat < d.target.fatFloor ? Math.round(d.target.fatFloor - d.totals.fat) : 0;
-      notes.push(zh2 ? `第 ${d.day} 天（仅${mealLabels}）提供 ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g 蛋白 / ${g2(d.totals.fat)}g 脂肪，距全天目标还差约 ${kcalGap} kcal / ${proteinGap}g 蛋白${fatGap > 0 ? ` / ${fatGap}g 脂肪` : ""}，可由未排餐次自行补充。` : `Day ${d.day} (${mealLabels} only): ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g P / ${g2(d.totals.fat)}g F; gap vs full-day target ~${kcalGap} kcal / ${proteinGap}g P${fatGap > 0 ? ` / ${fatGap}g F` : ""} for self-managed meals.`);
+      notes.push(zh2 ? `\u7B2C ${d.day} \u5929\uFF08\u4EC5${mealLabels}\uFF09\u63D0\u4F9B ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g \u86CB\u767D / ${g2(d.totals.fat)}g \u8102\u80AA\uFF0C\u8DDD\u5168\u5929\u76EE\u6807\u8FD8\u5DEE\u7EA6 ${kcalGap} kcal / ${proteinGap}g \u86CB\u767D${fatGap > 0 ? ` / ${fatGap}g \u8102\u80AA` : ""}\uFF0C\u53EF\u7531\u672A\u6392\u9910\u6B21\u81EA\u884C\u8865\u5145\u3002` : `Day ${d.day} (${mealLabels} only): ${g2(d.totals.kcal)} kcal / ${g2(d.totals.protein)}g P / ${g2(d.totals.fat)}g F; gap vs full-day target ~${kcalGap} kcal / ${proteinGap}g P${fatGap > 0 ? ` / ${fatGap}g F` : ""} for self-managed meals.`);
     }
   }
   for (const d of plan.days) {
     if (d.snack.length) {
       const what = d.snack.map((l) => `${foodById(l.food)?.zh ?? l.food} ${g2(l.grams)}g`).join(" + ");
-      notes.push(getLocale() === "zh-CN" ? `第 ${d.day} 天补充加餐（${what}）以满足热量目标。` : `Added snack (${what}) on Day ${d.day} to meet calorie target.`);
+      notes.push(getLocale() === "zh-CN" ? `\u7B2C ${d.day} \u5929\u8865\u5145\u52A0\u9910\uFF08${what}\uFF09\u4EE5\u6EE1\u8DB3\u70ED\u91CF\u76EE\u6807\u3002` : `Added snack (${what}) on Day ${d.day} to meet calorie target.`);
     }
   }
   return {
@@ -10792,13 +10758,13 @@ var PROTEIN_FAMILY = {
   spiced_dried_tofu: "dried_tofu"
 };
 var FOOD_HINT_ALIASES = {
-  白米饭: "rice_cooked",
-  米饭: "rice_cooked",
-  大米: "rice_cooked",
+  \u{767d}\u{7c73}\u{996d}: "rice_cooked",
+  \u{7c73}\u{996d}: "rice_cooked",
+  \u{5927}\u{7c73}: "rice_cooked",
   "white rice": "rice_cooked",
-  糙米饭: "brown_rice_cooked",
-  糙米: "brown_rice_cooked",
-  杂粮饭: "multigrain_rice_raw"
+  \u{7cd9}\u{7c73}\u{996d}: "brown_rice_cooked",
+  \u{7cd9}\u{7c73}: "brown_rice_cooked",
+  \u{6742}\u{7cae}\u{996d}: "multigrain_rice_raw"
 };
 var proteinFamily = (id) => PROTEIN_FAMILY[id] ?? id;
 var PRIMARY_PROTEIN_POOL = [
@@ -12170,7 +12136,7 @@ function autoGenerateComponentDraft(opts, ctx) {
         for (const d of droppedSoft) {
           const f = foodById(d.food);
           const label = f ? shownName(f) : d.food;
-          notes.push(zh2 ? `库存${label}（${d.rawG}g）无法作为整包完全排入这 ${days} 天窗口，剩余克数请冷冻保存或留至下一周期使用。` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
+          notes.push(zh2 ? `\u5E93\u5B58${label}\uFF08${d.rawG}g\uFF09\u65E0\u6CD5\u4F5C\u4E3A\u6574\u5305\u5B8C\u5168\u6392\u5165\u8FD9 ${days} \u5929\u7A97\u53E3\uFF0C\u5269\u4F59\u514B\u6570\u8BF7\u51B7\u51BB\u4FDD\u5B58\u6216\u7559\u81F3\u4E0B\u4E00\u5468\u671F\u4F7F\u7528\u3002` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
         }
         break;
       }
@@ -12202,7 +12168,7 @@ function autoGenerateComponentDraft(opts, ctx) {
             for (const d of droppedSoft) {
               const f = foodById(d.food);
               const label = f ? shownName(f) : d.food;
-              notes.push(zh2 ? `库存${label}（${d.rawG}g）无法作为整包完全排入这 ${days} 天窗口，剩余克数请冷冻保存或留至下一周期使用。` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
+              notes.push(zh2 ? `\u5E93\u5B58${label}\uFF08${d.rawG}g\uFF09\u65E0\u6CD5\u4F5C\u4E3A\u6574\u5305\u5B8C\u5168\u6392\u5165\u8FD9 ${days} \u5929\u7A97\u53E3\uFF0C\u5269\u4F59\u514B\u6570\u8BF7\u51B7\u51BB\u4FDD\u5B58\u6216\u7559\u81F3\u4E0B\u4E00\u5468\u671F\u4F7F\u7528\u3002` : `Inventory ${label} (${d.rawG}g) could not fit completely as a whole pack in this ${days}-day window; freeze the remaining grams or use them in the next cycle.`);
             }
             break outer;
           }
@@ -12571,8 +12537,8 @@ function autoGenerateComponentDraft(opts, ctx) {
 }
 
 // src/cooking/component/user-sauces.ts
-import { createHash } from "node:crypto";
-import { join as join4 } from "node:path";
+import { createHash } from "crypto";
+import { join as join4 } from "path";
 var SAUCES_VERSION = 1;
 var BUILT_IN_IDS = new Set(DIPPING_SAUCES.map((s) => s.id));
 function saucesPath(root = dataDir()) {
@@ -12608,7 +12574,7 @@ function toDippingSauce(s) {
     name: s.name,
     nameEn: s.nameEn,
     custom: true,
-    note: s.note || `外购/自建蘸料（每份 ${s.servingG}g）`,
+    note: s.note || `\u5916\u8D2D/\u81EA\u5EFA\u8638\u6599\uFF08\u6BCF\u4EFD ${s.servingG}g\uFF09`,
     noteEn: s.note || `Store-bought/custom dip (${s.servingG}g serving)`,
     lines: [
       {
@@ -12864,7 +12830,7 @@ function foodShortName(id, isZh) {
   const f = foodById(id);
   if (!f)
     return id;
-  return isZh ? f.zh.replace(/（[^）]*）$/, "") : f.en || f.id.replace(/_/g, " ");
+  return isZh ? f.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, "") : f.en || f.id.replace(/_/g, " ");
 }
 function isEatenRightAtPrep(draft, sessionId, day, slot) {
   const s = draft.sessions.find((x) => x.id === sessionId);
@@ -12906,20 +12872,20 @@ function plateSummary(draft, day, slot, plate, lib, isZh) {
   const proteinEn = plate.proteins.map((p) => foodShortName(isBatchRef(p) ? draft.batches.find((b) => b.id === p.batch)?.food ?? "" : p.food, false)).join(" and ");
   const stRef = plate.staple;
   const stapleName = stRef ? foodShortName(isBatchRef(stRef) ? draft.batches.find((b) => b.id === stRef.batch)?.food ?? "" : stRef.food, isZh) : "";
-  const vegNames = plate.vegs.map((v) => foodShortName(isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food, isZh)).join(isZh ? "·" : " & ");
+  const vegNames = plate.vegs.map((v) => foodShortName(isBatchRef(v) ? draft.batches.find((b) => b.id === v.batch)?.food ?? "" : v.food, isZh)).join(isZh ? "\xB7" : " & ");
   const sauce = sauceById(plate.sauce);
   const sauceLabel = sauce ? isZh ? sauce.name : sauce.nameEn : plate.sauce;
   const titleParts = [proteinNames, stapleName, vegNames].filter(Boolean);
-  const name = isZh ? `${titleParts.join(" · ")}（${sauceLabel}）` : `${titleParts.join(" · ")} (${sauceLabel})`;
+  const name = isZh ? `${titleParts.join(" \xB7 ")}\uFF08${sauceLabel}\uFF09` : `${titleParts.join(" \xB7 ")} (${sauceLabel})`;
   const methodClauses = [];
   if (prepNowParts.length) {
-    methodClauses.push(isZh ? `取刚备好的预制组件（${prepNowParts.join("、")}）直接装盘` : `Plate freshly prepped ${prepNowParts.join(", ")}`);
+    methodClauses.push(isZh ? `\u53D6\u521A\u5907\u597D\u7684\u9884\u5236\u7EC4\u4EF6\uFF08${prepNowParts.join("\u3001")}\uFF09\u76F4\u63A5\u88C5\u76D8` : `Plate freshly prepped ${prepNowParts.join(", ")}`);
   }
   if (reheatParts.length) {
-    methodClauses.push(isZh ? `冷藏取出预制组件（${reheatParts.join("、")}）复热 3–4 分钟` : `Reheat fridge-prepped ${reheatParts.join(", ")} (3–4 min)`);
+    methodClauses.push(isZh ? `\u51B7\u85CF\u53D6\u51FA\u9884\u5236\u7EC4\u4EF6\uFF08${reheatParts.join("\u3001")}\uFF09\u590D\u70ED 3\u20134 \u5206\u949F` : `Reheat fridge-prepped ${reheatParts.join(", ")} (3\u20134 min)`);
   }
   if (freshParts.length) {
-    methodClauses.push(isZh ? `现熟：${freshParts.join("；")}` : `Cook fresh: ${freshParts.join("; ")}`);
+    methodClauses.push(isZh ? `\u73B0\u719F\uFF1A${freshParts.join("\uFF1B")}` : `Cook fresh: ${freshParts.join("; ")}`);
   }
   const hasPanSear = plate.proteins.some((ref) => {
     if (isBatchRef(ref)) {
@@ -12929,15 +12895,15 @@ function plateSummary(draft, day, slot, plate, lib, isZh) {
     return pickMethodForFood(ref.food, "protein", lib.kitchen, ref.method).method === "pan_sear";
   });
   if (hasPanSear) {
-    methodClauses.push(isZh ? `已用部分预算油少油煎香；配「${sauceLabel}」拌匀/蘸食` : `Pan-seared with budgeted oil; serve with ${sauceLabel}`);
+    methodClauses.push(isZh ? `\u5DF2\u7528\u90E8\u5206\u9884\u7B97\u6CB9\u5C11\u6CB9\u714E\u9999\uFF1B\u914D\u300C${sauceLabel}\u300D\u62CC\u5300/\u8638\u98DF` : `Pan-seared with budgeted oil; serve with ${sauceLabel}`);
   } else {
-    methodClauses.push(isZh ? `淋油并配「${sauceLabel}」拌匀/蘸食` : `Drizzle oil & serve with ${sauceLabel}`);
+    methodClauses.push(isZh ? `\u6DCB\u6CB9\u5E76\u914D\u300C${sauceLabel}\u300D\u62CC\u5300/\u8638\u98DF` : `Drizzle oil & serve with ${sauceLabel}`);
   }
   const minutes = Math.max(3, (reheatParts.length ? 4 : 0) + freshMin);
   return {
     name,
     searchName: `${proteinEn} bowl`.toLowerCase(),
-    method: methodClauses.join(isZh ? "；" : "; "),
+    method: methodClauses.join(isZh ? "\uFF1B" : "; "),
     minutes
   };
 }
@@ -12977,7 +12943,7 @@ function dayPlansFromComponentSolved(plan, draft, lib, start) {
     const snackItems = items(extra);
     const snack = extra.length ? {
       mode: "make",
-      name: extraNames.join(isZh ? "、" : ", "),
+      name: extraNames.join(isZh ? "\u3001" : ", "),
       searchName: extraNames.join(" ").toLowerCase(),
       method: "",
       minutes: 0,
@@ -13117,110 +13083,110 @@ function resolveComponentWeek(plan, profile, targets, again = null) {
 }
 
 // src/cooking/dishes/food-finish.ts
-var MW = "加一勺水，盖上微波高火";
+var MW = "\u52A0\u4E00\u52FA\u6C34\uFF0C\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B";
 var MW_EN = "with a spoon of water, covered, on high for";
 var FOOD_FINISH = {
-  romaine: [fin([], 2, "洗生菜", "wash the lettuce", ["生菜洗净，撕成块"], ["wash the lettuce and tear it into pieces"])],
+  romaine: [fin([], 2, "\u6D17\u751F\u83DC", "wash the lettuce", ["\u751F\u83DC\u6D17\u51C0\uFF0C\u6495\u6210\u5757"], ["wash the lettuce and tear it into pieces"])],
   frozen_broccoli: [
-    fin(["microwave"], 4, "微波西兰花", "microwave the broccoli", [`冷冻西兰花${MW} 4 分钟`], [`microwave the frozen broccoli ${MW_EN} 4 minutes`]),
-    fin(["stove"], 3, "焯西兰花", "blanch the broccoli", ["锅里水烧开，冷冻西兰花焯 3 分钟，捞出沥干"], ["blanch the frozen broccoli in boiling water for 3 minutes and drain"])
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u897F\u5170\u82B1", "microwave the broccoli", [`\u51B7\u51BB\u897F\u5170\u82B1${MW} 4 \u5206\u949F`], [`microwave the frozen broccoli ${MW_EN} 4 minutes`]),
+    fin(["stove"], 3, "\u712F\u897F\u5170\u82B1", "blanch the broccoli", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u897F\u5170\u82B1\u712F 3 \u5206\u949F\uFF0C\u635E\u51FA\u6CA5\u5E72"], ["blanch the frozen broccoli in boiling water for 3 minutes and drain"])
   ],
   bok_choy: [
-    fin(["stove"], 4, "炒上海青", "stir-fry the bok choy", ["上海青洗净切段", "锅里放{oil}，大火炒 3 到 4 分钟，加一点盐"], ["wash the bok choy and cut it into pieces", "stir-fry in {oil} over high heat for 3 to 4 minutes with a pinch of salt"])
+    fin(["stove"], 4, "\u7092\u4E0A\u6D77\u9752", "stir-fry the bok choy", ["\u4E0A\u6D77\u9752\u6D17\u51C0\u5207\u6BB5", "\u9505\u91CC\u653E{oil}\uFF0C\u5927\u706B\u7092 3 \u5230 4 \u5206\u949F\uFF0C\u52A0\u4E00\u70B9\u76D0"], ["wash the bok choy and cut it into pieces", "stir-fry in {oil} over high heat for 3 to 4 minutes with a pinch of salt"])
   ],
   frozen_green_beans: [
-    fin(["microwave"], 4, "微波四季豆", "microwave the green beans", [`冷冻四季豆${MW} 4 分钟，咬一根全软才算熟`], [`microwave the frozen green beans ${MW_EN} 4 minutes; they are done when one bites soft all through`]),
-    fin(["stove"], 5, "煮四季豆", "boil the green beans", ["锅里水烧开，冷冻四季豆煮 5 分钟到全软，沥干"], ["boil the frozen green beans for 5 minutes until soft all through, then drain"])
+    fin(["microwave"], 4, "\u5FAE\u6CE2\u56DB\u5B63\u8C46", "microwave the green beans", [`\u51B7\u51BB\u56DB\u5B63\u8C46${MW} 4 \u5206\u949F\uFF0C\u54AC\u4E00\u6839\u5168\u8F6F\u624D\u7B97\u719F`], [`microwave the frozen green beans ${MW_EN} 4 minutes; they are done when one bites soft all through`]),
+    fin(["stove"], 5, "\u716E\u56DB\u5B63\u8C46", "boil the green beans", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u56DB\u5B63\u8C46\u716E 5 \u5206\u949F\u5230\u5168\u8F6F\uFF0C\u6CA5\u5E72"], ["boil the frozen green beans for 5 minutes until soft all through, then drain"])
   ],
   frozen_spinach: [
-    fin(["microwave"], 3, "微波菠菜", "microwave the spinach", ["冷冻菠菜盖上微波高火 3 分钟", "挤干水"], ["microwave the frozen spinach, covered, on high for 3 minutes", "squeeze it dry"]),
-    fin(["stove"], 2, "焯菠菜", "blanch the spinach", ["锅里水烧开，冷冻菠菜煮 2 分钟", "捞出挤干水"], ["cook the frozen spinach in boiling water for 2 minutes", "drain and squeeze it dry"])
+    fin(["microwave"], 3, "\u5FAE\u6CE2\u83E0\u83DC", "microwave the spinach", ["\u51B7\u51BB\u83E0\u83DC\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B 3 \u5206\u949F", "\u6324\u5E72\u6C34"], ["microwave the frozen spinach, covered, on high for 3 minutes", "squeeze it dry"]),
+    fin(["stove"], 2, "\u712F\u83E0\u83DC", "blanch the spinach", ["\u9505\u91CC\u6C34\u70E7\u5F00\uFF0C\u51B7\u51BB\u83E0\u83DC\u716E 2 \u5206\u949F", "\u635E\u51FA\u6324\u5E72\u6C34"], ["cook the frozen spinach in boiling water for 2 minutes", "drain and squeeze it dry"])
   ],
-  tomato: [fin([], 1, "切番茄", "cut the tomato", ["番茄洗净切块"], ["wash the tomato and cut it into chunks"])],
-  cherry_tomato: [fin([], 1, "切小番茄", "halve the cherry tomatoes", ["小番茄洗净，对半切"], ["wash the cherry tomatoes and halve them"])],
-  cucumber: [fin([], 1, "切黄瓜", "slice the cucumber", ["黄瓜洗净切片"], ["wash the cucumber and slice it"])],
-  red_cabbage: [fin([], 2, "切紫甘蓝", "shred the cabbage", ["紫甘蓝切细丝"], ["shred the red cabbage finely"])],
-  lime: [fin([], 1, "切青柠", "cut the lime", ["青柠切块，吃时挤汁"], ["cut the lime into wedges to squeeze over"])],
+  tomato: [fin([], 1, "\u5207\u756A\u8304", "cut the tomato", ["\u756A\u8304\u6D17\u51C0\u5207\u5757"], ["wash the tomato and cut it into chunks"])],
+  cherry_tomato: [fin([], 1, "\u5207\u5C0F\u756A\u8304", "halve the cherry tomatoes", ["\u5C0F\u756A\u8304\u6D17\u51C0\uFF0C\u5BF9\u534A\u5207"], ["wash the cherry tomatoes and halve them"])],
+  cucumber: [fin([], 1, "\u5207\u9EC4\u74DC", "slice the cucumber", ["\u9EC4\u74DC\u6D17\u51C0\u5207\u7247"], ["wash the cucumber and slice it"])],
+  red_cabbage: [fin([], 2, "\u5207\u7D2B\u7518\u84DD", "shred the cabbage", ["\u7D2B\u7518\u84DD\u5207\u7EC6\u4E1D"], ["shred the red cabbage finely"])],
+  lime: [fin([], 1, "\u5207\u9752\u67E0", "cut the lime", ["\u9752\u67E0\u5207\u5757\uFF0C\u5403\u65F6\u6324\u6C41"], ["cut the lime into wedges to squeeze over"])],
   red_bell_pepper: [
-    fin(["stove"], 3, "炒彩椒", "stir-fry the pepper", ["红彩椒切条", "锅里放{oil}，炒 2 到 3 分钟，加一点盐"], ["cut the red pepper into strips", "stir-fry in {oil} for 2 to 3 minutes with a pinch of salt"])
+    fin(["stove"], 3, "\u7092\u5F69\u6912", "stir-fry the pepper", ["\u7EA2\u5F69\u6912\u5207\u6761", "\u9505\u91CC\u653E{oil}\uFF0C\u7092 2 \u5230 3 \u5206\u949F\uFF0C\u52A0\u4E00\u70B9\u76D0"], ["cut the red pepper into strips", "stir-fry in {oil} for 2 to 3 minutes with a pinch of salt"])
   ],
   green_pepper: [
-    fin(["stove"], 3, "炒青椒", "stir-fry the pepper", ["青椒切条", "锅里放{oil}，炒 2 到 3 分钟，加一点盐"], ["cut the green pepper into strips", "stir-fry in {oil} for 2 to 3 minutes with a pinch of salt"])
+    fin(["stove"], 3, "\u7092\u9752\u6912", "stir-fry the pepper", ["\u9752\u6912\u5207\u6761", "\u9505\u91CC\u653E{oil}\uFF0C\u7092 2 \u5230 3 \u5206\u949F\uFF0C\u52A0\u4E00\u70B9\u76D0"], ["cut the green pepper into strips", "stir-fry in {oil} for 2 to 3 minutes with a pinch of salt"])
   ],
   carrot: [
-    fin(["microwave"], 5, "微波胡萝卜", "microwave the carrot", [`胡萝卜切片，${MW} 5 分钟`], [`slice the carrot and microwave it ${MW_EN} 5 minutes`]),
-    fin(["stove"], 5, "煮胡萝卜", "boil the carrot", ["胡萝卜切片，开水煮 5 分钟到软，沥干"], ["slice the carrot and boil it for 5 minutes until soft, then drain"])
+    fin(["microwave"], 5, "\u5FAE\u6CE2\u80E1\u841D\u535C", "microwave the carrot", [`\u80E1\u841D\u535C\u5207\u7247\uFF0C${MW} 5 \u5206\u949F`], [`slice the carrot and microwave it ${MW_EN} 5 minutes`]),
+    fin(["stove"], 5, "\u716E\u80E1\u841D\u535C", "boil the carrot", ["\u80E1\u841D\u535C\u5207\u7247\uFF0C\u5F00\u6C34\u716E 5 \u5206\u949F\u5230\u8F6F\uFF0C\u6CA5\u5E72"], ["slice the carrot and boil it for 5 minutes until soft, then drain"])
   ],
   frozen_corn: [
-    fin(["microwave"], 2, "微波玉米粒", "microwave the corn", [`冷冻玉米粒${MW} 2 分钟`], [`microwave the frozen corn ${MW_EN} 2 minutes`]),
-    fin(["stove"], 3, "煮玉米粒", "boil the corn", ["冷冻玉米粒放进开水里煮 3 分钟，沥干"], ["boil the frozen corn for 3 minutes and drain"])
+    fin(["microwave"], 2, "\u5FAE\u6CE2\u7389\u7C73\u7C92", "microwave the corn", [`\u51B7\u51BB\u7389\u7C73\u7C92${MW} 2 \u5206\u949F`], [`microwave the frozen corn ${MW_EN} 2 minutes`]),
+    fin(["stove"], 3, "\u716E\u7389\u7C73\u7C92", "boil the corn", ["\u51B7\u51BB\u7389\u7C73\u7C92\u653E\u8FDB\u5F00\u6C34\u91CC\u716E 3 \u5206\u949F\uFF0C\u6CA5\u5E72"], ["boil the frozen corn for 3 minutes and drain"])
   ],
   pumpkin: [
-    fin(["microwave"], 6, "微波南瓜", "microwave the pumpkin", [`南瓜切块，${MW} 6 分钟到筷子能扎透`], [`cut the pumpkin into chunks and microwave ${MW_EN} 6 minutes, until a chopstick goes through`]),
-    fin(["stove"], 10, "煮南瓜", "boil the pumpkin", ["南瓜切块，开水煮 10 分钟到筷子能扎透，沥干"], ["cut the pumpkin into chunks and boil for 10 minutes until a chopstick goes through, then drain"])
+    fin(["microwave"], 6, "\u5FAE\u6CE2\u5357\u74DC", "microwave the pumpkin", [`\u5357\u74DC\u5207\u5757\uFF0C${MW} 6 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F`], [`cut the pumpkin into chunks and microwave ${MW_EN} 6 minutes, until a chopstick goes through`]),
+    fin(["stove"], 10, "\u716E\u5357\u74DC", "boil the pumpkin", ["\u5357\u74DC\u5207\u5757\uFF0C\u5F00\u6C34\u716E 10 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F\uFF0C\u6CA5\u5E72"], ["cut the pumpkin into chunks and boil for 10 minutes until a chopstick goes through, then drain"])
   ],
   frozen_edamame: [
-    fin(["microwave"], 3, "微波毛豆", "microwave the edamame", [`冷冻毛豆仁${MW} 3 分钟`], [`microwave the frozen edamame ${MW_EN} 3 minutes`]),
-    fin(["stove"], 4, "煮毛豆", "boil the edamame", ["冷冻毛豆仁放进开水里煮 4 分钟，沥干"], ["boil the frozen edamame for 4 minutes and drain"])
+    fin(["microwave"], 3, "\u5FAE\u6CE2\u6BDB\u8C46", "microwave the edamame", [`\u51B7\u51BB\u6BDB\u8C46\u4EC1${MW} 3 \u5206\u949F`], [`microwave the frozen edamame ${MW_EN} 3 minutes`]),
+    fin(["stove"], 4, "\u716E\u6BDB\u8C46", "boil the edamame", ["\u51B7\u51BB\u6BDB\u8C46\u4EC1\u653E\u8FDB\u5F00\u6C34\u91CC\u716E 4 \u5206\u949F\uFF0C\u6CA5\u5E72"], ["boil the frozen edamame for 4 minutes and drain"])
   ],
   frozen_peas: [
-    fin(["microwave"], 2, "微波豌豆", "microwave the peas", [`冷冻豌豆${MW} 2 分钟`], [`microwave the frozen peas ${MW_EN} 2 minutes`]),
-    fin(["stove"], 3, "煮豌豆", "boil the peas", ["冷冻豌豆放进开水里煮 3 分钟，沥干"], ["boil the frozen peas for 3 minutes and drain"])
+    fin(["microwave"], 2, "\u5FAE\u6CE2\u8C4C\u8C46", "microwave the peas", [`\u51B7\u51BB\u8C4C\u8C46${MW} 2 \u5206\u949F`], [`microwave the frozen peas ${MW_EN} 2 minutes`]),
+    fin(["stove"], 3, "\u716E\u8C4C\u8C46", "boil the peas", ["\u51B7\u51BB\u8C4C\u8C46\u653E\u8FDB\u5F00\u6C34\u91CC\u716E 3 \u5206\u949F\uFF0C\u6CA5\u5E72"], ["boil the frozen peas for 3 minutes and drain"])
   ],
-  sesame_seeds: [fin([], 1, "撒芝麻", "scatter the sesame", ["吃时撒上芝麻"], ["scatter the sesame seeds over at the table"])],
-  corn_tortilla: tortilla("玉米饼皮", "corn tortillas"),
-  whole_wheat_tortilla: tortilla("全麦卷饼皮", "whole-wheat tortillas"),
+  sesame_seeds: [fin([], 1, "\u6492\u829D\u9EBB", "scatter the sesame", ["\u5403\u65F6\u6492\u4E0A\u829D\u9EBB"], ["scatter the sesame seeds over at the table"])],
+  corn_tortilla: tortilla("\u7389\u7C73\u997C\u76AE", "corn tortillas"),
+  whole_wheat_tortilla: tortilla("\u5168\u9EA6\u5377\u997C\u76AE", "whole-wheat tortillas"),
   whole_wheat_pita: [
-    fin(["stove"], 2, "热口袋饼", "warm the pita", ["口袋饼放进不放油的平底锅，每面热 1 分钟", "从边上切开成口袋"], ["warm the pita in a dry frying pan, 1 minute a side", "cut it open along the edge"])
+    fin(["stove"], 2, "\u70ED\u53E3\u888B\u997C", "warm the pita", ["\u53E3\u888B\u997C\u653E\u8FDB\u4E0D\u653E\u6CB9\u7684\u5E73\u5E95\u9505\uFF0C\u6BCF\u9762\u70ED 1 \u5206\u949F", "\u4ECE\u8FB9\u4E0A\u5207\u5F00\u6210\u53E3\u888B"], ["warm the pita in a dry frying pan, 1 minute a side", "cut it open along the edge"])
   ],
-  whole_wheat_toast: toast("全麦吐司", "whole-wheat bread"),
-  white_toast: toast("白吐司", "white bread"),
+  whole_wheat_toast: toast("\u5168\u9EA6\u5410\u53F8", "whole-wheat bread"),
+  white_toast: toast("\u767D\u5410\u53F8", "white bread"),
   fresh_noodles: [
-    fin(["stove"], 4, "煮鲜面条", "boil the noodles", ["一锅水烧开，鲜面条下锅煮 3 到 4 分钟到软", "捞出沥干"], ["bring a pot of water to a boil and cook the fresh noodles 3 to 4 minutes until tender", "drain"])
+    fin(["stove"], 4, "\u716E\u9C9C\u9762\u6761", "boil the noodles", ["\u4E00\u9505\u6C34\u70E7\u5F00\uFF0C\u9C9C\u9762\u6761\u4E0B\u9505\u716E 3 \u5230 4 \u5206\u949F\u5230\u8F6F", "\u635E\u51FA\u6CA5\u5E72"], ["bring a pot of water to a boil and cook the fresh noodles 3 to 4 minutes until tender", "drain"])
   ],
   steamed_bun: [
-    fin(["steamer"], 10, "蒸馒头", "steam the bun", ["馒头上锅蒸 10 分钟到热透"], ["steam the bun for 10 minutes until hot through"]),
-    fin(["microwave"], 1, "热馒头", "warm the bun", ["馒头洒一点水，盖上微波高火 1 分钟到热透"], ["sprinkle the bun with water and microwave it, covered, on high for 1 minute until hot through"])
+    fin(["steamer"], 10, "\u84B8\u9992\u5934", "steam the bun", ["\u9992\u5934\u4E0A\u9505\u84B8 10 \u5206\u949F\u5230\u70ED\u900F"], ["steam the bun for 10 minutes until hot through"]),
+    fin(["microwave"], 1, "\u70ED\u9992\u5934", "warm the bun", ["\u9992\u5934\u6D12\u4E00\u70B9\u6C34\uFF0C\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B 1 \u5206\u949F\u5230\u70ED\u900F"], ["sprinkle the bun with water and microwave it, covered, on high for 1 minute until hot through"])
   ]
 };
 function tortilla(zh3, en) {
   return [
-    fin(["stove"], 2, "热饼皮", "warm the tortillas", [`${zh3}放进不放油的平底锅，每面热 30 秒`], [`warm the ${en} in a dry frying pan, 30 seconds a side`]),
-    fin(["microwave"], 1, "热饼皮", "warm the tortillas", [`${zh3}用湿厨房纸包住，微波高火 30 秒`], [`wrap the ${en} in a damp paper towel and microwave on high for 30 seconds`])
+    fin(["stove"], 2, "\u70ED\u997C\u76AE", "warm the tortillas", [`${zh3}\u653E\u8FDB\u4E0D\u653E\u6CB9\u7684\u5E73\u5E95\u9505\uFF0C\u6BCF\u9762\u70ED 30 \u79D2`], [`warm the ${en} in a dry frying pan, 30 seconds a side`]),
+    fin(["microwave"], 1, "\u70ED\u997C\u76AE", "warm the tortillas", [`${zh3}\u7528\u6E7F\u53A8\u623F\u7EB8\u5305\u4F4F\uFF0C\u5FAE\u6CE2\u9AD8\u706B 30 \u79D2`], [`wrap the ${en} in a damp paper towel and microwave on high for 30 seconds`])
   ];
 }
 function toast(zh3, en) {
   return [
-    fin(["toaster"], 2, "烤吐司", "toast the bread", [`${zh3}放进烤面包机烤到微黄`], [`toast the ${en} until golden`]),
-    fin(["stove"], 2, "煎吐司", "toast the bread", [`${zh3}放进不放油的平底锅，每面煎 1 分钟到微黄`], [`toast the ${en} in a dry frying pan, 1 minute a side until golden`])
+    fin(["toaster"], 2, "\u70E4\u5410\u53F8", "toast the bread", [`${zh3}\u653E\u8FDB\u70E4\u9762\u5305\u673A\u70E4\u5230\u5FAE\u9EC4`], [`toast the ${en} until golden`]),
+    fin(["stove"], 2, "\u714E\u5410\u53F8", "toast the bread", [`${zh3}\u653E\u8FDB\u4E0D\u653E\u6CB9\u7684\u5E73\u5E95\u9505\uFF0C\u6BCF\u9762\u714E 1 \u5206\u949F\u5230\u5FAE\u9EC4`], [`toast the ${en} in a dry frying pan, 1 minute a side until golden`])
   ];
 }
-var LEAFY = /菜|叶|菠|苋|芥|青$/;
-var ROOT = /薯|萝卜|瓜|芋|藕|山药|土豆/;
+var LEAFY = /\u83DC|\u53F6|\u83E0|\u82CB|\u82A5|\u9752$/;
+var ROOT = /\u85AF|\u841D\u535C|\u74DC|\u828B|\u85D5|\u5C71\u836F|\u571F\u8C46/;
 function fallbackFinish(food, name) {
   const { zh: zh3, en } = name;
   if (food.roles.includes("staple")) {
     return [
-      fin(["microwave"], 2, `热${zh3}`, `warm the ${en}`, [`${zh3}洒一点水，盖上微波高火 2 分钟到热透`], [`sprinkle the ${en} with water and microwave it, covered, on high for 2 minutes until hot through`]),
-      fin(["stove"], 3, `热${zh3}`, `warm the ${en}`, [`${zh3}放进锅里加一点水，盖上中小火热 3 分钟`], [`warm the ${en} in a covered pan with a splash of water over medium-low for 3 minutes`])
+      fin(["microwave"], 2, `\u70ED${zh3}`, `warm the ${en}`, [`${zh3}\u6D12\u4E00\u70B9\u6C34\uFF0C\u76D6\u4E0A\u5FAE\u6CE2\u9AD8\u706B 2 \u5206\u949F\u5230\u70ED\u900F`], [`sprinkle the ${en} with water and microwave it, covered, on high for 2 minutes until hot through`]),
+      fin(["stove"], 3, `\u70ED${zh3}`, `warm the ${en}`, [`${zh3}\u653E\u8FDB\u9505\u91CC\u52A0\u4E00\u70B9\u6C34\uFF0C\u76D6\u4E0A\u4E2D\u5C0F\u706B\u70ED 3 \u5206\u949F`], [`warm the ${en} in a covered pan with a splash of water over medium-low for 3 minutes`])
     ];
   }
   if (food.category === "frozen") {
     return [
-      fin(["microwave"], 3, `微波${zh3}`, `microwave the ${en}`, [`${zh3}${MW} 3 分钟`], [`microwave the ${en} ${MW_EN} 3 minutes`]),
-      fin(["stove"], 4, `煮${zh3}`, `boil the ${en}`, [`${zh3}放进开水里煮 4 分钟，沥干`], [`boil the ${en} for 4 minutes and drain`])
+      fin(["microwave"], 3, `\u5FAE\u6CE2${zh3}`, `microwave the ${en}`, [`${zh3}${MW} 3 \u5206\u949F`], [`microwave the ${en} ${MW_EN} 3 minutes`]),
+      fin(["stove"], 4, `\u716E${zh3}`, `boil the ${en}`, [`${zh3}\u653E\u8FDB\u5F00\u6C34\u91CC\u716E 4 \u5206\u949F\uFF0C\u6CA5\u5E72`], [`boil the ${en} for 4 minutes and drain`])
     ];
   }
   if (food.category === "produce" && LEAFY.test(food.zh)) {
-    return [fin(["stove"], 3, `炒${zh3}`, `stir-fry the ${en}`, [`${zh3}洗净切段`, "锅里放{oil}，大火炒 2 到 3 分钟，加一点盐"], [`wash the ${en} and cut it into pieces`, "stir-fry in {oil} over high heat for 2 to 3 minutes with a pinch of salt"])];
+    return [fin(["stove"], 3, `\u7092${zh3}`, `stir-fry the ${en}`, [`${zh3}\u6D17\u51C0\u5207\u6BB5`, "\u9505\u91CC\u653E{oil}\uFF0C\u5927\u706B\u7092 2 \u5230 3 \u5206\u949F\uFF0C\u52A0\u4E00\u70B9\u76D0"], [`wash the ${en} and cut it into pieces`, "stir-fry in {oil} over high heat for 2 to 3 minutes with a pinch of salt"])];
   }
   if (food.category === "produce" && ROOT.test(food.zh)) {
     return [
-      fin(["microwave"], 5, `微波${zh3}`, `microwave the ${en}`, [`${zh3}切块，${MW} 5 分钟到筷子能扎透`], [`cut the ${en} into chunks and microwave ${MW_EN} 5 minutes, until a chopstick goes through`]),
-      fin(["stove"], 8, `煮${zh3}`, `boil the ${en}`, [`${zh3}切块，开水煮 8 分钟到筷子能扎透，沥干`], [`cut the ${en} into chunks and boil for 8 minutes until a chopstick goes through, then drain`])
+      fin(["microwave"], 5, `\u5FAE\u6CE2${zh3}`, `microwave the ${en}`, [`${zh3}\u5207\u5757\uFF0C${MW} 5 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F`], [`cut the ${en} into chunks and microwave ${MW_EN} 5 minutes, until a chopstick goes through`]),
+      fin(["stove"], 8, `\u716E${zh3}`, `boil the ${en}`, [`${zh3}\u5207\u5757\uFF0C\u5F00\u6C34\u716E 8 \u5206\u949F\u5230\u7B77\u5B50\u80FD\u624E\u900F\uFF0C\u6CA5\u5E72`], [`cut the ${en} into chunks and boil for 8 minutes until a chopstick goes through, then drain`])
     ];
   }
-  return [fin([], 2, `切${zh3}`, `cut the ${en}`, [`${zh3}洗净切好`], [`wash and cut the ${en}`])];
+  return [fin([], 2, `\u5207${zh3}`, `cut the ${en}`, [`${zh3}\u6D17\u51C0\u5207\u597D`], [`wash and cut the ${en}`])];
 }
 
 // src/cooking/finish/finishing.ts
@@ -13248,7 +13214,7 @@ function pickFinish(finish, kitchen) {
 }
 function foodWord(food, zh3) {
   if (zh3)
-    return food.zh.replace(/（[^）]*）$/, "");
+    return food.zh.replace(/\uFF08[^\uFF09]*\uFF09$/, "");
   return food.en || food.aliases.find((a) => /^[\x20-\x7e]+$/.test(a)) || food.id.replace(/_/g, " ");
 }
 function reheatStep(opts) {
@@ -13294,12 +13260,12 @@ function dishPart(ctx, id) {
   return { finish, foods, home, oil: d.ingredients.find((l) => l.cookingOil)?.food ?? null };
 }
 function sentence(ctx, f, oil) {
-  const clauses = (ctx.zh ? f.steps : f.stepsEn).map((s) => s.replace(/\{oil\}/g, oil).replace(/[。.，,；;\s]+$/, ""));
-  return ctx.zh ? `${clauses.join("，")}。` : `${upper(clauses.join(", "))}.`;
+  const clauses = (ctx.zh ? f.steps : f.stepsEn).map((s) => s.replace(/\{oil\}/g, oil).replace(/[\u3002.\uFF0C,\uFF1B;\s]+$/, ""));
+  return ctx.zh ? `${clauses.join("\uFF0C")}\u3002` : `${upper(clauses.join(", "))}.`;
 }
 function merge(ctx, a, b) {
-  const head = a.replace(/[。.]$/, "");
-  return ctx.zh ? `${head}；${b}` : `${head}; ${lower(b)}`;
+  const head = a.replace(/[\u3002.]$/, "");
+  return ctx.zh ? `${head}\uFF1B${b}` : `${head}; ${lower(b)}`;
 }
 function finishingFor(view, profile, language) {
   if (!eatsBox(view) || !view.pot)
@@ -13388,9 +13354,9 @@ function finishingFor(view, profile, language) {
   if (text.includes("{oil}"))
     home.push(oil);
   const carries = (id) => parts.some((p) => p.home.includes(id));
-  if (text.includes("盐") || carries(SALT))
+  if (text.includes("\u76D0") || carries(SALT))
     home.push(nameOf(ctx, SALT));
-  if (text.includes("黑胡椒") || carries(PEPPER))
+  if (text.includes("\u9ED1\u80E1\u6912") || carries(PEPPER))
     home.push(nameOf(ctx, PEPPER));
   const seen = new Set;
   const needOut = [...need2, ...home].map((n) => zh3 ? n : upper(n)).filter((n) => !seen.has(n) && !!seen.add(n));
@@ -13450,7 +13416,7 @@ function dayPlansFromSolved(plan, draft, lib, start) {
       breakfast: dishMeal(b, d?.breakfast ?? "", b?.activeMin ?? 0, solved.meals.breakfast.lines),
       lunch: main(d?.lunch.main, solved.meals.lunch.lines),
       dinner: main(d?.dinner.main, solved.meals.dinner.lines),
-      snack: extra.length ? made(names.join(zh3() ? "、" : ", "), names.join(" "), "", 0, extra) : { mode: "skip" }
+      snack: extra.length ? made(names.join(zh3() ? "\u3001" : ", "), names.join(" "), "", 0, extra) : { mode: "skip" }
     };
   });
   if (!plan.prepDinner || !draft.prepDinner)
@@ -13650,7 +13616,7 @@ function tonightNotes(state, today, language, region = "other") {
 }
 
 // src/cooking/nutrition/food-overrides.ts
-import { join as join5 } from "node:path";
+import { join as join5 } from "path";
 var OVERRIDES_VERSION = 1;
 var NUTRIENT_KEYS = ["kcal", "protein", "fat", "carbs", "sodium"];
 function foodOverridesPath(root = dataDir()) {
@@ -14420,7 +14386,7 @@ function explain(r, lib, menu, ctx, pinned) {
               uses.push(`${pickName(d.day, slot)} ${Math.round(g3)} g`);
           }
         });
-        const pack = line2?.buy.by === "pack" ? `${line2.buy.count} × ${line2.buy.packG} g` : "";
+        const pack = line2?.buy.by === "pack" ? `${line2.buy.count} \xD7 ${line2.buy.packG} g` : "";
         const takers = portions ? mainsUsing(portions, others, food, lib).map((t2) => `${t2.id} ${t2.grams}`) : [];
         const name = f ? `${shownName(f)} (${food})` : food;
         return `${name}: bought as ${pack}, ${Math.round(p.over ?? 0)} g left that no breakfast, staple or side the program can add uses up${uses.length ? `; the picks using it: ${uses.join(", ")}` : ""}. Change those picks${takers.length ? `, or pick another main that uses the rest (a meal's share: ${list4(takers)})` : ""}.`;
@@ -14580,7 +14546,7 @@ var PACK_MIN = 10;
 var MAX_STEP_MIN = 240;
 var MAX_PREP_STEPS = 40;
 var isRecord = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
-var LEADING_NUMBER = /^\s*(?:step\s*\d+\s*[:.：]|第\s*\d+\s*步\s*[:：]?|\d+\s*[.)、:：])\s*/i;
+var LEADING_NUMBER = /^\s*(?:step\s*\d+\s*[:.\uFF1A]|\u7B2C\s*\d+\s*\u6B65\s*[:\uFF1A]?|\d+\s*[.)\u3001:\uFF1A])\s*/i;
 function idOf(raw) {
   if (typeof raw === "number" && Number.isFinite(raw))
     return String(raw);
@@ -14947,7 +14913,7 @@ function editedPicks(before, after, picks) {
 }
 var SLOT_ORDER = { breakfast: 0, lunch: 1, dinner: 2, fruit: 3 };
 var byMeal = (a, b) => a.day - b.day || SLOT_ORDER[a.slot] - SLOT_ORDER[b.slot];
-var shortName = (name) => name.replace(/（[^）]*）$/, "");
+var shortName = (name) => name.replace(/\uFF08[^\uFF09]*\uFF09$/, "");
 function refName2(lib, id) {
   const d = lib.dish(id) ?? lib.stored(id);
   if (d)
@@ -14999,7 +14965,7 @@ function mealWords(draft, lib, day, slot) {
   if (slot === "breakfast")
     return draft.days[day - 1]?.breakfast ? refName2(lib, draft.days[day - 1]?.breakfast) : "";
   if (slot === "fruit")
-    return (draft.days[day - 1]?.fruit ?? []).map((f) => refName2(lib, f)).join("、");
+    return (draft.days[day - 1]?.fruit ?? []).map((f) => refName2(lib, f)).join("\u3001");
   const meal = draftMeal(draft, day, slot);
   if (!meal)
     return "";
@@ -15040,7 +15006,7 @@ function redraft(draft, asked, ctx, before) {
 }
 
 // src/cooking/state.ts
-import { join as join6 } from "node:path";
+import { join as join6 } from "path";
 
 // src/cooking/region.ts
 var CN_ZONES = new Set([
@@ -15909,7 +15875,7 @@ function packNote(item, pack) {
   const head2 = pack.frozen ? t("meals.pack.keepFrozen") : item.freezeOnArrival ? t("meals.pack.freeze") : keepsLabel(pack.onHand && pack.have === undefined ? "pantry" : item.keeps);
   if (!pack.leftover)
     return head2;
-  return `${head2} · ${t("meals.pack.leftover", { grams: pack.leftover.grams, weekday: weekdayName(pack.leftover.useBy) })}`;
+  return `${head2} \xB7 ${t("meals.pack.leftover", { grams: pack.leftover.grams, weekday: weekdayName(pack.leftover.useBy) })}`;
 }
 
 // src/cooking/ops.ts
@@ -15944,28 +15910,28 @@ var sauceLabel = (id) => {
   return s ? isZh() ? s.name : s.nameEn : id;
 };
 var partLabel = (part) => isZh() ? translate(getLocale(), `meals.draft.part.${part}`) : part;
-var goalLabelText = (goal) => isZh() ? goal === "cut" ? "减脂" : goal === "gain" ? "增肌" : "维持" : goal;
-var workLabelText = (work) => isZh() ? work === "sedentary" ? "久坐" : work === "standing" ? "站立" : "体力劳动" : work;
-var trainTimeLabelText = (time) => isZh() ? time === "morning" ? "早晨" : time === "midday" ? "中午" : time === "evening" ? "晚上" : "无" : time;
-var inventoryPlaceLabel = (place) => isZh() ? place === "freezer" ? "冷冻" : place === "fridge" ? "冷藏" : "常温干货与调味" : place === "freezer" ? "Freezer" : place === "fridge" ? "Fridge" : "Pantry";
-var effortLabelText = (effort) => isZh() ? effort === "simple" ? "简易" : "家常" : effort;
+var goalLabelText = (goal) => isZh() ? goal === "cut" ? "\u51CF\u8102" : goal === "gain" ? "\u589E\u808C" : "\u7EF4\u6301" : goal;
+var workLabelText = (work) => isZh() ? work === "sedentary" ? "\u4E45\u5750" : work === "standing" ? "\u7AD9\u7ACB" : "\u4F53\u529B\u52B3\u52A8" : work;
+var trainTimeLabelText = (time) => isZh() ? time === "morning" ? "\u65E9\u6668" : time === "midday" ? "\u4E2D\u5348" : time === "evening" ? "\u665A\u4E0A" : "\u65E0" : time;
+var inventoryPlaceLabel = (place) => isZh() ? place === "freezer" ? "\u51B7\u51BB" : place === "fridge" ? "\u51B7\u85CF" : "\u5E38\u6E29\u5E72\u8D27\u4E0E\u8C03\u5473" : place === "freezer" ? "Freezer" : place === "fridge" ? "Fridge" : "Pantry";
+var effortLabelText = (effort) => isZh() ? effort === "simple" ? "\u7B80\u6613" : "\u5BB6\u5E38" : effort;
 var formatWeightLogZh = (log) => {
   if (log.length === 0)
     return null;
   const latest = log[log.length - 1];
   if (log.length === 1)
-    return `${latest.kg.toFixed(1)} kg（${latest.date}）`;
+    return `${latest.kg.toFixed(1)} kg\uFF08${latest.date}\uFF09`;
   const recent = log.slice(-7);
   const avg = recent.reduce((s, e) => s + e.kg, 0) / recent.length;
   const diff = latest.kg - avg;
   const sign = diff >= 0 ? "+" : "";
-  return `${latest.kg.toFixed(1)} kg（${latest.date}，近 ${recent.length} 次均值 ${avg.toFixed(1)} kg，${sign}${diff.toFixed(1)} kg）`;
+  return `${latest.kg.toFixed(1)} kg\uFF08${latest.date}\uFF0C\u8FD1 ${recent.length} \u6B21\u5747\u503C ${avg.toFixed(1)} kg\uFF0C${sign}${diff.toFixed(1)} kg\uFF09`;
 };
 var equipLabel = (eq) => {
   if (!isZh())
     return eq;
   if (eq === "thermometer")
-    return "温度计";
+    return "\u6E29\u5EA6\u8BA1";
   const tr = translate(getLocale(), `meals.equipment.${eq}`);
   return tr.startsWith("meals.equipment.") ? eq : tr;
 };
@@ -15981,10 +15947,10 @@ function targetsArithmetic(targets) {
   const rsFatFloor = Math.round(targets.rest.fatFloor);
   const rsCarbFloor = Math.round(targets.rest.carbFloor);
   if (isZh()) {
-    return `基础代谢 ${bmr}（${method}）→ TDEE ${tdee} → 日均目标 ${week} kcal
-` + `  训练日：${targets.training.kcal} kcal | 蛋白质 ${targets.training.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.training.fat}g（下限 ${trFatFloor}g）| 碳水参考 ${targets.training.carbs}g（下限 ${trCarbFloor}g）
-` + `  休息日：${targets.rest.kcal} kcal | 蛋白质 ${targets.rest.protein}g（下限 ${pFloor}g，上限 ${pCap}g）| 脂肪参考 ${targets.rest.fat}g（下限 ${rsFatFloor}g）| 碳水参考 ${targets.rest.carbs}g（下限 ${rsCarbFloor}g）
-` + `  钠上限：≤ 2000 mg/天（软目标 ≤ 1800 mg）`;
+    return `\u57FA\u7840\u4EE3\u8C22 ${bmr}\uFF08${method}\uFF09\u2192 TDEE ${tdee} \u2192 \u65E5\u5747\u76EE\u6807 ${week} kcal
+` + `  \u8BAD\u7EC3\u65E5\uFF1A${targets.training.kcal} kcal | \u86CB\u767D\u8D28 ${targets.training.protein}g\uFF08\u4E0B\u9650 ${pFloor}g\uFF0C\u4E0A\u9650 ${pCap}g\uFF09| \u8102\u80AA\u53C2\u8003 ${targets.training.fat}g\uFF08\u4E0B\u9650 ${trFatFloor}g\uFF09| \u78B3\u6C34\u53C2\u8003 ${targets.training.carbs}g\uFF08\u4E0B\u9650 ${trCarbFloor}g\uFF09
+` + `  \u4F11\u606F\u65E5\uFF1A${targets.rest.kcal} kcal | \u86CB\u767D\u8D28 ${targets.rest.protein}g\uFF08\u4E0B\u9650 ${pFloor}g\uFF0C\u4E0A\u9650 ${pCap}g\uFF09| \u8102\u80AA\u53C2\u8003 ${targets.rest.fat}g\uFF08\u4E0B\u9650 ${rsFatFloor}g\uFF09| \u78B3\u6C34\u53C2\u8003 ${targets.rest.carbs}g\uFF08\u4E0B\u9650 ${rsCarbFloor}g\uFF09
+` + `  \u94A0\u4E0A\u9650\uFF1A\u2264 2000 mg/\u5929\uFF08\u8F6F\u76EE\u6807 \u2264 1800 mg\uFF09`;
   }
   return `BMR ${bmr} (${method}) -> TDEE ${tdee} -> target ${week} kcal/day avg
 ` + `  Training: ${targets.training.kcal} kcal | P ${targets.training.protein}g (floor ${pFloor}g, cap ${pCap}g) | F guide ${targets.training.fat}g (floor ${trFatFloor}g) | C guide ${targets.training.carbs}g (floor ${trCarbFloor}g)
@@ -15994,24 +15960,24 @@ function targetsArithmetic(targets) {
 async function showProfile(root = dataDir()) {
   const ctx = await loadContext(root);
   if (!ctx.health) {
-    return ok({ profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 }, isZh() ? "尚未设置健康档案。请先设置性别、年龄、身高、体重、活动量、训练日、训练时间与目标。" : "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.");
+    return ok({ profile: null, prefs: ctx.prefs, targets: null, sodiumMaxMg: 2000 }, isZh() ? "\u5C1A\u672A\u8BBE\u7F6E\u5065\u5EB7\u6863\u6848\u3002\u8BF7\u5148\u8BBE\u7F6E\u6027\u522B\u3001\u5E74\u9F84\u3001\u8EAB\u9AD8\u3001\u4F53\u91CD\u3001\u6D3B\u52A8\u91CF\u3001\u8BAD\u7EC3\u65E5\u3001\u8BAD\u7EC3\u65F6\u95F4\u4E0E\u76EE\u6807\u3002" : "No health profile set yet. Set sex, age, heightCm, weightKg, work, trainingDays, trainingTime, and goal first.");
   }
   const legacy = toLegacyProfile(ctx.health, ctx.prefs);
   const summary = ctx.targets ? targetsSummary(ctx.targets, legacy) : null;
   const trend = isZh() ? formatWeightLogZh(ctx.health.weightLog) : weightTrendText(ctx.health.weightLog);
   const lines2 = isZh() ? [
-    `档案：${ctx.health.sex === "m" ? "男" : "女"}，${ctx.health.age}岁，${ctx.health.heightCm}cm，${ctx.health.weightKg}kg` + (ctx.health.bodyFatPct !== undefined ? `，体脂 ${ctx.health.bodyFatPct}%` : "") + (ctx.health.waistCm !== undefined ? `，腰围 ${ctx.health.waistCm}cm` : ""),
-    `目标：${goalLabelText(ctx.health.goal)} | 活动：${workLabelText(ctx.health.work)} | 训练日：${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "无"}（${trainTimeLabelText(ctx.health.trainingTime)}）`,
-    ...trend ? [`体重记录：${trend}`] : [],
-    `烹饪：${ctx.prefs.people} 人，难度=${effortLabelText(ctx.prefs.effort)}，餐盒=${ctx.prefs.boxes ? "是" : "否"}，灶眼=${ctx.prefs.burners}，地区=${ctx.prefs.region}`,
-    `厨具：${ctx.prefs.kitchen.map(equipLabel).join("、")}`,
-    ...ctx.prefs.cookingOil ? [`烹饪油：${foodLabel(ctx.prefs.cookingOil)}`] : [],
-    ...ctx.prefs.preferredStaples?.length ? [`偏好主食：${ctx.prefs.preferredStaples.join("、")}`] : [],
-    ...ctx.prefs.dislikes.length ? [`忌口：${ctx.prefs.dislikes.join("、")}`] : [],
-    ...ctx.prefs.unavailable.length ? [`买不到：${ctx.prefs.unavailable.join("、")}`] : [],
-    ...ctx.prefs.cookSlots.length ? [`备餐时段：${ctx.prefs.cookSlots.map((s) => `第${s.weekday}天 ${partLabel(s.part)}`).join("，")}`] : [],
-    ...ctx.targets ? [`营养目标：${targetsArithmetic(ctx.targets)}`] : [],
-    ...summary?.warning ? [`提示：${summary.warning}`] : []
+    `\u6863\u6848\uFF1A${ctx.health.sex === "m" ? "\u7537" : "\u5973"}\uFF0C${ctx.health.age}\u5C81\uFF0C${ctx.health.heightCm}cm\uFF0C${ctx.health.weightKg}kg` + (ctx.health.bodyFatPct !== undefined ? `\uFF0C\u4F53\u8102 ${ctx.health.bodyFatPct}%` : "") + (ctx.health.waistCm !== undefined ? `\uFF0C\u8170\u56F4 ${ctx.health.waistCm}cm` : ""),
+    `\u76EE\u6807\uFF1A${goalLabelText(ctx.health.goal)} | \u6D3B\u52A8\uFF1A${workLabelText(ctx.health.work)} | \u8BAD\u7EC3\u65E5\uFF1A${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "\u65E0"}\uFF08${trainTimeLabelText(ctx.health.trainingTime)}\uFF09`,
+    ...trend ? [`\u4F53\u91CD\u8BB0\u5F55\uFF1A${trend}`] : [],
+    `\u70F9\u996A\uFF1A${ctx.prefs.people} \u4EBA\uFF0C\u96BE\u5EA6=${effortLabelText(ctx.prefs.effort)}\uFF0C\u9910\u76D2=${ctx.prefs.boxes ? "\u662F" : "\u5426"}\uFF0C\u7076\u773C=${ctx.prefs.burners}\uFF0C\u5730\u533A=${ctx.prefs.region}`,
+    `\u53A8\u5177\uFF1A${ctx.prefs.kitchen.map(equipLabel).join("\u3001")}`,
+    ...ctx.prefs.cookingOil ? [`\u70F9\u996A\u6CB9\uFF1A${foodLabel(ctx.prefs.cookingOil)}`] : [],
+    ...ctx.prefs.preferredStaples?.length ? [`\u504F\u597D\u4E3B\u98DF\uFF1A${ctx.prefs.preferredStaples.join("\u3001")}`] : [],
+    ...ctx.prefs.dislikes.length ? [`\u5FCC\u53E3\uFF1A${ctx.prefs.dislikes.join("\u3001")}`] : [],
+    ...ctx.prefs.unavailable.length ? [`\u4E70\u4E0D\u5230\uFF1A${ctx.prefs.unavailable.join("\u3001")}`] : [],
+    ...ctx.prefs.cookSlots.length ? [`\u5907\u9910\u65F6\u6BB5\uFF1A${ctx.prefs.cookSlots.map((s) => `\u7B2C${s.weekday}\u5929 ${partLabel(s.part)}`).join("\uFF0C")}`] : [],
+    ...ctx.targets ? [`\u8425\u517B\u76EE\u6807\uFF1A${targetsArithmetic(ctx.targets)}`] : [],
+    ...summary?.warning ? [`\u63D0\u793A\uFF1A${summary.warning}`] : []
   ] : [
     `Profile: ${ctx.health.sex === "m" ? "Male" : "Female"}, ${ctx.health.age}y, ${ctx.health.heightCm}cm, ${ctx.health.weightKg}kg` + (ctx.health.bodyFatPct !== undefined ? `, ${ctx.health.bodyFatPct}% BF` : "") + (ctx.health.waistCm !== undefined ? `, waist ${ctx.health.waistCm}cm` : ""),
     `Goal: ${ctx.health.goal} | Work: ${ctx.health.work} | Training days: ${ctx.health.trainingDays.length ? ctx.health.trainingDays.join(",") : "none"} (${ctx.health.trainingTime})`,
@@ -16256,7 +16222,7 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
   if (!ctx.health && !healthTouched) {
     await saveCookingPrefs(nextPrefs, root);
     const lines3 = [
-      isZh() ? "已保存烹饪偏好（尚未建立健康档案；请提供性别、年龄、身高、体重以计算营养目标）。" : "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
+      isZh() ? "\u5DF2\u4FDD\u5B58\u70F9\u996A\u504F\u597D\uFF08\u5C1A\u672A\u5EFA\u7ACB\u5065\u5EB7\u6863\u6848\uFF1B\u8BF7\u63D0\u4F9B\u6027\u522B\u3001\u5E74\u9F84\u3001\u8EAB\u9AD8\u3001\u4F53\u91CD\u4EE5\u8BA1\u7B97\u8425\u517B\u76EE\u6807\uFF09\u3002" : "Saved cooking preferences (no health profile on file yet; provide sex, age, height, weight to set nutrition targets).",
       ...warnings
     ];
     return ok({ health: null, prefs: nextPrefs, targets: null, notes: warnings }, lines3.join(`
@@ -16290,9 +16256,9 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
           draft: filled.draft,
           updatedAt: now
         }, root);
-        notes.push(isZh() ? `待确认组件草稿已更新为 v${ctx.draft.version + 1}。` : `Pending component draft updated to v${ctx.draft.version + 1}.`);
+        notes.push(isZh() ? `\u5F85\u786E\u8BA4\u7EC4\u4EF6\u8349\u7A3F\u5DF2\u66F4\u65B0\u4E3A v${ctx.draft.version + 1}\u3002` : `Pending component draft updated to v${ctx.draft.version + 1}.`);
       } else {
-        notes.push(isZh() ? `待确认组件草稿在新档案下存在问题：${filled.problems.map((p) => p.message).join("；")}` : `Pending component draft has issues under new profile: ${filled.problems.map((p) => p.message).join("; ")}`);
+        notes.push(isZh() ? `\u5F85\u786E\u8BA4\u7EC4\u4EF6\u8349\u7A3F\u5728\u65B0\u6863\u6848\u4E0B\u5B58\u5728\u95EE\u9898\uFF1A${filled.problems.map((p) => p.message).join("\uFF1B")}` : `Pending component draft has issues under new profile: ${filled.problems.map((p) => p.message).join("; ")}`);
       }
     } else {
       const r = redraft(ctx.draft.draft, ctx.draft.picks, draftContext(legacy, targets, ctx.draft.startDate, ctx.draft.draft.days.length, nextLib), beforeLib);
@@ -16304,9 +16270,9 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
           draft: r.result.draft,
           updatedAt: now
         }, root);
-        notes.push(isZh() ? `待确认草稿已更新为 v${ctx.draft.version + 1}（调整了 ${r.changes.length} 餐）。` : `Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
+        notes.push(isZh() ? `\u5F85\u786E\u8BA4\u8349\u7A3F\u5DF2\u66F4\u65B0\u4E3A v${ctx.draft.version + 1}\uFF08\u8C03\u6574\u4E86 ${r.changes.length} \u9910\uFF09\u3002` : `Pending draft updated to v${ctx.draft.version + 1} (${r.changes.length} meal change(s)).`);
       } else if (r.kind === "stuck") {
-        notes.push(isZh() ? `待确认草稿保持不变；仍受影响的餐次：${r.held.map((h) => `第 ${h.day} 天 ${h.slot}（${h.food}）`).join("、")}。` : `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`);
+        notes.push(isZh() ? `\u5F85\u786E\u8BA4\u8349\u7A3F\u4FDD\u6301\u4E0D\u53D8\uFF1B\u4ECD\u53D7\u5F71\u54CD\u7684\u9910\u6B21\uFF1A${r.held.map((h) => `\u7B2C ${h.day} \u5929 ${h.slot}\uFF08${h.food}\uFF09`).join("\u3001")}\u3002` : `Pending draft kept unchanged; meals still affected: ${r.held.map((h) => `day ${h.day} ${h.slot} (${h.food})`).join(", ")}.`);
       }
     }
   }
@@ -16379,9 +16345,9 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
         await savePlanFile({ ...ctx.planFile, plan: updatedPlan, shopping: updatedShopping, prepSteps: nextPrepSteps }, root, "profile-update");
         updatedPlan = null;
         updatedShopping = null;
-        notes.push(isZh() ? "当前组件计划已按新档案自动更新并重算。" : "Active component plan updated and re-solved for updated profile.");
+        notes.push(isZh() ? "\u5F53\u524D\u7EC4\u4EF6\u8BA1\u5212\u5DF2\u6309\u65B0\u6863\u6848\u81EA\u52A8\u66F4\u65B0\u5E76\u91CD\u7B97\u3002" : "Active component plan updated and re-solved for updated profile.");
       } else {
-        notes.push(isZh() ? `当前组件计划无法自动更新：${filled.problems.map((p) => p.message).join("；")}` : `Active component plan could not auto-update: ${filled.problems.map((p) => p.message).join("; ")}`);
+        notes.push(isZh() ? `\u5F53\u524D\u7EC4\u4EF6\u8BA1\u5212\u65E0\u6CD5\u81EA\u52A8\u66F4\u65B0\uFF1A${filled.problems.map((p) => p.message).join("\uFF1B")}` : `Active component plan could not auto-update: ${filled.problems.map((p) => p.message).join("; ")}`);
       }
     } else if (plan.planner) {
       const rec = plan.planner;
@@ -16396,16 +16362,16 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
           revision: plan.revision + 1
         };
         updatedShopping = reconcileShoppingList(ctx.planFile.shopping, plannerShoppingList(solved, r.result.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have));
-        notes.push(isZh() ? `当前计划已按新约束自动重拟（调整了 ${r.changes.length} 处）。` : `Active plan re-drafted for updated constraints (${r.changes.length} change(s)).`);
+        notes.push(isZh() ? `\u5F53\u524D\u8BA1\u5212\u5DF2\u6309\u65B0\u7EA6\u675F\u81EA\u52A8\u91CD\u62DF\uFF08\u8C03\u6574\u4E86 ${r.changes.length} \u5904\uFF09\u3002` : `Active plan re-drafted for updated constraints (${r.changes.length} change(s)).`);
       } else if (r.kind === "stuck") {
-        notes.push(isZh() ? `当前计划无法自动替换：${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot}（${h.food}）`).join("、")}。` : `Active plan could not auto-replace: ${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot} (${h.food})`).join(", ")}.`);
+        notes.push(isZh() ? `\u5F53\u524D\u8BA1\u5212\u65E0\u6CD5\u81EA\u52A8\u66FF\u6362\uFF1A${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot}\uFF08${h.food}\uFF09`).join("\u3001")}\u3002` : `Active plan could not auto-replace: ${r.held.map((h) => `${addDays(rec.start, h.day - 1)} ${h.slot} (${h.food})`).join(", ")}.`);
       } else {
         const checked = checkPlannerRecord(plan, legacy, targets);
         const again = plannerSolveOf(checked);
         if (again) {
           updatedPlan = { ...resolvePlannerWeek(plan, legacy, targets, again), revision: plan.revision + 1 };
           updatedShopping = reconcileShoppingList(ctx.planFile.shopping, plannerShoppingList(again.solved, again.draft, updatedPlan, legacy.people, ctx.planFile.shopping.have));
-          notes.push(isZh() ? "当前计划份量与采买清单已按新目标重新计算。" : "Active plan portions and shopping list re-solved against new targets.");
+          notes.push(isZh() ? "\u5F53\u524D\u8BA1\u5212\u4EFD\u91CF\u4E0E\u91C7\u4E70\u6E05\u5355\u5DF2\u6309\u65B0\u76EE\u6807\u91CD\u65B0\u8BA1\u7B97\u3002" : "Active plan portions and shopping list re-solved against new targets.");
         }
       }
     }
@@ -16414,8 +16380,8 @@ async function updateProfile(patch, root = dataDir(), now = Date.now()) {
     }
   }
   const lines2 = isZh() ? [
-    `已保存档案（${nextHealth.sex === "m" ? "男" : "女"}，${nextHealth.age}岁，${nextHealth.heightCm}cm，${nextHealth.weightKg}kg，目标=${goalLabelText(nextHealth.goal)}）。`,
-    ...targets ? [`营养目标：${targetsArithmetic(targets)}`] : [],
+    `\u5DF2\u4FDD\u5B58\u6863\u6848\uFF08${nextHealth.sex === "m" ? "\u7537" : "\u5973"}\uFF0C${nextHealth.age}\u5C81\uFF0C${nextHealth.heightCm}cm\uFF0C${nextHealth.weightKg}kg\uFF0C\u76EE\u6807=${goalLabelText(nextHealth.goal)}\uFF09\u3002`,
+    ...targets ? [`\u8425\u517B\u76EE\u6807\uFF1A${targetsArithmetic(targets)}`] : [],
     ...notes
   ] : [
     `Saved profile (${nextHealth.sex === "m" ? "Male" : "Female"}, ${nextHealth.age}y, ${nextHealth.heightCm}cm, ${nextHealth.weightKg}kg, goal=${nextHealth.goal}).`,
@@ -16458,9 +16424,9 @@ function estimatedInventoryNote(inv, foodIds) {
   if (!est.length)
     return null;
   const zh4 = isZh();
-  const names = est.map((i) => `${foodLabel(i.foodId)}（~${i.grams}g）`);
+  const names = est.map((i) => `${foodLabel(i.foodId)}\uFF08~${i.grams}g\uFF09`);
   const namesEn = est.map((i) => `${foodLabel(i.foodId)} (~${i.grams}g)`);
-  return zh4 ? `估算库存提示：以下食材克数为估算值（建议按实称重更新）：${names.join("、")}。` : `Estimated inventory note: quantities below are estimated (update with measured grams if known): ${namesEn.join(", ")}.`;
+  return zh4 ? `\u4F30\u7B97\u5E93\u5B58\u63D0\u793A\uFF1A\u4EE5\u4E0B\u98DF\u6750\u514B\u6570\u4E3A\u4F30\u7B97\u503C\uFF08\u5EFA\u8BAE\u6309\u5B9E\u79F0\u91CD\u66F4\u65B0\uFF09\uFF1A${names.join("\u3001")}\u3002` : `Estimated inventory note: quantities below are estimated (update with measured grams if known): ${namesEn.join(", ")}.`;
 }
 async function searchFoods(query, root = dataDir()) {
   const ctx = await loadContext(root);
@@ -16495,7 +16461,7 @@ async function overrideFoodNutrition(query, patch, root = dataDir(), now = Date.
   const zh4 = isZh();
   const food = resolveBuiltInFood(query);
   if (!food) {
-    return fail({ error: "unknown_food" }, zh4 ? `无法将“${query}”匹配到内置食材。` : `Could not match "${query}" to a built-in food.`);
+    return fail({ error: "unknown_food" }, zh4 ? `\u65E0\u6CD5\u5C06\u201C${query}\u201D\u5339\u914D\u5230\u5185\u7F6E\u98DF\u6750\u3002` : `Could not match "${query}" to a built-in food.`);
   }
   const numericChecks = [
     ["kcal", patch.kcal],
@@ -16507,7 +16473,7 @@ async function overrideFoodNutrition(query, patch, root = dataDir(), now = Date.
   ];
   for (const [field, val] of numericChecks) {
     if (val !== undefined && (!Number.isFinite(val) || val < 0)) {
-      return fail({ error: "invalid_nutrition", field }, zh4 ? `${field} 必须是非负数字。` : `${field} must be a non-negative number.`);
+      return fail({ error: "invalid_nutrition", field }, zh4 ? `${field} \u5FC5\u987B\u662F\u975E\u8D1F\u6570\u5B57\u3002` : `${field} must be a non-negative number.`);
     }
   }
   const convertedFromKj = patch.kcal === undefined && patch.kj !== undefined;
@@ -16521,7 +16487,7 @@ async function overrideFoodNutrition(query, patch, root = dataDir(), now = Date.
     ...patch.note !== undefined ? { note: patch.note } : {}
   };
   if (Object.keys(savePatch).length === 0) {
-    return fail({ error: "empty_patch" }, zh4 ? "请至少提供一项营养参数（--kcal/--kj/--protein/--fat/--carbs/--sodium/--note）。" : "Provide at least one nutrition field (--kcal/--kj/--protein/--fat/--carbs/--sodium/--note).");
+    return fail({ error: "empty_patch" }, zh4 ? "\u8BF7\u81F3\u5C11\u63D0\u4F9B\u4E00\u9879\u8425\u517B\u53C2\u6570\uFF08--kcal/--kj/--protein/--fat/--carbs/--sodium/--note\uFF09\u3002" : "Provide at least one nutrition field (--kcal/--kj/--protein/--fat/--carbs/--sodium/--note).");
   }
   const res = await saveFoodOverride(food.id, savePatch, root, now);
   if (!res.ok) {
@@ -16543,7 +16509,7 @@ async function overrideFoodNutrition(query, patch, root = dataDir(), now = Date.
   if (ov.note)
     parts.push(ov.note);
   const label = shownName(food);
-  const text = zh4 ? `已覆盖食材营养标签（每 100g）：${label} (${food.id}) — ${parts.join("，")}` : `Saved food label override (per 100g): ${label} (${food.id}) — ${parts.join(", ")}`;
+  const text = zh4 ? `\u5DF2\u8986\u76D6\u98DF\u6750\u8425\u517B\u6807\u7B7E\uFF08\u6BCF 100g\uFF09\uFF1A${label} (${food.id}) \u2014 ${parts.join("\uFF0C")}` : `Saved food label override (per 100g): ${label} (${food.id}) \u2014 ${parts.join(", ")}`;
   return ok({ foodId: food.id, override: ov, convertedFromKj }, text);
 }
 async function listFoodOverrides(root = dataDir()) {
@@ -16552,7 +16518,7 @@ async function listFoodOverrides(root = dataDir()) {
   const file = await loadFoodOverrides(root);
   const entries = Object.values(file.overrides).sort((a, b) => a.foodId.localeCompare(b.foodId));
   if (!entries.length) {
-    return ok({ count: 0, overrides: file.overrides }, zh4 ? "当前没有自定义食材营养标签覆盖。" : "No food label overrides on file.");
+    return ok({ count: 0, overrides: file.overrides }, zh4 ? "\u5F53\u524D\u6CA1\u6709\u81EA\u5B9A\u4E49\u98DF\u6750\u8425\u517B\u6807\u7B7E\u8986\u76D6\u3002" : "No food label overrides on file.");
   }
   const lines2 = entries.map((ov) => {
     const food = builtInFoodById(ov.foodId);
@@ -16584,7 +16550,7 @@ async function clearFoodOverride(query, root = dataDir()) {
     return fail({ error: "not_found", problems: res.problems }, res.problems.join(`
 `));
   }
-  return ok({ foodId, removed: res.removed }, zh4 ? `已清除食材营养标签覆盖：${foodLabel(foodId)} (${foodId})。` : `Cleared food label override: ${foodLabel(foodId)} (${foodId}).`);
+  return ok({ foodId, removed: res.removed }, zh4 ? `\u5DF2\u6E05\u9664\u98DF\u6750\u8425\u517B\u6807\u7B7E\u8986\u76D6\uFF1A${foodLabel(foodId)} (${foodId})\u3002` : `Cleared food label override: ${foodLabel(foodId)} (${foodId}).`);
 }
 function historyBadge(dishId, history, today) {
   const badges = [];
@@ -16706,7 +16672,7 @@ async function rateDish(dishId, vote, note, root = dataDir(), now = Date.now()) 
 function formatDraftText(draftFile, result, lib, changed) {
   const zh4 = isZh();
   const lines2 = [
-    zh4 ? `草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${draftFile.draft.days.length} 天）：` : `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`
+    zh4 ? `\u8349\u7A3F v${draftFile.version}\uFF08${draftFile.phase === "applied" ? "\u5DF2\u5E94\u7528" : "\u5F85\u786E\u8BA4"}\uFF09\uFF0C${draftFile.startDate} \u8D77\uFF08\u5171 ${draftFile.draft.days.length} \u5929\uFF09\uFF1A` : `Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${draftFile.draft.days.length} day(s)):`
   ];
   const d = draftFile.draft;
   if (d.sessions.length) {
@@ -16716,7 +16682,7 @@ function formatDraftText(draftFile, result, lib, changed) {
       const dishes = pots.flatMap((b) => lib.dish(b.dish) ?? []);
       const est = dishes.length ? prepMinutes(dishes) : { activeMin: 0, totalMin: 0 };
       if (zh4) {
-        lines2.push(`备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}，动手约 ${est.activeMin} 分钟 / 总计约 ${est.totalMin} 分钟）：${pots.map((b) => `${b.id}=${dishLabel(lib.dish(b.dish), b.dish)}（${b.meals.length} 顿）`).join("；")}`);
+        lines2.push(`\u5907\u9910\uFF08${s.day === PREP_DAY ? `${date}\uFF0C\u7B2C 1 \u5929\u524D\u4E00\u5929` : `\u7B2C ${s.day} \u5929\uFF08${date}\uFF09`}\uFF0C${partLabel(s.part)}\uFF0C\u52A8\u624B\u7EA6 ${est.activeMin} \u5206\u949F / \u603B\u8BA1\u7EA6 ${est.totalMin} \u5206\u949F\uFF09\uFF1A${pots.map((b) => `${b.id}=${dishLabel(lib.dish(b.dish), b.dish)}\uFF08${b.meals.length} \u987F\uFF09`).join("\uFF1B")}`);
       } else {
         lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}, ~${est.activeMin}m active / ${est.totalMin}m total): ${pots.map((b) => `${b.id}=${lib.dish(b.dish)?.nameEn ?? b.dish} (${b.meals.length} meals)`).join("; ")}`);
       }
@@ -16729,7 +16695,7 @@ function formatDraftText(draftFile, result, lib, changed) {
       const way2 = dish2?.ways?.[m.way - 1];
       return (way2 ? zh4 ? way2.name : way2.nameEn : undefined) ?? m.batch;
     })() : dishLabel(lib.dish(m.dish), m.dish);
-    lines2.push(zh4 ? `备餐日晚餐（${addDays(draftFile.startDate, -1)}）：${label}` : `Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
+    lines2.push(zh4 ? `\u5907\u9910\u65E5\u665A\u9910\uFF08${addDays(draftFile.startDate, -1)}\uFF09\uFF1A${label}` : `Prep-day dinner (${addDays(draftFile.startDate, -1)}): ${label}`);
   }
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
@@ -16742,22 +16708,22 @@ function formatDraftText(draftFile, result, lib, changed) {
         return (way2 ? zh4 ? way2.name : way2.nameEn : undefined) ?? main.batch;
       })() : `${dishLabel(lib.dish(main.dish), main.dish)}${main.staple ? ` + ${foodById(main.staple) ? foodLabel(main.staple) : dishLabel(lib.dish(main.staple), main.staple)}` : ""}`;
       const sides = m.sides.map((sid) => dishLabel(lib.dish(sid), sid));
-      return sides.length ? `${mainName2} + ${sides.join(zh4 ? "、" : ", ")}` : mainName2;
+      return sides.length ? `${mainName2} + ${sides.join(zh4 ? "\u3001" : ", ")}` : mainName2;
     };
-    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "、" : ", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "\u3001" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals2 = solvedDay ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.sodium)}mg Na)` : "";
-    lines2.push(zh4 ? `第 ${idx + 1} 天（${date}）${totals2}：` : `Day ${idx + 1} (${date})${totals2}:`);
-    lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
-    lines2.push(zh4 ? `  午餐：${mealStr(day.lunch)}` : `  Lunch: ${mealStr(day.lunch)}`);
-    lines2.push(zh4 ? `  晚餐：${mealStr(day.dinner)}` : `  Dinner: ${mealStr(day.dinner)}`);
+    lines2.push(zh4 ? `\u7B2C ${idx + 1} \u5929\uFF08${date}\uFF09${totals2}\uFF1A` : `Day ${idx + 1} (${date})${totals2}:`);
+    lines2.push(zh4 ? `  \u65E9\u9910\uFF1A${bf}` : `  Breakfast: ${bf}`);
+    lines2.push(zh4 ? `  \u5348\u9910\uFF1A${mealStr(day.lunch)}` : `  Lunch: ${mealStr(day.lunch)}`);
+    lines2.push(zh4 ? `  \u665A\u9910\uFF1A${mealStr(day.dinner)}` : `  Dinner: ${mealStr(day.dinner)}`);
     if (fruit)
-      lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
+      lines2.push(zh4 ? `  \u6C34\u679C\uFF1A${fruit}` : `  Fruit: ${fruit}`);
   });
   if (changed.length)
-    lines2.push(zh4 ? `自动调整：${changed.join("；")}` : `Auto-adjusted: ${changed.join("; ")}`);
+    lines2.push(zh4 ? `\u81EA\u52A8\u8C03\u6574\uFF1A${changed.join("\uFF1B")}` : `Auto-adjusted: ${changed.join("; ")}`);
   if (result.notes.length)
-    lines2.push(zh4 ? `备注：${result.notes.join("；")}` : `Notes: ${result.notes.join("; ")}`);
+    lines2.push(zh4 ? `\u5907\u6CE8\uFF1A${result.notes.join("\uFF1B")}` : `Notes: ${result.notes.join("; ")}`);
   return lines2.join(`
 `);
 }
@@ -16818,20 +16784,20 @@ function formatComponentDraftText(draftFile, result, lib, extra) {
   const includeDinner = draftIncludesMeal(d, "dinner");
   const includeSnack = draftIncludesMeal(d, "snack");
   const isPartial = !includeBreakfast || !includeLunch || !includeDinner || !includeSnack;
-  const kindLabel = (k) => k === "protein" ? "蛋白" : k === "staple" ? "主食" : "蔬菜";
+  const kindLabel = (k) => k === "protein" ? "\u86CB\u767D" : k === "staple" ? "\u4E3B\u98DF" : "\u852C\u83DC";
   const lines2 = [
-    zh4 ? `组件草稿 v${draftFile.version}（${draftFile.phase === "applied" ? "已应用" : "待确认"}），${draftFile.startDate} 起（共 ${d.days.length} 天）：` : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`
+    zh4 ? `\u7EC4\u4EF6\u8349\u7A3F v${draftFile.version}\uFF08${draftFile.phase === "applied" ? "\u5DF2\u5E94\u7528" : "\u5F85\u786E\u8BA4"}\uFF09\uFF0C${draftFile.startDate} \u8D77\uFF08\u5171 ${d.days.length} \u5929\uFF09\uFF1A` : `Component Draft v${draftFile.version} (${draftFile.phase}) starting ${draftFile.startDate} (${d.days.length} day(s)):`
   ];
   if (isPartial) {
     const includedLabels = ALL_COMPONENT_MEALS.filter((m) => draftIncludesMeal(d, m));
-    lines2.push(zh4 ? `餐次范围：仅规划 ${includedLabels.join("、")}（不含未选餐次）` : `Meal scope: ${includedLabels.join(", ")} only (excluded slots omitted)`);
+    lines2.push(zh4 ? `\u9910\u6B21\u8303\u56F4\uFF1A\u4EC5\u89C4\u5212 ${includedLabels.join("\u3001")}\uFF08\u4E0D\u542B\u672A\u9009\u9910\u6B21\uFF09` : `Meal scope: ${includedLabels.join(", ")} only (excluded slots omitted)`);
   }
   if (d.sessions.length) {
     for (const s of d.sessions) {
       const date = addDays(draftFile.startDate, s.day - 1);
       const bs = d.batches.filter((b) => b.session === s.id);
       if (zh4) {
-        lines2.push(`备餐（${s.day === PREP_DAY ? `${date}，第 1 天前一天` : `第 ${s.day} 天（${date}）`}，${partLabel(s.part)}）：${bs.map((b) => `${b.id}=${foodLabel(b.food)} [${kindLabel(b.kind)}]（${b.meals.length} 顿）`).join("；")}`);
+        lines2.push(`\u5907\u9910\uFF08${s.day === PREP_DAY ? `${date}\uFF0C\u7B2C 1 \u5929\u524D\u4E00\u5929` : `\u7B2C ${s.day} \u5929\uFF08${date}\uFF09`}\uFF0C${partLabel(s.part)}\uFF09\uFF1A${bs.map((b) => `${b.id}=${foodLabel(b.food)} [${kindLabel(b.kind)}]\uFF08${b.meals.length} \u987F\uFF09`).join("\uFF1B")}`);
       } else {
         lines2.push(`Prep (${s.day === PREP_DAY ? `${date}, day before Day 1` : `Day ${s.day} (${date})`}, ${s.part}): ${bs.map((b) => `${b.id}=${foodById(b.food)?.en ?? b.food} [${b.kind}] (${b.meals.length} meals)`).join("; ")}`);
       }
@@ -16842,45 +16808,45 @@ function formatComponentDraftText(draftFile, result, lib, extra) {
       const b = d.batches.find((x) => x.id === ref.batch);
       return `[${ref.batch}] ${foodLabel(b?.food ?? ref.batch)}`;
     }
-    return zh4 ? `${foodLabel(ref.food)}（现做）` : `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
+    return zh4 ? `${foodLabel(ref.food)}\uFF08\u73B0\u505A\uFF09` : `${foodById(ref.food)?.en ?? ref.food} (fresh)`;
   };
   d.days.forEach((day, idx) => {
     const date = addDays(draftFile.startDate, idx);
     const bf = dishLabel(lib.dish(day.breakfast), day.breakfast);
     const plateStr = (p) => {
       const ps = p.proteins.map(refLabel).join(" + ");
-      const st2 = p.staple ? refLabel(p.staple) : zh4 ? "无主食" : "no staple";
+      const st2 = p.staple ? refLabel(p.staple) : zh4 ? "\u65E0\u4E3B\u98DF" : "no staple";
       const vs = p.vegs.map(refLabel).join(" + ");
       const sauce = sauceLabel(p.sauce);
-      return zh4 ? `${ps} | ${st2} | ${vs} | 蘸汁：${sauce}` : `${ps} | ${st2} | ${vs} | dip: ${sauce}`;
+      return zh4 ? `${ps} | ${st2} | ${vs} | \u8638\u6C41\uFF1A${sauce}` : `${ps} | ${st2} | ${vs} | dip: ${sauce}`;
     };
-    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "、" : ", ");
+    const fruit = day.fruit.map((f) => foodLabel(f)).join(zh4 ? "\u3001" : ", ");
     const solvedDay = result.plan?.days[idx];
     const totals2 = solvedDay ? ` (${Math.round(solvedDay.totals.kcal)} kcal, ${Math.round(solvedDay.totals.protein)}g P, ${Math.round(solvedDay.totals.fat)}g F, ${Math.round(solvedDay.totals.sodium)}mg Na)` : "";
-    lines2.push(zh4 ? `第 ${idx + 1} 天（${date}）${totals2}：` : `Day ${idx + 1} (${date})${totals2}:`);
+    lines2.push(zh4 ? `\u7B2C ${idx + 1} \u5929\uFF08${date}\uFF09${totals2}\uFF1A` : `Day ${idx + 1} (${date})${totals2}:`);
     if (includeBreakfast && day.breakfast) {
-      lines2.push(zh4 ? `  早餐：${bf}` : `  Breakfast: ${bf}`);
+      lines2.push(zh4 ? `  \u65E9\u9910\uFF1A${bf}` : `  Breakfast: ${bf}`);
     }
     if (includeLunch) {
-      lines2.push(zh4 ? `  午餐：${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
+      lines2.push(zh4 ? `  \u5348\u9910\uFF1A${plateStr(day.lunch)}` : `  Lunch: ${plateStr(day.lunch)}`);
     }
     if (includeDinner) {
-      lines2.push(zh4 ? `  晚餐：${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
+      lines2.push(zh4 ? `  \u665A\u9910\uFF1A${plateStr(day.dinner)}` : `  Dinner: ${plateStr(day.dinner)}`);
     }
     if (includeSnack && fruit) {
-      lines2.push(zh4 ? `  水果：${fruit}` : `  Fruit: ${fruit}`);
+      lines2.push(zh4 ? `  \u6C34\u679C\uFF1A${fruit}` : `  Fruit: ${fruit}`);
     }
   });
   const allNotes = [...extra?.extraNotes ?? [], ...result.notes];
   if (allNotes.length) {
-    lines2.push(zh4 ? `${isPartial ? "营养缺口/提示" : "备注"}：${allNotes.join("；")}` : `${isPartial ? "Gap / Notes" : "Notes"}: ${allNotes.join("; ")}`);
+    lines2.push(zh4 ? `${isPartial ? "\u8425\u517B\u7F3A\u53E3/\u63D0\u793A" : "\u5907\u6CE8"}\uFF1A${allNotes.join("\uFF1B")}` : `${isPartial ? "Gap / Notes" : "Notes"}: ${allNotes.join("; ")}`);
   }
   const advisoryWarnings = result.problems.filter((p) => p.severity === "warning").map((p) => p.message);
   if (advisoryWarnings.length) {
-    lines2.push(zh4 ? `参考警告：${advisoryWarnings.join("；")}` : `Advisory warnings: ${advisoryWarnings.join("; ")}`);
+    lines2.push(zh4 ? `\u53C2\u8003\u8B66\u544A\uFF1A${advisoryWarnings.join("\uFF1B")}` : `Advisory warnings: ${advisoryWarnings.join("; ")}`);
   }
   if (extra?.rawWarnings?.length) {
-    lines2.push(zh4 ? `库存保鲜提醒：${extra.rawWarnings.map((w) => w.message).join("；")}` : `Perishable inventory reminders: ${extra.rawWarnings.map((w) => w.message).join("; ")}`);
+    lines2.push(zh4 ? `\u5E93\u5B58\u4FDD\u9C9C\u63D0\u9192\uFF1A${extra.rawWarnings.map((w) => w.message).join("\uFF1B")}` : `Perishable inventory reminders: ${extra.rawWarnings.map((w) => w.message).join("; ")}`);
   }
   if (extra?.estimatedNote) {
     lines2.push(extra.estimatedNote);
@@ -16913,22 +16879,22 @@ async function listComponentSauces(root = dataDir()) {
   });
   const allowed = sauces.filter((s) => !s.blocked);
   const lines2 = allowed.map((s) => {
-    const tag2 = s.custom ? zh4 ? " [自建/外购]" : " [custom]" : "";
-    return zh4 ? `- ${s.id}${tag2}: ${s.name} (${s.nameEn}) — 每份 ${s.servingG}g，${s.kcal} kcal，脂肪 ${s.addedFatG}g，钠 ${s.sodiumMg}mg | ${s.note}` : `- ${s.id}${tag2}: ${s.nameEn} (${s.name}) — ${s.servingG}g/serving, ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`;
+    const tag2 = s.custom ? zh4 ? " [\u81EA\u5EFA/\u5916\u8D2D]" : " [custom]" : "";
+    return zh4 ? `- ${s.id}${tag2}: ${s.name} (${s.nameEn}) \u2014 \u6BCF\u4EFD ${s.servingG}g\uFF0C${s.kcal} kcal\uFF0C\u8102\u80AA ${s.addedFatG}g\uFF0C\u94A0 ${s.sodiumMg}mg | ${s.note}` : `- ${s.id}${tag2}: ${s.nameEn} (${s.name}) \u2014 ${s.servingG}g/serving, ${s.kcal} kcal, ${s.addedFatG}g fat, ${s.sodiumMg}mg Na | ${s.noteEn}`;
   });
   return ok({ sauces: allowed, all: sauces }, lines2.length ? lines2.join(`
-`) : zh4 ? "没有与当前忌口兼容的蘸料。" : "No dipping sauces compatible with dislikes.");
+`) : zh4 ? "\u6CA1\u6709\u4E0E\u5F53\u524D\u5FCC\u53E3\u517C\u5BB9\u7684\u8638\u6599\u3002" : "No dipping sauces compatible with dislikes.");
 }
 async function addComponentSauce(input, root = dataDir(), now = Date.now()) {
   await loadContext(root, now);
   const zh4 = isZh();
   const name = input.name.trim();
   if (!name) {
-    return fail({ error: "invalid_name" }, zh4 ? "蘸料名称不能为空。" : "Sauce name is required.");
+    return fail({ error: "invalid_name" }, zh4 ? "\u8638\u6599\u540D\u79F0\u4E0D\u80FD\u4E3A\u7A7A\u3002" : "Sauce name is required.");
   }
   const servingG = input.servingG ?? 15;
   if (!Number.isFinite(servingG) || servingG <= 0) {
-    return fail({ error: "invalid_serving" }, zh4 ? "每份克数必须大于 0。" : "Serving size (g) must be > 0.");
+    return fail({ error: "invalid_serving" }, zh4 ? "\u6BCF\u4EFD\u514B\u6570\u5FC5\u987B\u5927\u4E8E 0\u3002" : "Serving size (g) must be > 0.");
   }
   const kcalRaw = input.kcal;
   const proteinRaw = input.protein ?? 0;
@@ -16937,7 +16903,7 @@ async function addComponentSauce(input, root = dataDir(), now = Date.now()) {
   const sodiumRaw = input.sodium;
   for (const [k, v] of Object.entries({ kcal: kcalRaw, protein: proteinRaw, fat: fatRaw, carbs: carbsRaw, sodium: sodiumRaw })) {
     if (!Number.isFinite(v) || v < 0) {
-      return fail({ error: "invalid_nutrition", field: k }, zh4 ? `${k} 必须是非负数字。` : `${k} must be a non-negative number.`);
+      return fail({ error: "invalid_nutrition", field: k }, zh4 ? `${k} \u5FC5\u987B\u662F\u975E\u8D1F\u6570\u5B57\u3002` : `${k} must be a non-negative number.`);
     }
   }
   const mult = input.perServing ? 100 / servingG : 1;
@@ -16971,11 +16937,11 @@ async function addComponentSauce(input, root = dataDir(), now = Date.now()) {
   const perServingFat = Math.round(sauce.per100g.fat * sauce.servingG / 100 * 10) / 10;
   const perServingSodium = Math.round(sauce.per100g.sodium * sauce.servingG / 100);
   const highSodium = perServingSodium > 600;
-  const warning = highSodium ? zh4 ? "提示：这款蘸料含钠偏高，排餐时求解器会自动控量确保全天 ≤ 2000mg。" : "Heads-up: this dip is high in sodium; the solver will automatically scale it down to keep daily sodium <= 2000mg." : null;
+  const warning = highSodium ? zh4 ? "\u63D0\u793A\uFF1A\u8FD9\u6B3E\u8638\u6599\u542B\u94A0\u504F\u9AD8\uFF0C\u6392\u9910\u65F6\u6C42\u89E3\u5668\u4F1A\u81EA\u52A8\u63A7\u91CF\u786E\u4FDD\u5168\u5929 \u2264 2000mg\u3002" : "Heads-up: this dip is high in sodium; the solver will automatically scale it down to keep daily sodium <= 2000mg." : null;
   const lines2 = zh4 ? [
-    `已保存自建/外购蘸料：${sauce.name}（id=${sauce.id}）`,
-    `  每份 ${sauce.servingG}g：约 ${perServingKcal} kcal，脂肪 ${perServingFat}g，钠 ${perServingSodium}mg`,
-    ...inventoryGrams !== undefined ? [`  已同步记入家庭库存：${inventoryGrams}g（常温干货与调味）`] : [],
+    `\u5DF2\u4FDD\u5B58\u81EA\u5EFA/\u5916\u8D2D\u8638\u6599\uFF1A${sauce.name}\uFF08id=${sauce.id}\uFF09`,
+    `  \u6BCF\u4EFD ${sauce.servingG}g\uFF1A\u7EA6 ${perServingKcal} kcal\uFF0C\u8102\u80AA ${perServingFat}g\uFF0C\u94A0 ${perServingSodium}mg`,
+    ...inventoryGrams !== undefined ? [`  \u5DF2\u540C\u6B65\u8BB0\u5165\u5BB6\u5EAD\u5E93\u5B58\uFF1A${inventoryGrams}g\uFF08\u5E38\u6E29\u5E72\u8D27\u4E0E\u8C03\u5473\uFF09`] : [],
     ...warning ? [`  ${warning}`] : []
   ] : [
     `Saved custom dipping sauce: ${sauce.nameEn} (id=${sauce.id})`,
@@ -17005,7 +16971,7 @@ async function removeComponentSauce(idOrName, root = dataDir()) {
     return fail({ error: "not_found", problems: res.problems }, res.problems.join(`
 `));
   }
-  return ok({ removed: res.removed }, zh4 ? `已删除自建/外购蘸料：${res.removed.name}（${res.removed.id}）。` : `Removed custom dipping sauce: ${res.removed.nameEn} (${res.removed.id}).`);
+  return ok({ removed: res.removed }, zh4 ? `\u5DF2\u5220\u9664\u81EA\u5EFA/\u5916\u8D2D\u8638\u6599\uFF1A${res.removed.name}\uFF08${res.removed.id}\uFF09\u3002` : `Removed custom dipping sauce: ${res.removed.nameEn} (${res.removed.id}).`);
 }
 async function listComponentFoods(opts = {}, root = dataDir()) {
   const ctx = await loadContext(root);
@@ -17027,7 +16993,7 @@ async function listComponentFoods(opts = {}, root = dataDir()) {
       deepColor: !!r.food.deepColor
     };
   });
-  const lines2 = items3.map((i) => `- [${i.kind}][${i.batchable ? "batch" : `fresh ~${i.estMinutes}m`}] ${i.id}: ${i.en || i.id} (${i.zh}) — ${i.kcal} kcal/100g, ${i.protein}g P`);
+  const lines2 = items3.map((i) => `- [${i.kind}][${i.batchable ? "batch" : `fresh ~${i.estMinutes}m`}] ${i.id}: ${i.en || i.id} (${i.zh}) \u2014 ${i.kcal} kcal/100g, ${i.protein}g P`);
   return ok({ count: items3.length, foods: items3 }, lines2.length ? lines2.join(`
 `) : "No matching component foods.");
 }
@@ -17039,7 +17005,7 @@ function staleDraftNote(draft) {
 function formatCandidateListText(candidates2, lib, startDate, extra) {
   const zh4 = isZh();
   const lines2 = [
-    zh4 ? `已生成 ${candidates2.length} 组候选组件计划（${startDate} 起，仅预览未保存）：` : `Generated ${candidates2.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`
+    zh4 ? `\u5DF2\u751F\u6210 ${candidates2.length} \u7EC4\u5019\u9009\u7EC4\u4EF6\u8BA1\u5212\uFF08${startDate} \u8D77\uFF0C\u4EC5\u9884\u89C8\u672A\u4FDD\u5B58\uFF09\uFF1A` : `Generated ${candidates2.length} candidate component plan(s) starting ${startDate} (dry-run preview, not saved):`
   ];
   candidates2.forEach((cand, idx) => {
     const sc = cand.score;
@@ -17054,9 +17020,9 @@ function formatCandidateListText(candidates2, lib, startDate, extra) {
       return `D${cand.draft.days.indexOf(d) + 1}: ${mealNames.join(" / ")}`;
     }).join(" | ");
     lines2.push(zh4 ? `
-#${idx + 1} [评分=${sc.total}] 日均 ${avgK} kcal，蛋白质 ${avgP}g（差值 ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g），最高钠 ${sc.maxSodiumMg}mg` : `
+#${idx + 1} [\u8BC4\u5206=${sc.total}] \u65E5\u5747 ${avgK} kcal\uFF0C\u86CB\u767D\u8D28 ${avgP}g\uFF08\u5DEE\u503C ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g\uFF09\uFF0C\u6700\u9AD8\u94A0 ${sc.maxSodiumMg}mg` : `
 #${idx + 1} [score=${sc.total}] avg ${avgK} kcal, ${avgP}g P (diff ${sc.avgProteinDiffG >= 0 ? "+" : ""}${sc.avgProteinDiffG}g), max Na ${sc.maxSodiumMg}mg`);
-    lines2.push(zh4 ? `  蛋白：${seq}` : `  Proteins: ${seq}`);
+    lines2.push(zh4 ? `  \u86CB\u767D\uFF1A${seq}` : `  Proteins: ${seq}`);
     const dummyFile = {
       mode: "component",
       draftId: "preview",
@@ -17319,7 +17285,7 @@ async function autoComponentDraft(opts = {}, root = dataDir(), now = Date.now())
     const conflictLines = generated.conflicts?.map((c) => `- [${c.code}] ${c.message}`) ?? [];
     const problemLines = generated.result.problems.map((p) => `- ${p.message}`);
     const detailLines = conflictLines.length ? conflictLines : problemLines;
-    const suggestionLines = generated.suggestions?.length ? [`${isZh() ? "建议：" : "Suggestions:"}
+    const suggestionLines = generated.suggestions?.length ? [`${isZh() ? "\u5EFA\u8BAE\uFF1A" : "Suggestions:"}
 ${generated.suggestions.map((s) => `  * ${s}`).join(`
 `)}`] : [];
     return fail({
@@ -17328,7 +17294,7 @@ ${generated.suggestions.map((s) => `  * ${s}`).join(`
       suggestions: generated.suggestions ?? [],
       problems: generated.result.problems.map((p) => p.message),
       ...stale ? { existingDraft: { mode: ctx.draft.mode ?? "dish", draftId: ctx.draft.draftId, version: ctx.draft.version } } : {}
-    }, `${isZh() ? "自动生成组件计划失败：" : "Auto component plan failed:"}
+    }, `${isZh() ? "\u81EA\u52A8\u751F\u6210\u7EC4\u4EF6\u8BA1\u5212\u5931\u8D25\uFF1A" : "Auto component plan failed:"}
 ${detailLines.join(`
 `)}${suggestionLines.length ? `
 ${suggestionLines.join(`
@@ -17500,11 +17466,11 @@ ${hard.map((p) => `- ${p.message}`).join(`
     const warnings2 = result2.problems.filter((p) => p.severity === "warning").map((p) => p.message);
     const rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), result2.shopping);
     const lines3 = isZh() ? [
-      `已应用 ${ctx.draft.draft.days.length} 天组件计划（${ctx.draft.startDate} 起）。`,
-      `采买清单已生成：待采买 ${toBuy2.length} 项${freeze2 ? `（${freeze2} 项买回当天分装冷冻）` : ""}。`,
-      ...result2.notes.length ? [`提示：${result2.notes.join("；")}`] : [],
-      ...warnings2.length ? [`参考警告：${warnings2.join("；")}`] : [],
-      ...rawWarnings.length ? [`库存保鲜提醒：${rawWarnings.map((w) => w.message).join("；")}`] : []
+      `\u5DF2\u5E94\u7528 ${ctx.draft.draft.days.length} \u5929\u7EC4\u4EF6\u8BA1\u5212\uFF08${ctx.draft.startDate} \u8D77\uFF09\u3002`,
+      `\u91C7\u4E70\u6E05\u5355\u5DF2\u751F\u6210\uFF1A\u5F85\u91C7\u4E70 ${toBuy2.length} \u9879${freeze2 ? `\uFF08${freeze2} \u9879\u4E70\u56DE\u5F53\u5929\u5206\u88C5\u51B7\u51BB\uFF09` : ""}\u3002`,
+      ...result2.notes.length ? [`\u63D0\u793A\uFF1A${result2.notes.join("\uFF1B")}`] : [],
+      ...warnings2.length ? [`\u53C2\u8003\u8B66\u544A\uFF1A${warnings2.join("\uFF1B")}`] : [],
+      ...rawWarnings.length ? [`\u5E93\u5B58\u4FDD\u9C9C\u63D0\u9192\uFF1A${rawWarnings.map((w) => w.message).join("\uFF1B")}`] : []
     ] : [
       `Applied ${ctx.draft.draft.days.length}-day component plan starting ${ctx.draft.startDate}.`,
       `Shopping list ready: ${toBuy2.length} item(s) to buy${freeze2 ? ` (${freeze2} freeze on arrival)` : ""}.`,
@@ -17566,10 +17532,10 @@ ${result.problems.map((p) => `- ${p.message}`).join(`
   const freeze = toBuy.filter((i) => i.freezeOnArrival).length;
   const warnings = result.problems.map((p) => p.message);
   const lines2 = isZh() ? [
-    `已应用 ${ctx.draft.draft.days.length} 天计划（${ctx.draft.startDate} 起）。`,
-    `采买清单已生成：待采买 ${toBuy.length} 项${freeze ? `（${freeze} 项买回当天分装冷冻）` : ""}。`,
-    ...result.notes.length ? [`提示：${result.notes.join("；")}`] : [],
-    ...warnings.length ? [`参考警告：${warnings.join("；")}`] : []
+    `\u5DF2\u5E94\u7528 ${ctx.draft.draft.days.length} \u5929\u8BA1\u5212\uFF08${ctx.draft.startDate} \u8D77\uFF09\u3002`,
+    `\u91C7\u4E70\u6E05\u5355\u5DF2\u751F\u6210\uFF1A\u5F85\u91C7\u4E70 ${toBuy.length} \u9879${freeze ? `\uFF08${freeze} \u9879\u4E70\u56DE\u5F53\u5929\u5206\u88C5\u51B7\u51BB\uFF09` : ""}\u3002`,
+    ...result.notes.length ? [`\u63D0\u793A\uFF1A${result.notes.join("\uFF1B")}`] : [],
+    ...warnings.length ? [`\u53C2\u8003\u8B66\u544A\uFF1A${warnings.join("\uFF1B")}`] : []
   ] : [
     `Applied ${ctx.draft.draft.days.length}-day plan starting ${ctx.draft.startDate}.`,
     `Shopping list ready: ${toBuy.length} item(s) to buy${freeze ? ` (${freeze} freeze on arrival)` : ""}.`,
@@ -17584,17 +17550,17 @@ async function showPlan(opts = {}, root = dataDir()) {
   const zh4 = isZh();
   const locale = getLocale();
   if (!ctx.planFile.plan) {
-    return ok({ plan: null }, zh4 ? "当前没有生效的饮食计划。请先生成并应用草稿。" : "No active meal plan. Propose and apply a draft first.");
+    return ok({ plan: null }, zh4 ? "\u5F53\u524D\u6CA1\u6709\u751F\u6548\u7684\u996E\u98DF\u8BA1\u5212\u3002\u8BF7\u5148\u751F\u6210\u5E76\u5E94\u7528\u8349\u7A3F\u3002" : "No active meal plan. Propose and apply a draft first.");
   }
   const view = mealsView(ctx.state, ctx.today, ctx.prefs.region);
   const profile = ctx.charter?.profile ?? null;
   const days = opts.day ? view.week.filter((d) => d.date === opts.day) : view.week;
   if (opts.day && days.length === 0) {
-    return fail({ error: "date_not_in_plan" }, zh4 ? `日期 ${opts.day} 不在当前计划中。` : `Date ${opts.day} is not in the current plan.`);
+    return fail({ error: "date_not_in_plan" }, zh4 ? `\u65E5\u671F ${opts.day} \u4E0D\u5728\u5F53\u524D\u8BA1\u5212\u4E2D\u3002` : `Date ${opts.day} is not in the current plan.`);
   }
   const lines2 = [];
   for (const day of days) {
-    const headerTarget = day.targets ? ` / ${day.targets.kcal} kcal · P ${Math.round(day.totals.protein)}/${day.targets.protein}g` : "";
+    const headerTarget = day.targets ? ` / ${day.targets.kcal} kcal \xB7 P ${Math.round(day.totals.protein)}/${day.targets.protein}g` : "";
     lines2.push(`${day.date} (${day.weekday}, ${day.kindLabel}): ${Math.round(day.totals.kcal)} kcal${headerTarget}`);
     for (const meal of day.meals) {
       if (meal.mode !== "make") {
@@ -17603,23 +17569,23 @@ async function showPlan(opts = {}, root = dataDir()) {
       }
       const fin2 = profile ? finishingFor(meal, profile, locale) : null;
       const kcal = meal.totals ? `${Math.round(meal.totals.kcal)} kcal, ${Math.round(meal.totals.protein)}g P` : "";
-      const min = meal.minutes ? zh4 ? `${meal.minutes} 分钟` : `${meal.minutes}m` : "";
+      const min = meal.minutes ? zh4 ? `${meal.minutes} \u5206\u949F` : `${meal.minutes}m` : "";
       const meta = [kcal, min].filter(Boolean).join(", ");
-      lines2.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? zh4 ? " [练后]" : " [post-workout]" : ""}`);
+      lines2.push(`  - ${meal.label}: ${meal.name}${meta ? ` (${meta})` : ""}${meal.postWorkout ? zh4 ? " [\u7EC3\u540E]" : " [post-workout]" : ""}`);
       if (fin2) {
-        lines2.push(zh4 ? `    完成方式：${fin2.line}` : `    Finish: ${fin2.line}`);
+        lines2.push(zh4 ? `    \u5B8C\u6210\u65B9\u5F0F\uFF1A${fin2.line}` : `    Finish: ${fin2.line}`);
       } else if (meal.method) {
-        lines2.push(zh4 ? `    做法：${meal.method}` : `    How: ${meal.method}`);
+        lines2.push(zh4 ? `    \u505A\u6CD5\uFF1A${meal.method}` : `    How: ${meal.method}`);
       }
       if (meal.rows.length) {
-        const ing = meal.rows.map((r) => `${zh4 ? r.name.replace(/（[^）]*）$/, "") : r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`).join(zh4 ? "、" : ", ");
-        lines2.push(zh4 ? `    食材：${ing}` : `    Ingredients: ${ing}`);
+        const ing = meal.rows.map((r) => `${zh4 ? r.name.replace(/\uFF08[^\uFF09]*\uFF09$/, "") : r.en || r.name} ${r.amount}g${r.units ? ` (${r.units})` : ""}`).join(zh4 ? "\u3001" : ", ");
+        lines2.push(zh4 ? `    \u98DF\u6750\uFF1A${ing}` : `    Ingredients: ${ing}`);
       }
     }
   }
   const tonight = tonightNotes(ctx.state, ctx.today, locale, ctx.prefs.region);
   if (tonight.length) {
-    lines2.push(zh4 ? "今晚提醒：" : "Tonight reminders:");
+    lines2.push(zh4 ? "\u4ECA\u665A\u63D0\u9192\uFF1A" : "Tonight reminders:");
     for (const note of tonight)
       lines2.push(`  - ${note}`);
   }
@@ -17630,11 +17596,11 @@ async function tonightReminders(root = dataDir()) {
   const ctx = await loadContext(root);
   const zh4 = isZh();
   if (!ctx.planFile.plan)
-    return ok({ notes: [] }, zh4 ? "当前没有生效的饮食计划。" : "No active meal plan.");
+    return ok({ notes: [] }, zh4 ? "\u5F53\u524D\u6CA1\u6709\u751F\u6548\u7684\u996E\u98DF\u8BA1\u5212\u3002" : "No active meal plan.");
   const notes = tonightNotes(ctx.state, ctx.today, getLocale(), ctx.prefs.region);
-  return ok({ date: ctx.today, notes }, notes.length ? `${zh4 ? `今晚提醒（${ctx.today}）：` : `Tonight (${ctx.today}):`}
+  return ok({ date: ctx.today, notes }, notes.length ? `${zh4 ? `\u4ECA\u665A\u63D0\u9192\uFF08${ctx.today}\uFF09\uFF1A` : `Tonight (${ctx.today}):`}
 ${notes.map((n) => `- ${n}`).join(`
-`)}` : zh4 ? "今晚无需为明天提前准备。" : "Nothing to prep tonight for tomorrow.");
+`)}` : zh4 ? "\u4ECA\u665A\u65E0\u9700\u4E3A\u660E\u5929\u63D0\u524D\u51C6\u5907\u3002" : "Nothing to prep tonight for tomorrow.");
 }
 async function setBatchRaw(batchId, rawG, opts = {}, root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
@@ -17659,7 +17625,7 @@ async function setBatchRaw(batchId, rawG, opts = {}, root = dataDir(), now = Dat
     const multiProtein = beforeDraft2.days.some((d) => ["lunch", "dinner"].some((slot) => d[slot].proteins.length >= 2 && d[slot].proteins.some((p) => isBatchRef(p) && p.batch === batchId)));
     const range = componentBatchRawRange(targetBatch2.food, targetBatch2.meals.length, people2, multiProtein);
     if (range && (rawG < range.min || rawG > range.max)) {
-      return fail({ error: "pot_raw_out_of_range", range, rawG, people: people2 }, `Total rawG=${rawG}g for ${targetBatch2.food} (${targetBatch2.meals.length} meals, ${people2} person(s)) is outside allowed range ${range.min}–${range.max}g.`);
+      return fail({ error: "pot_raw_out_of_range", range, rawG, people: people2 }, `Total rawG=${rawG}g for ${targetBatch2.food} (${targetBatch2.meals.length} meals, ${people2} person(s)) is outside allowed range ${range.min}\u2013${range.max}g.`);
     }
     const nextBatches2 = beforeDraft2.batches.map((b) => b.id === batchId ? { ...b, rawG } : b);
     const nextDraft2 = { ...beforeDraft2, batches: nextBatches2 };
@@ -17718,7 +17684,7 @@ ${problems.map((p) => `- ${p}`).join(`
   if (dish2) {
     const range = potRawRange(dish2, targetBatch.meals.length);
     if (range && (perPerson < range.min || perPerson > range.max)) {
-      return fail({ error: "pot_raw_out_of_range", range, perPerson, people }, `Total rawG=${rawG}g (${Math.round(perPerson)}g per person) for ${dish2.nameEn} (${targetBatch.meals.length} meals) is outside allowed range ${Math.round(range.min * people)}–${Math.round(range.max * people)}g total.`);
+      return fail({ error: "pot_raw_out_of_range", range, perPerson, people }, `Total rawG=${rawG}g (${Math.round(perPerson)}g per person) for ${dish2.nameEn} (${targetBatch.meals.length} meals) is outside allowed range ${Math.round(range.min * people)}\u2013${Math.round(range.max * people)}g total.`);
     }
   }
   const nextBatches = beforeDraft.batches.map((b) => b.id === batchId ? { ...b, rawG } : b);
@@ -17864,14 +17830,14 @@ async function showInventory(root = dataDir()) {
   const zh4 = isZh();
   const entries = Object.values(ctx.inventory.items).filter((i) => i.grams > 0);
   if (entries.length === 0) {
-    return ok({ inventory: ctx.inventory, count: 0, places: { freezer: [], fridge: [], pantry: [] } }, zh4 ? "家庭库存为空。可用 `health-partner cooking inventory set <食材> [克数]` 录入家里已有食材。" : "Home inventory is empty. Use `health-partner cooking inventory set <food> [grams]` to record items on hand.");
+    return ok({ inventory: ctx.inventory, count: 0, places: { freezer: [], fridge: [], pantry: [] } }, zh4 ? "\u5BB6\u5EAD\u5E93\u5B58\u4E3A\u7A7A\u3002\u53EF\u7528 `health-partner cooking inventory set <\u98DF\u6750> [\u514B\u6570]` \u5F55\u5165\u5BB6\u91CC\u5DF2\u6709\u98DF\u6750\u3002" : "Home inventory is empty. Use `health-partner cooking inventory set <food> [grams]` to record items on hand.");
   }
   const places = { freezer: [], fridge: [], pantry: [] };
   for (const item of entries) {
     places[item.where].push(item);
   }
   const order = ["freezer", "fridge", "pantry"];
-  const lines2 = [zh4 ? `家庭库存（共 ${entries.length} 项）：` : `Home inventory (${entries.length} item(s)):`];
+  const lines2 = [zh4 ? `\u5BB6\u5EAD\u5E93\u5B58\uFF08\u5171 ${entries.length} \u9879\uFF09\uFF1A` : `Home inventory (${entries.length} item(s)):`];
   for (const place of order) {
     const rows = places[place].sort((a, b) => a.foodId.localeCompare(b.foodId));
     if (!rows.length)
@@ -17880,16 +17846,16 @@ async function showInventory(root = dataDir()) {
     for (const r of rows) {
       const f = foodById(r.foodId);
       const label = f ? shownName(f) : r.foodId;
-      const noMain = r.excludeFromMain ? zh4 ? "（不作正餐蛋白）" : " (excluded from main protein)" : "";
-      const note = r.note ? zh4 ? `（${r.note}）` : ` (${r.note})` : "";
+      const noMain = r.excludeFromMain ? zh4 ? "\uFF08\u4E0D\u4F5C\u6B63\u9910\u86CB\u767D\uFF09" : " (excluded from main protein)" : "";
+      const note = r.note ? zh4 ? `\uFF08${r.note}\uFF09` : ` (${r.note})` : "";
       if (r.source === "sufficient") {
-        lines2.push(zh4 ? `    - ${label}：够用（按每餐用量与钠核算）${noMain}${note}` : `    - ${label}: sufficient (tracked per meal for sodium & oil)${noMain}${note}`);
+        lines2.push(zh4 ? `    - ${label}\uFF1A\u591F\u7528\uFF08\u6309\u6BCF\u9910\u7528\u91CF\u4E0E\u94A0\u6838\u7B97\uFF09${noMain}${note}` : `    - ${label}: sufficient (tracked per meal for sodium & oil)${noMain}${note}`);
       } else if (r.source === "estimated") {
-        lines2.push(zh4 ? `    - ${label}：约 ${r.grams}g（估算）${noMain}${note}` : `    - ${label}: ~${r.grams}g (estimated)${noMain}${note}`);
+        lines2.push(zh4 ? `    - ${label}\uFF1A\u7EA6 ${r.grams}g\uFF08\u4F30\u7B97\uFF09${noMain}${note}` : `    - ${label}: ~${r.grams}g (estimated)${noMain}${note}`);
       } else if (r.source === "measured") {
-        lines2.push(zh4 ? `    - ${label}：${r.grams}g（实测）${noMain}${note}` : `    - ${label}: ${r.grams}g (measured)${noMain}${note}`);
+        lines2.push(zh4 ? `    - ${label}\uFF1A${r.grams}g\uFF08\u5B9E\u6D4B\uFF09${noMain}${note}` : `    - ${label}: ${r.grams}g (measured)${noMain}${note}`);
       } else {
-        lines2.push(zh4 ? `    - ${label}：${r.grams}g${noMain}${note}` : `    - ${label}: ${r.grams}g${noMain}${note}`);
+        lines2.push(zh4 ? `    - ${label}\uFF1A${r.grams}g${noMain}${note}` : `    - ${label}: ${r.grams}g${noMain}${note}`);
       }
     }
   }
@@ -17900,11 +17866,11 @@ async function setInventoryItem(query, grams, opts = {}, root = dataDir(), now =
   const ctx = await loadContext(root, now);
   const zh4 = isZh();
   if (grams !== undefined && (!Number.isFinite(grams) || grams < 0)) {
-    return fail({ error: "invalid_grams" }, zh4 ? "克数必须是非负数字。" : "Grams must be a non-negative number.");
+    return fail({ error: "invalid_grams" }, zh4 ? "\u514B\u6570\u5FC5\u987B\u662F\u975E\u8D1F\u6570\u5B57\u3002" : "Grams must be a non-negative number.");
   }
   const candidates2 = findFoodCandidates(query);
   if (candidates2.length === 0) {
-    return fail({ error: "unknown_food" }, zh4 ? `无法将“${query}”匹配到内置食材。` : `Could not match "${query}" to a built-in food.`);
+    return fail({ error: "unknown_food" }, zh4 ? `\u65E0\u6CD5\u5C06\u201C${query}\u201D\u5339\u914D\u5230\u5185\u7F6E\u98DF\u6750\u3002` : `Could not match "${query}" to a built-in food.`);
   }
   const targets = isGenericCategoryQuery(query) ? candidates2 : [candidates2[0]];
   const nextItems = { ...ctx.inventory.items };
@@ -17917,8 +17883,8 @@ async function setInventoryItem(query, grams, opts = {}, root = dataDir(), now =
     }
     const nextInv2 = { items: nextItems, updatedAt };
     await saveInventory(nextInv2, root);
-    const labelList = changed.map((c) => c.name).join(zh4 ? "、" : ", ");
-    return ok({ inventory: nextInv2, items: changed }, zh4 ? `已从家庭库存清除：${labelList}。` : `Cleared from home inventory: ${labelList}.`);
+    const labelList = changed.map((c) => c.name).join(zh4 ? "\u3001" : ", ");
+    return ok({ inventory: nextInv2, items: changed }, zh4 ? `\u5DF2\u4ECE\u5BB6\u5EAD\u5E93\u5B58\u6E05\u9664\uFF1A${labelList}\u3002` : `Cleared from home inventory: ${labelList}.`);
   }
   for (const f of targets) {
     const amount = grams === undefined ? defaultGramsForFood(f) : Math.round(grams);
@@ -17940,14 +17906,14 @@ async function setInventoryItem(query, grams, opts = {}, root = dataDir(), now =
   await saveInventory(nextInv, root);
   const summary = changed.map((c) => {
     if (c.source === "sufficient") {
-      return zh4 ? `${c.name} 够用（${inventoryPlaceLabel(c.where)}）` : `${c.name} sufficient (${inventoryPlaceLabel(c.where)})`;
+      return zh4 ? `${c.name} \u591F\u7528\uFF08${inventoryPlaceLabel(c.where)}\uFF09` : `${c.name} sufficient (${inventoryPlaceLabel(c.where)})`;
     }
     if (c.source === "estimated") {
-      return zh4 ? `${c.name} 约 ${c.grams}g（估算，${inventoryPlaceLabel(c.where)}）` : `${c.name} ~${c.grams}g (estimated, ${inventoryPlaceLabel(c.where)})`;
+      return zh4 ? `${c.name} \u7EA6 ${c.grams}g\uFF08\u4F30\u7B97\uFF0C${inventoryPlaceLabel(c.where)}\uFF09` : `${c.name} ~${c.grams}g (estimated, ${inventoryPlaceLabel(c.where)})`;
     }
-    return zh4 ? `${c.name} ${c.grams}g（${inventoryPlaceLabel(c.where)}）` : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`;
-  }).join(zh4 ? "、" : ", ");
-  return ok({ inventory: nextInv, items: changed }, zh4 ? `已记录家庭库存：${summary}。` : `Recorded in home inventory: ${summary}.`);
+    return zh4 ? `${c.name} ${c.grams}g\uFF08${inventoryPlaceLabel(c.where)}\uFF09` : `${c.name} ${c.grams}g (${inventoryPlaceLabel(c.where)})`;
+  }).join(zh4 ? "\u3001" : ", ");
+  return ok({ inventory: nextInv, items: changed }, zh4 ? `\u5DF2\u8BB0\u5F55\u5BB6\u5EAD\u5E93\u5B58\uFF1A${summary}\u3002` : `Recorded in home inventory: ${summary}.`);
 }
 async function removeInventoryItem(query, root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
@@ -17967,26 +17933,26 @@ async function removeInventoryItem(query, root = dataDir(), now = Date.now()) {
     removed.push(key2);
   }
   if (removed.length === 0) {
-    return fail({ error: "not_found" }, zh4 ? `家庭库存中未找到“${query}”。` : `No item matching "${query}" in home inventory.`);
+    return fail({ error: "not_found" }, zh4 ? `\u5BB6\u5EAD\u5E93\u5B58\u4E2D\u672A\u627E\u5230\u201C${query}\u201D\u3002` : `No item matching "${query}" in home inventory.`);
   }
   const nextInv = { items: nextItems, updatedAt: new Date(now).toISOString() };
   await saveInventory(nextInv, root);
-  const names = removed.map((id) => foodLabel(id)).join(zh4 ? "、" : ", ");
-  return ok({ inventory: nextInv, removed }, zh4 ? `已从家庭库存移除：${names}。` : `Removed from home inventory: ${names}.`);
+  const names = removed.map((id) => foodLabel(id)).join(zh4 ? "\u3001" : ", ");
+  return ok({ inventory: nextInv, removed }, zh4 ? `\u5DF2\u4ECE\u5BB6\u5EAD\u5E93\u5B58\u79FB\u9664\uFF1A${names}\u3002` : `Removed from home inventory: ${names}.`);
 }
 async function clearInventory(root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
   const zh4 = isZh();
   const nextInv = { items: {}, updatedAt: new Date(now).toISOString() };
   await saveInventory(nextInv, root);
-  return ok({ inventory: nextInv, clearedCount: Object.keys(ctx.inventory.items).length }, zh4 ? "已清空家庭库存。" : "Cleared home inventory.");
+  return ok({ inventory: nextInv, clearedCount: Object.keys(ctx.inventory.items).length }, zh4 ? "\u5DF2\u6E05\u7A7A\u5BB6\u5EAD\u5E93\u5B58\u3002" : "Cleared home inventory.");
 }
 async function showShopping(root = dataDir()) {
   const ctx = await loadContext(root);
   const zh4 = isZh();
   const list4 = currentList(ctx.planFile.shopping);
   if (list4.length === 0) {
-    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, zh4 ? "采买清单为空。" : "Shopping list is empty.");
+    return ok({ items: [], doneOn: ctx.planFile.shopping.doneOn }, zh4 ? "\u91C7\u4E70\u6E05\u5355\u4E3A\u7A7A\u3002" : "Shopping list is empty.");
   }
   const toBuy = list4.filter((i) => !isOnHand(i));
   const onHand = list4.filter((i) => isOnHand(i));
@@ -17998,9 +17964,9 @@ async function showShopping(root = dataDir()) {
   }
   const lines2 = [];
   if (ctx.planFile.shopping.doneOn) {
-    lines2.push(zh4 ? `本次主采买已于 ${ctx.planFile.shopping.doneOn} 标记完成。` : `Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
+    lines2.push(zh4 ? `\u672C\u6B21\u4E3B\u91C7\u4E70\u5DF2\u4E8E ${ctx.planFile.shopping.doneOn} \u6807\u8BB0\u5B8C\u6210\u3002` : `Main trip marked done on ${ctx.planFile.shopping.doneOn}.`);
   }
-  lines2.push(zh4 ? `待采买（${toBuy.length} 项）：` : `To buy (${toBuy.length} items):`);
+  lines2.push(zh4 ? `\u5F85\u91C7\u4E70\uFF08${toBuy.length} \u9879\uFF09\uFF1A` : `To buy (${toBuy.length} items):`);
   for (const cat of CATEGORY_ORDER) {
     const rows = byCat.get(cat);
     if (!rows?.length)
@@ -18008,16 +17974,16 @@ async function showShopping(root = dataDir()) {
     lines2.push(`  [${categoryLabel(cat)}]`);
     for (const r of rows) {
       const note = shoppingNote(r);
-      const after = r.afterDone ? zh4 ? "（补买）" : " (extra trip)" : "";
+      const after = r.afterDone ? zh4 ? "\uFF08\u8865\u4E70\uFF09" : " (extra trip)" : "";
       const label = zh4 ? r.name : r.en || r.name;
-      lines2.push(zh4 ? `    - ${label}：${r.qty} — ${note}（需在 ${r.neededBy} 前备齐）${after}` : `    - ${label}: ${r.qty} — ${note} (needed by ${r.neededBy})${after}`);
+      lines2.push(zh4 ? `    - ${label}\uFF1A${r.qty} \u2014 ${note}\uFF08\u9700\u5728 ${r.neededBy} \u524D\u5907\u9F50\uFF09${after}` : `    - ${label}: ${r.qty} \u2014 ${note} (needed by ${r.neededBy})${after}`);
     }
   }
   if (onHand.length) {
-    lines2.push(zh4 ? `家里已有 / 常备（${onHand.length} 项）：` : `Already at home / pantry (${onHand.length}):`);
+    lines2.push(zh4 ? `\u5BB6\u91CC\u5DF2\u6709 / \u5E38\u5907\uFF08${onHand.length} \u9879\uFF09\uFF1A` : `Already at home / pantry (${onHand.length}):`);
     for (const r of onHand) {
       const label = zh4 ? r.name : r.en || r.name;
-      lines2.push(zh4 ? `  - ${label}：${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
+      lines2.push(zh4 ? `  - ${label}\uFF1A${shoppingNote(r)}` : `  - ${label}: ${shoppingNote(r)}`);
     }
   }
   let rawWarnings = [];
@@ -18026,7 +17992,7 @@ async function showShopping(root = dataDir()) {
     if (checked) {
       rawWarnings = unusedInventoryRawWarnings(inventoryGramsMap(ctx.inventory), checked.result.shopping);
       if (rawWarnings.length) {
-        lines2.push(zh4 ? "库存保鲜提醒：" : "Perishable inventory reminders:");
+        lines2.push(zh4 ? "\u5E93\u5B58\u4FDD\u9C9C\u63D0\u9192\uFF1A" : "Perishable inventory reminders:");
         for (const w of rawWarnings)
           lines2.push(`  - ${w.message}`);
       }
@@ -18043,15 +18009,15 @@ async function setHave(foodQuery, grams, root = dataDir(), now = Date.now()) {
   const ctx = await loadContext(root, now);
   const zh4 = isZh();
   if (!ctx.planFile.plan) {
-    return fail({ error: "no_plan" }, zh4 ? "当前没有生效的饮食计划。" : "No active meal plan.");
+    return fail({ error: "no_plan" }, zh4 ? "\u5F53\u524D\u6CA1\u6709\u751F\u6548\u7684\u996E\u98DF\u8BA1\u5212\u3002" : "No active meal plan.");
   }
   if (!Number.isFinite(grams) || grams < 0) {
-    return fail({ error: "invalid_grams" }, zh4 ? "克数必须是非负数字。" : "Grams must be >= 0.");
+    return fail({ error: "invalid_grams" }, zh4 ? "\u514B\u6570\u5FC5\u987B\u662F\u975E\u8D1F\u6570\u5B57\u3002" : "Grams must be >= 0.");
   }
   const activeIds = new Set(currentList(ctx.planFile.shopping).map((i) => i.foodId).filter((x) => Boolean(x)));
   const candidates2 = findFoodCandidates(foodQuery);
   if (candidates2.length === 0) {
-    return fail({ error: "unknown_food" }, zh4 ? `无法将“${foodQuery}”匹配到内置食材。` : `Could not match "${foodQuery}" to a built-in food.`);
+    return fail({ error: "unknown_food" }, zh4 ? `\u65E0\u6CD5\u5C06\u201C${foodQuery}\u201D\u5339\u914D\u5230\u5185\u7F6E\u98DF\u6750\u3002` : `Could not match "${foodQuery}" to a built-in food.`);
   }
   const targets = isGenericCategoryQuery(foodQuery) ? (() => {
     const onList = candidates2.filter((c) => activeIds.has(c.id));
@@ -18102,19 +18068,19 @@ async function setHave(foodQuery, grams, root = dataDir(), now = Date.now()) {
   const firstItem = updatedItems[0] ?? null;
   let text;
   if (grams === 0) {
-    const names = targets.map((f) => zh4 ? shownName(f) : `${f.en} (${f.id})`).join(zh4 ? "、" : ", ");
-    text = zh4 ? `已清除 ${names} 的家里已有数量。` : `Cleared on-hand quantity for ${names}.`;
+    const names = targets.map((f) => zh4 ? shownName(f) : `${f.en} (${f.id})`).join(zh4 ? "\u3001" : ", ");
+    text = zh4 ? `\u5DF2\u6E05\u9664 ${names} \u7684\u5BB6\u91CC\u5DF2\u6709\u6570\u91CF\u3002` : `Cleared on-hand quantity for ${names}.`;
   } else {
     const parts = targets.map((f, idx) => {
       const item = updatedItems[idx];
       const planned = plannedById[f.id] ?? Math.round(grams);
-      const dryNote = planned !== Math.round(grams) ? zh4 ? `（折合熟重/泡发 ${planned}g）` : ` (~${planned}g cooked/soaked)` : "";
+      const dryNote = planned !== Math.round(grams) ? zh4 ? `\uFF08\u6298\u5408\u719F\u91CD/\u6CE1\u53D1 ${planned}g\uFF09` : ` (~${planned}g cooked/soaked)` : "";
       if (zh4) {
-        return `${shownName(f)} ${Math.round(grams)}g${dryNote}${item ? ` → ${item.qty}（${shoppingNote(item)}）` : ""}`;
+        return `${shownName(f)} ${Math.round(grams)}g${dryNote}${item ? ` \u2192 ${item.qty}\uFF08${shoppingNote(item)}\uFF09` : ""}`;
       }
       return `${Math.round(grams)}g of ${f.en} (${f.id}) on hand${dryNote}${item ? ` -> ${item.qty} (${shoppingNote(item)})` : ""}`;
     });
-    text = zh4 ? `已记录家里已有：${parts.join("；")}。` : targets.length === 1 ? `Recorded ${parts[0]}.` : `Recorded on hand: ${parts.join("; ")}.`;
+    text = zh4 ? `\u5DF2\u8BB0\u5F55\u5BB6\u91CC\u5DF2\u6709\uFF1A${parts.join("\uFF1B")}\u3002` : targets.length === 1 ? `Recorded ${parts[0]}.` : `Recorded on hand: ${parts.join("; ")}.`;
   }
   return ok({
     foodId: first.id,
@@ -18211,9 +18177,9 @@ async function markShoppingDone2(root = dataDir(), now = Date.now()) {
   if (carried.added.length > 0) {
     await saveInventory(carried.inventory, root);
   }
-  const base = zh4 ? `已标记本次采买完成（${ctx.today}）。` : `Marked shopping trip done on ${ctx.today}.`;
+  const base = zh4 ? `\u5DF2\u6807\u8BB0\u672C\u6B21\u91C7\u4E70\u5B8C\u6210\uFF08${ctx.today}\uFF09\u3002` : `Marked shopping trip done on ${ctx.today}.`;
   const carriedLine = carried.added.length ? zh4 ? `
-已自动结转到家庭库存：${carried.added.map((a) => `${foodLabel(a.foodId)} ${a.grams}g（${inventoryPlaceLabel(a.where)}）`).join("、")}。` : `
+\u5DF2\u81EA\u52A8\u7ED3\u8F6C\u5230\u5BB6\u5EAD\u5E93\u5B58\uFF1A${carried.added.map((a) => `${foodLabel(a.foodId)} ${a.grams}g\uFF08${inventoryPlaceLabel(a.where)}\uFF09`).join("\u3001")}\u3002` : `
 Carried over to home inventory: ${carried.added.map((a) => `${foodLabel(a.foodId)} ${a.grams}g (${inventoryPlaceLabel(a.where)})`).join(", ")}.` : "";
   return ok({ doneOn: ctx.today, carriedOver: carried.added }, `${base}${carriedLine}`);
 }
@@ -18386,7 +18352,7 @@ function resolvePrepContext(ctx, requestedSessionId) {
         return [];
       const t2 = sauceTotals(s);
       const servingG = Math.round(s.lines.reduce((sum, l) => sum + l.grams, 0) * 10) / 10;
-      const ingredients = s.custom ? zh5 ? "外购/自建蘸料（按营养标签计）" : "Store-bought/custom dip (label nutrition)" : s.lines.map((l) => `${foodLabel(l.food)} ${l.grams}g`).join(zh5 ? "、" : ", ");
+      const ingredients = s.custom ? zh5 ? "\u5916\u8D2D/\u81EA\u5EFA\u8638\u6599\uFF08\u6309\u8425\u517B\u6807\u7B7E\u8BA1\uFF09" : "Store-bought/custom dip (label nutrition)" : s.lines.map((l) => `${foodLabel(l.food)} ${l.grams}g`).join(zh5 ? "\u3001" : ", ");
       return [
         {
           id: s.id,
@@ -18517,19 +18483,19 @@ function formatTimelineLines(view) {
     if (!zh4)
       return st2;
     if (st2 === "done")
-      return "已完成";
+      return "\u5DF2\u5B8C\u6210";
     if (st2 === "waiting")
-      return "等待中";
+      return "\u7B49\u5F85\u4E2D";
     if (st2 === "doing")
-      return "进行中";
-    return "待开始";
+      return "\u8FDB\u884C\u4E2D";
+    return "\u5F85\u5F00\u59CB";
   };
   const lines2 = [];
   for (const s of view.steps) {
-    const tag2 = s.n !== null ? `${s.n}.` : zh4 ? "   随后：" : "   after:";
-    const dur = zh4 ? `${s.activeMin ? `动手 ${s.activeMin} 分钟` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `等待 ${s.waitMin} 分钟` : ""}` : `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
-    const timing = view.started ? `t+${s.start}..${s.end}m` : zh4 ? `第 ${s.start}..${s.end} 分钟` : `min ${s.start}..${s.end}`;
-    lines2.push(`${tag2} [${statusLabel(s.status)}] ${s.text} (${s.deviceLabel}, ${dur || (zh4 ? "0 分钟" : "0m")}, ${timing})`);
+    const tag2 = s.n !== null ? `${s.n}.` : zh4 ? "   \u968F\u540E\uFF1A" : "   after:";
+    const dur = zh4 ? `${s.activeMin ? `\u52A8\u624B ${s.activeMin} \u5206\u949F` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `\u7B49\u5F85 ${s.waitMin} \u5206\u949F` : ""}` : `${s.activeMin ? `${s.activeMin}m active` : ""}${s.activeMin && s.waitMin ? " + " : ""}${s.waitMin ? `${s.waitMin}m wait` : ""}`;
+    const timing = view.started ? `t+${s.start}..${s.end}m` : zh4 ? `\u7B2C ${s.start}..${s.end} \u5206\u949F` : `min ${s.start}..${s.end}`;
+    lines2.push(`${tag2} [${statusLabel(s.status)}] ${s.text} (${s.deviceLabel}, ${dur || (zh4 ? "0 \u5206\u949F" : "0m")}, ${timing})`);
   }
   return lines2;
 }
@@ -18555,33 +18521,33 @@ async function showPrep(root = dataDir(), now = Date.now(), sessionId) {
     now
   }) : null;
   const sessionIdx = prep.sessions.findIndex((s) => s.id === prep.sessionId) + 1;
-  const sessionHeader = zh4 ? prep.sessions.length > 1 ? `备餐场次 ${prep.sessionId}（${sessionIdx}/${prep.sessions.length}）：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}` : `备餐场次 ${prep.sessionId}：${prep.sessionDate}（${weekdayName(prep.sessionDate)}，${partLabel(prep.sessionPart)}）| key=${prep.key}` : prep.sessions.length > 1 ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}` : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
+  const sessionHeader = zh4 ? prep.sessions.length > 1 ? `\u5907\u9910\u573A\u6B21 ${prep.sessionId}\uFF08${sessionIdx}/${prep.sessions.length}\uFF09\uFF1A${prep.sessionDate}\uFF08${weekdayName(prep.sessionDate)}\uFF0C${partLabel(prep.sessionPart)}\uFF09| key=${prep.key}` : `\u5907\u9910\u573A\u6B21 ${prep.sessionId}\uFF1A${prep.sessionDate}\uFF08${weekdayName(prep.sessionDate)}\uFF0C${partLabel(prep.sessionPart)}\uFF09| key=${prep.key}` : prep.sessions.length > 1 ? `Prep session ${prep.sessionId} (${sessionIdx}/${prep.sessions.length}): ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}` : `Prep session ${prep.sessionId}: ${prep.sessionDate} (${weekdayName(prep.sessionDate)}, ${prep.sessionPart}) | key=${prep.key}`;
   const lines2 = zh4 ? [
     sessionHeader,
     ...prep.sessions.length > 1 ? [
-      `场次：${prep.sessions.map((s) => `${s.id}（${s.date} ${partLabel(s.part)}，${s.prepped ? "已完成" : "待办"}）`).join("，")}`
+      `\u573A\u6B21\uFF1A${prep.sessions.map((s) => `${s.id}\uFF08${s.date} ${partLabel(s.part)}\uFF0C${s.prepped ? "\u5DF2\u5B8C\u6210" : "\u5F85\u529E"}\uFF09`).join("\uFF0C")}`
     ] : [],
-    `厨具：${prep.devices.map(equipLabel).join("、")}（${prep.burners} 个灶眼）| 分装餐盒：${prep.profile.boxes !== false ? "是" : "否"}`,
-    "本轮备餐：",
-    ...pots.map((p) => `  - [${p.id}] ${p.name}（${p.portions} 份）：${p.method}
-    食材：${p.rows.map((r) => r.weightBasis === "dry_for_cooked" && r.cookedGrams ? `${r.name} ${r.grams}g 干米 → 约 ${r.cookedGrams}g 熟` : `${r.name} ${r.grams}g`).join("、")}`),
-    ...prep.storage.rice ? [`米饭：${prep.storage.rice.detail}`] : [],
+    `\u53A8\u5177\uFF1A${prep.devices.map(equipLabel).join("\u3001")}\uFF08${prep.burners} \u4E2A\u7076\u773C\uFF09| \u5206\u88C5\u9910\u76D2\uFF1A${prep.profile.boxes !== false ? "\u662F" : "\u5426"}`,
+    "\u672C\u8F6E\u5907\u9910\uFF1A",
+    ...pots.map((p) => `  - [${p.id}] ${p.name}\uFF08${p.portions} \u4EFD\uFF09\uFF1A${p.method}
+    \u98DF\u6750\uFF1A${p.rows.map((r) => r.weightBasis === "dry_for_cooked" && r.cookedGrams ? `${r.name} ${r.grams}g \u5E72\u7C73 \u2192 \u7EA6 ${r.cookedGrams}g \u719F` : `${r.name} ${r.grams}g`).join("\u3001")}`),
+    ...prep.storage.rice ? [`\u7C73\u996D\uFF1A${prep.storage.rice.detail}`] : [],
     ...prep.flavors?.length ? [
-      "本轮搭配蘸料/风味：",
-      ...prep.flavors.map((fl) => `  - ${fl.name}${fl.custom ? " [自建/外购]" : ""}（${fl.servingG}g，约 ${fl.kcal} kcal / ${fl.sodiumMg}mg 钠）：${fl.ingredients}`)
+      "\u672C\u8F6E\u642D\u914D\u8638\u6599/\u98CE\u5473\uFF1A",
+      ...prep.flavors.map((fl) => `  - ${fl.name}${fl.custom ? " [\u81EA\u5EFA/\u5916\u8D2D]" : ""}\uFF08${fl.servingG}g\uFF0C\u7EA6 ${fl.kcal} kcal / ${fl.sodiumMg}mg \u94A0\uFF09\uFF1A${fl.ingredients}`)
     ] : [],
-    "容器：",
-    ...prep.storage.containers.map((c) => `  - ${c.name}：${c.count}`),
-    "收纳方式：",
+    "\u5BB9\u5668\uFF1A",
+    ...prep.storage.containers.map((c) => `  - ${c.name}\uFF1A${c.count}`),
+    "\u6536\u7EB3\u65B9\u5F0F\uFF1A",
     ...prep.storage.places.flatMap((pl) => [
       `  [${pl.label}]`,
-      ...pl.rows.map((r) => `    - ${r.name}：${r.detail}${r.until ? `（${r.until}）` : ""}`)
+      ...pl.rows.map((r) => `    - ${r.name}\uFF1A${r.detail}${r.until ? `\uFF08${r.until}\uFF09` : ""}`)
     ]),
     ...prep.rawWarnings?.length ? [
-      "库存保鲜提醒：",
+      "\u5E93\u5B58\u4FDD\u9C9C\u63D0\u9192\uFF1A",
       ...prep.rawWarnings.map((w) => `  - ${w.message}`)
     ] : [],
-    ...view ? ["并行时间线：", ...formatTimelineLines(view)] : ["并行时间线：尚未上传备餐步骤。开始前请先生成 PrepStep[] 并调用 `health-partner cooking prep set-steps`。"]
+    ...view ? ["\u5E76\u884C\u65F6\u95F4\u7EBF\uFF1A", ...formatTimelineLines(view)] : ["\u5E76\u884C\u65F6\u95F4\u7EBF\uFF1A\u5C1A\u672A\u4E0A\u4F20\u5907\u9910\u6B65\u9AA4\u3002\u5F00\u59CB\u524D\u8BF7\u5148\u751F\u6210 PrepStep[] \u5E76\u8C03\u7528 `health-partner cooking prep set-steps`\u3002"]
   ] : [
     sessionHeader,
     ...prep.sessions.length > 1 ? [
@@ -18820,7 +18786,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
   const zh4 = isZh();
   const plan = ctx.planFile.plan;
   if (!plan?.planner)
-    return fail({ error: "no_prep" }, zh4 ? "当前没有可标记完成的备餐计划。" : "No planner meal plan to mark prepped.");
+    return fail({ error: "no_prep" }, zh4 ? "\u5F53\u524D\u6CA1\u6709\u53EF\u6807\u8BB0\u5B8C\u6210\u7684\u5907\u9910\u8BA1\u5212\u3002" : "No planner meal plan to mark prepped.");
   const resolved = resolvePrepContext(ctx, sessionId);
   if (!resolved.ok) {
     if (resolved.error === "unknown_session") {
@@ -18835,7 +18801,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
       revision: plan.revision + 1
     };
     await savePlanFile({ ...ctx.planFile, plan: nextPlan2 }, root, "prep-done");
-    return ok({ preppedAt: now }, zh4 ? "已标记备餐完成。" : "Batch prep marked complete.");
+    return ok({ preppedAt: now }, zh4 ? "\u5DF2\u6807\u8BB0\u5907\u9910\u5B8C\u6210\u3002" : "Batch prep marked complete.");
   }
   const prep = resolved.prep;
   const nextPreppedBySession = {
@@ -18858,7 +18824,7 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
     revision: plan.revision + 1
   };
   await savePlanFile({ ...ctx.planFile, plan: nextPlan }, root, "prep-done");
-  const msg = zh4 ? updatedSessions.length > 1 ? nextPending ? `已标记备餐场次 ${prep.sessionId} 完成。下一待办场次：${nextPending.id}（${nextPending.date}，${partLabel(nextPending.part)}）。` : `已标记备餐场次 ${prep.sessionId} 完成。全部 ${updatedSessions.length} 场备餐均已完成。` : `已标记备餐场次 ${prep.sessionId} 完成。` : updatedSessions.length > 1 ? nextPending ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).` : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.` : `Batch prep session ${prep.sessionId} marked complete.`;
+  const msg = zh4 ? updatedSessions.length > 1 ? nextPending ? `\u5DF2\u6807\u8BB0\u5907\u9910\u573A\u6B21 ${prep.sessionId} \u5B8C\u6210\u3002\u4E0B\u4E00\u5F85\u529E\u573A\u6B21\uFF1A${nextPending.id}\uFF08${nextPending.date}\uFF0C${partLabel(nextPending.part)}\uFF09\u3002` : `\u5DF2\u6807\u8BB0\u5907\u9910\u573A\u6B21 ${prep.sessionId} \u5B8C\u6210\u3002\u5168\u90E8 ${updatedSessions.length} \u573A\u5907\u9910\u5747\u5DF2\u5B8C\u6210\u3002` : `\u5DF2\u6807\u8BB0\u5907\u9910\u573A\u6B21 ${prep.sessionId} \u5B8C\u6210\u3002` : updatedSessions.length > 1 ? nextPending ? `Batch prep session ${prep.sessionId} marked complete. Next pending session: ${nextPending.id} (${nextPending.date}, ${nextPending.part}).` : `Batch prep session ${prep.sessionId} marked complete. All ${updatedSessions.length} prep sessions are complete.` : `Batch prep session ${prep.sessionId} marked complete.`;
   return ok({
     sessionId: prep.sessionId,
     preppedAt: allDone2 ? now : plan.planner.preppedAt ?? null,
@@ -18870,10 +18836,10 @@ async function finishPrep(root = dataDir(), now = Date.now(), sessionId) {
 }
 
 // src/cooking/usda.ts
-import { execFileSync } from "node:child_process";
-import { existsSync, realpathSync } from "node:fs";
-import { dirname as dirname2, join as join7, resolve as resolve2 } from "node:path";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from "child_process";
+import { existsSync, realpathSync } from "fs";
+import { dirname as dirname2, join as join7, resolve as resolve2 } from "path";
+import { fileURLToPath } from "url";
 function findScriptPath() {
   const selfPath = (() => {
     const raw = fileURLToPath(import.meta.url);
@@ -19190,7 +19156,7 @@ var PROFILE_HELP = `Profile flags (\`health-partner profile set\` or \`health-pa
   --dislikes <comma list>
   --unavailable <comma list>
   --oil <cooking oil foodId or none>
-  --staples <comma list, e.g. rice_cooked or 白米饭, or none to clear>
+  --staples <comma list, e.g. rice_cooked or \u767D\u7C73\u996D, or none to clear>
   --effort simple|homestyle
   --region CN|other
   --lang zh|zh-CN|en   (global output language override)
@@ -19873,10 +19839,607 @@ ${PROFILE_HELP}`);
 }
 
 // src/partner/cli.ts
-import { readFileSync as readFileSync2 } from "node:fs";
+import { readFileSync as readFileSync3 } from "fs";
 
-// src/partner/body.ts
-import { join as join8 } from "node:path";
+// src/partner/db.ts
+import { Database } from "bun:sqlite";
+import { existsSync as existsSync2, mkdirSync, readdirSync, readFileSync as readFileSync2 } from "fs";
+import { join as join8 } from "path";
+var SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS meta (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS training_profile (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  equipment_json TEXT NOT NULL,
+  session_minutes INTEGER,
+  experience_level TEXT,
+  focus TEXT,
+  constraints_json TEXT NOT NULL,
+  notes TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sleep_nights (
+  date TEXT PRIMARY KEY,
+  bedtime TEXT,
+  waketime TEXT,
+  duration_min INTEGER NOT NULL,
+  score REAL,
+  hr_bpm REAL,
+  hrv_ms REAL,
+  resp_rate REAL,
+  snore_min REAL,
+  sleep_debt_min REAL,
+  deep_min INTEGER,
+  rem_min INTEGER,
+  light_min INTEGER,
+  awake_min INTEGER,
+  source TEXT NOT NULL,
+  tags_json TEXT NOT NULL,
+  exclude_from_baseline INTEGER NOT NULL DEFAULT 0,
+  note TEXT,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS intake_entries (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  time TEXT,
+  slot TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  precision TEXT NOT NULL,
+  kcal INTEGER NOT NULL,
+  protein REAL NOT NULL,
+  fat REAL NOT NULL,
+  carbs REAL NOT NULL,
+  sodium INTEGER NOT NULL,
+  items_json TEXT NOT NULL,
+  tags_json TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_intake_date ON intake_entries(date, created_at);
+
+CREATE TABLE IF NOT EXISTS favorites (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  slot TEXT,
+  mode TEXT NOT NULL,
+  kcal INTEGER NOT NULL,
+  protein REAL NOT NULL,
+  fat REAL NOT NULL,
+  carbs REAL NOT NULL,
+  sodium INTEGER NOT NULL,
+  items_json TEXT NOT NULL,
+  tags_json TEXT NOT NULL,
+  note TEXT,
+  used_count INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS workouts (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  duration_min REAL,
+  rpe REAL,
+  source TEXT NOT NULL DEFAULT 'voice',
+  external_id TEXT UNIQUE,
+  avg_hr_bpm REAL,
+  reported_kcal REAL,
+  estimated_kcal REAL,
+  kcal_precision TEXT,
+  tags_json TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_workouts_date ON workouts(date, created_at);
+
+CREATE TABLE IF NOT EXISTS workout_exercises (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workout_id TEXT NOT NULL REFERENCES workouts(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL,
+  exercise_id TEXT,
+  name TEXT NOT NULL,
+  modality TEXT NOT NULL,
+  pattern TEXT,
+  muscle_groups_json TEXT NOT NULL,
+  secondary_muscles_json TEXT NOT NULL,
+  load_kind TEXT,
+  resolved_from TEXT NOT NULL,
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_wex_workout ON workout_exercises(workout_id, seq);
+CREATE INDEX IF NOT EXISTS idx_wex_exid ON workout_exercises(exercise_id);
+
+CREATE TABLE IF NOT EXISTS workout_sets (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  workout_exercise_id INTEGER NOT NULL REFERENCES workout_exercises(id) ON DELETE CASCADE,
+  set_index INTEGER NOT NULL,
+  set_type TEXT NOT NULL DEFAULT 'working',
+  reps INTEGER,
+  weight_kg REAL,
+  effective_weight_kg REAL,
+  raw_weight REAL,
+  raw_unit TEXT,
+  per_side INTEGER NOT NULL DEFAULT 0,
+  rpe REAL,
+  rir REAL,
+  duration_min REAL,
+  distance_km REAL,
+  speed_kmh REAL,
+  pace_min_per_km REAL,
+  incline_pct REAL,
+  watts REAL,
+  avg_hr_bpm REAL,
+  reported_kcal REAL,
+  estimated_kcal REAL,
+  kcal_method TEXT,
+  est_1rm_kg REAL,
+  tonnage_kg REAL
+);
+CREATE INDEX IF NOT EXISTS idx_wsets_ex ON workout_sets(workout_exercise_id, set_index);
+
+CREATE TABLE IF NOT EXISTS checkins (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  energy REAL,
+  soreness REAL,
+  mood TEXT,
+  tags_json TEXT NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_checkins_date ON checkins(date, created_at);
+
+CREATE TABLE IF NOT EXISTS measurements (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  source TEXT NOT NULL,
+  weight_kg REAL,
+  smm_kg REAL,
+  body_fat_pct REAL,
+  visceral_fat REAL,
+  waist_cm REAL,
+  shoulder_cm REAL,
+  chest_cm REAL,
+  arm_cm REAL,
+  rhr_bpm REAL,
+  labs_json TEXT,
+  note TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_measures_date ON measurements(date, created_at);
+
+CREATE TABLE IF NOT EXISTS journal_entries (
+  id TEXT PRIMARY KEY,
+  date TEXT NOT NULL,
+  timestamp TEXT NOT NULL,
+  trigger TEXT NOT NULL,
+  proactive INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  state_snapshot_json TEXT,
+  tags_json TEXT NOT NULL,
+  note TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_journal_date ON journal_entries(date, timestamp);
+
+CREATE TABLE IF NOT EXISTS journal_outcomes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ref_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  timestamp TEXT NOT NULL,
+  adherence TEXT NOT NULL,
+  note TEXT,
+  metrics_json TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_jout_ref ON journal_outcomes(ref_id, timestamp);
+
+CREATE VIEW IF NOT EXISTS v_workout_summary AS
+SELECT
+  w.id AS workout_id,
+  w.date AS date,
+  w.summary AS summary,
+  w.duration_min AS duration_min,
+  w.rpe AS rpe,
+  w.source AS source,
+  COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' AND ws.reps IS NOT NULL THEN 1 ELSE 0 END), 0) AS working_sets,
+  COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' THEN COALESCE(ws.reps, 0) ELSE 0 END), 0) AS total_reps,
+  ROUND(COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' THEN COALESCE(ws.tonnage_kg, 0) ELSE 0 END), 0), 1) AS tonnage_kg,
+  ROUND(COALESCE(SUM(ws.duration_min), 0), 1) AS cardio_min,
+  ROUND(COALESCE(SUM(ws.distance_km), 0), 2) AS cardio_km,
+  w.reported_kcal AS reported_kcal,
+  w.estimated_kcal AS estimated_kcal
+FROM workouts w
+LEFT JOIN workout_exercises we ON we.workout_id = w.id
+LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+GROUP BY w.id;
+
+CREATE VIEW IF NOT EXISTS v_exercise_history AS
+SELECT
+  w.date AS date,
+  w.id AS workout_id,
+  we.exercise_id AS exercise_id,
+  we.name AS name,
+  we.modality AS modality,
+  we.pattern AS pattern,
+  we.muscle_groups_json AS muscle_groups_json,
+  COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' AND (ws.reps IS NOT NULL OR ws.duration_min IS NOT NULL) THEN 1 ELSE 0 END), 0) AS working_sets,
+  COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' THEN COALESCE(ws.reps, 0) ELSE 0 END), 0) AS total_reps,
+  MAX(CASE WHEN ws.set_type != 'warmup' THEN ws.weight_kg ELSE NULL END) AS top_weight_kg,
+  MAX(CASE WHEN ws.set_type != 'warmup' THEN ws.est_1rm_kg ELSE NULL END) AS max_est_1rm_kg,
+  ROUND(COALESCE(SUM(CASE WHEN ws.set_type != 'warmup' THEN COALESCE(ws.tonnage_kg, 0) ELSE 0 END), 0), 1) AS tonnage_kg,
+  ROUND(AVG(CASE WHEN ws.set_type != 'warmup' THEN COALESCE(ws.rpe, w.rpe) ELSE NULL END), 1) AS avg_rpe,
+  ROUND(COALESCE(SUM(ws.duration_min), 0), 1) AS cardio_min,
+  ROUND(COALESCE(SUM(ws.distance_km), 0), 2) AS cardio_km,
+  ROUND(AVG(ws.speed_kmh), 2) AS avg_speed_kmh,
+  ROUND(COALESCE(SUM(COALESCE(ws.reported_kcal, ws.estimated_kcal, 0)), 0), 0) AS estimated_kcal
+FROM workout_exercises we
+JOIN workouts w ON w.id = we.workout_id
+LEFT JOIN workout_sets ws ON ws.workout_exercise_id = we.id
+GROUP BY we.id;
+
+CREATE VIEW IF NOT EXISTS v_daily_overview AS
+WITH dates AS (
+  SELECT date FROM sleep_nights
+  UNION
+  SELECT date FROM intake_entries
+  UNION
+  SELECT date FROM workouts
+  UNION
+  SELECT date FROM checkins
+),
+intake_agg AS (
+  SELECT
+    date,
+    SUM(kcal) AS kcal,
+    ROUND(SUM(protein), 1) AS protein,
+    ROUND(SUM(fat), 1) AS fat,
+    ROUND(SUM(carbs), 1) AS carbs,
+    SUM(sodium) AS sodium,
+    COUNT(*) AS meal_count
+  FROM intake_entries
+  GROUP BY date
+),
+workout_agg AS (
+  SELECT
+    date,
+    COUNT(*) AS workout_count,
+    SUM(working_sets) AS working_sets,
+    ROUND(SUM(tonnage_kg), 1) AS tonnage_kg,
+    ROUND(SUM(cardio_min), 1) AS cardio_min,
+    ROUND(AVG(rpe), 1) AS avg_rpe
+  FROM v_workout_summary
+  GROUP BY date
+),
+checkin_agg AS (
+  SELECT
+    date,
+    ROUND(AVG(energy), 1) AS energy,
+    ROUND(AVG(soreness), 1) AS soreness
+  FROM checkins
+  GROUP BY date
+)
+SELECT
+  d.date AS date,
+  s.duration_min AS sleep_duration_min,
+  s.hr_bpm AS sleep_hr_bpm,
+  s.hrv_ms AS sleep_hrv_ms,
+  s.sleep_debt_min AS sleep_debt_min,
+  i.kcal AS intake_kcal,
+  i.protein AS intake_protein,
+  i.fat AS intake_fat,
+  i.carbs AS intake_carbs,
+  i.sodium AS intake_sodium,
+  COALESCE(i.meal_count, 0) AS meal_count,
+  COALESCE(w.workout_count, 0) AS workout_count,
+  COALESCE(w.working_sets, 0) AS working_sets,
+  COALESCE(w.tonnage_kg, 0) AS tonnage_kg,
+  COALESCE(w.cardio_min, 0) AS cardio_min,
+  w.avg_rpe AS workout_avg_rpe,
+  c.energy AS checkin_energy,
+  c.soreness AS checkin_soreness
+FROM dates d
+LEFT JOIN sleep_nights s ON s.date = d.date
+LEFT JOIN intake_agg i ON i.date = d.date
+LEFT JOIN workout_agg w ON w.date = d.date
+LEFT JOIN checkin_agg c ON c.date = d.date
+ORDER BY d.date;
+`;
+function ensureSchema(db) {
+  db.exec(SCHEMA_SQL);
+}
+function readJsonSync(filePath) {
+  if (!existsSync2(filePath))
+    return null;
+  try {
+    return JSON.parse(readFileSync2(filePath, "utf8"));
+  } catch {
+    return null;
+  }
+}
+function readJsonlSync(filePath) {
+  if (!existsSync2(filePath))
+    return [];
+  let raw;
+  try {
+    raw = readFileSync2(filePath, "utf8");
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const line2 of raw.split(/\r?\n/)) {
+    const trimmed = line2.trim();
+    if (!trimmed)
+      continue;
+    try {
+      out.push(JSON.parse(trimmed));
+    } catch {}
+  }
+  return out;
+}
+function numOrNull(v) {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+function strOrNull(v) {
+  return typeof v === "string" ? v : null;
+}
+function tagsJson(v) {
+  if (!Array.isArray(v))
+    return "[]";
+  return JSON.stringify(v.filter((x) => typeof x === "string"));
+}
+function migrateLegacyV1IfNeeded(db, root) {
+  const row = db.query("SELECT value FROM meta WHERE key = 'migrated_v1_files'").get();
+  if (row?.value === "1")
+    return;
+  const tx = db.transaction(() => {
+    const now = new Date().toISOString();
+    const sleepRaw = readJsonSync(join8(root, "sleep", "nights.json"));
+    if (isObject(sleepRaw) && isObject(sleepRaw.nights)) {
+      const insertSleep = db.prepare(`
+        INSERT OR IGNORE INTO sleep_nights (
+          date, bedtime, waketime, duration_min, score, hr_bpm, hrv_ms, resp_rate,
+          snore_min, sleep_debt_min, deep_min, rem_min, light_min, awake_min,
+          source, tags_json, exclude_from_baseline, note, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const [key2, n] of Object.entries(sleepRaw.nights)) {
+        if (!isObject(n))
+          continue;
+        const date = typeof n.date === "string" ? n.date : key2;
+        const dur = numOrNull(n.durationMin);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || dur === null || dur <= 0)
+          continue;
+        const stages = isObject(n.stages) ? n.stages : {};
+        insertSleep.run(date, strOrNull(n.bedtime), strOrNull(n.waketime), Math.round(dur), numOrNull(n.score), numOrNull(n.hrBpm), numOrNull(n.hrvMs), numOrNull(n.respRate), numOrNull(n.snoreMin), numOrNull(n.sleepDebtMin), numOrNull(stages.deepMin), numOrNull(stages.remMin), numOrNull(stages.lightMin), numOrNull(stages.awakeMin), typeof n.source === "string" && n.source.trim() ? n.source.trim() : "eight_sleep", tagsJson(n.tags), n.excludeFromBaseline === true ? 1 : 0, strOrNull(n.note), typeof n.updatedAt === "string" ? n.updatedAt : now);
+      }
+    }
+    const favRaw = readJsonSync(join8(root, "intake", "favorites.json"));
+    if (isObject(favRaw) && Array.isArray(favRaw.items)) {
+      const insertFav = db.prepare(`
+        INSERT OR IGNORE INTO favorites (
+          id, name, slot, mode, kcal, protein, fat, carbs, sodium,
+          items_json, tags_json, note, used_count, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const f of favRaw.items) {
+        if (!isObject(f) || typeof f.id !== "string" || typeof f.name !== "string" || typeof f.mode !== "string")
+          continue;
+        const totals2 = isObject(f.totals) ? f.totals : {};
+        insertFav.run(f.id, f.name, strOrNull(f.slot), f.mode, Math.round(numOrNull(totals2.kcal) ?? 0), numOrNull(totals2.protein) ?? 0, numOrNull(totals2.fat) ?? 0, numOrNull(totals2.carbs) ?? 0, Math.round(numOrNull(totals2.sodium) ?? 0), JSON.stringify(Array.isArray(f.items) ? f.items : []), tagsJson(f.tags), strOrNull(f.note), Math.round(numOrNull(f.usedCount) ?? 0), typeof f.updatedAt === "string" ? f.updatedAt : now);
+      }
+    }
+    const intakeFolder = join8(root, "intake");
+    if (existsSync2(intakeFolder)) {
+      const insertIntake = db.prepare(`
+        INSERT OR IGNORE INTO intake_entries (
+          id, date, time, slot, mode, precision, kcal, protein, fat, carbs, sodium,
+          items_json, tags_json, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const file of readdirSync(intakeFolder).filter((f) => f.endsWith(".jsonl")).sort()) {
+        for (const row2 of readJsonlSync(join8(intakeFolder, file))) {
+          if (!isObject(row2) || typeof row2.id !== "string" || typeof row2.date !== "string")
+            continue;
+          if (typeof row2.slot !== "string" || typeof row2.mode !== "string" || typeof row2.precision !== "string")
+            continue;
+          if (!isObject(row2.totals))
+            continue;
+          insertIntake.run(row2.id, row2.date, strOrNull(row2.time), row2.slot, row2.mode, row2.precision, Math.round(numOrNull(row2.totals.kcal) ?? 0), numOrNull(row2.totals.protein) ?? 0, numOrNull(row2.totals.fat) ?? 0, numOrNull(row2.totals.carbs) ?? 0, Math.round(numOrNull(row2.totals.sodium) ?? 0), JSON.stringify(Array.isArray(row2.items) ? row2.items : []), tagsJson(row2.tags), strOrNull(row2.note), typeof row2.createdAt === "string" ? row2.createdAt : now);
+        }
+      }
+    }
+    const bodyEvents = readJsonlSync(join8(root, "body", "events.jsonl"));
+    if (bodyEvents.length > 0) {
+      const insertWorkout = db.prepare(`
+        INSERT OR IGNORE INTO workouts (
+          id, date, summary, duration_min, rpe, source, external_id, avg_hr_bpm,
+          reported_kcal, estimated_kcal, kcal_precision, tags_json, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertWorkoutEx = db.prepare(`
+        INSERT INTO workout_exercises (
+          workout_id, seq, exercise_id, name, modality, pattern,
+          muscle_groups_json, secondary_muscles_json, load_kind, resolved_from, note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertWorkoutSet = db.prepare(`
+        INSERT INTO workout_sets (
+          workout_exercise_id, set_index, set_type, reps, weight_kg, effective_weight_kg,
+          raw_weight, raw_unit, per_side, rpe, rir, duration_min, distance_km, speed_kmh,
+          pace_min_per_km, incline_pct, watts, avg_hr_bpm, reported_kcal, estimated_kcal,
+          kcal_method, est_1rm_kg, tonnage_kg
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertCheckin = db.prepare(`
+        INSERT OR IGNORE INTO checkins (id, date, energy, soreness, mood, tags_json, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertMeasure = db.prepare(`
+        INSERT OR IGNORE INTO measurements (
+          id, date, source, weight_kg, smm_kg, body_fat_pct, visceral_fat,
+          waist_cm, shoulder_cm, chest_cm, arm_cm, rhr_bpm, labs_json, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const ev of bodyEvents) {
+        if (!isObject(ev) || typeof ev.id !== "string" || typeof ev.date !== "string" || typeof ev.kind !== "string")
+          continue;
+        const createdAt = typeof ev.createdAt === "string" ? ev.createdAt : now;
+        if (ev.kind === "workout" && typeof ev.summary === "string") {
+          const info = insertWorkout.run(ev.id, ev.date, ev.summary, numOrNull(ev.durationMin), numOrNull(ev.rpe), typeof ev.source === "string" && ev.source.trim() ? ev.source.trim() : "voice", strOrNull(ev.externalId), numOrNull(ev.avgHrBpm), numOrNull(ev.reportedKcal), numOrNull(ev.estimatedKcal), strOrNull(ev.kcalPrecision), tagsJson(ev.tags), strOrNull(ev.note), createdAt);
+          if (info.changes > 0 && Array.isArray(ev.exercises)) {
+            ev.exercises.forEach((ex, seq) => {
+              if (!isObject(ex) || typeof ex.name !== "string")
+                return;
+              const exInfo = insertWorkoutEx.run(ev.id, seq, strOrNull(ex.exerciseId), ex.name, typeof ex.modality === "string" ? ex.modality : "strength", strOrNull(ex.pattern), tagsJson(ex.muscleGroups), tagsJson(ex.secondaryMuscles), strOrNull(ex.loadKind), typeof ex.resolvedFrom === "string" ? ex.resolvedFrom : "custom", strOrNull(ex.note));
+              const exRowId = Number(exInfo.lastInsertRowid);
+              if (Array.isArray(ex.sets)) {
+                ex.sets.forEach((s, idx) => {
+                  if (!isObject(s))
+                    return;
+                  const weightKg = numOrNull(s.weightKg);
+                  const perSide = s.perSide === true ? 1 : 0;
+                  const effW = numOrNull(s.effectiveWeightKg) ?? (weightKg !== null ? perSide ? weightKg * 2 : weightKg : null);
+                  const reps = numOrNull(s.reps);
+                  const tonnage = numOrNull(s.tonnageKg) ?? (effW !== null && reps !== null ? Math.round(effW * reps * 10) / 10 : null);
+                  insertWorkoutSet.run(exRowId, idx, typeof s.setType === "string" ? s.setType : "working", reps !== null ? Math.round(reps) : null, weightKg, effW, numOrNull(s.rawWeight), strOrNull(s.rawUnit), perSide, numOrNull(s.rpe), numOrNull(s.rir), numOrNull(s.durationMin), numOrNull(s.distanceKm), numOrNull(s.speedKmh), numOrNull(s.paceMinPerKm), numOrNull(s.inclinePct), numOrNull(s.watts), numOrNull(s.avgHrBpm), numOrNull(s.reportedKcal), numOrNull(s.estimatedKcal), strOrNull(s.kcalMethod), numOrNull(s.est1RmKg), tonnage);
+                });
+              }
+            });
+          }
+        } else if (ev.kind === "checkin") {
+          insertCheckin.run(ev.id, ev.date, numOrNull(ev.energy), numOrNull(ev.soreness), strOrNull(ev.mood), tagsJson(ev.tags), strOrNull(ev.note), createdAt);
+        } else if (ev.kind === "measure" && typeof ev.source === "string") {
+          insertMeasure.run(ev.id, ev.date, ev.source, numOrNull(ev.weightKg), numOrNull(ev.smmKg), numOrNull(ev.bodyFatPct), numOrNull(ev.visceralFat), numOrNull(ev.waistCm), numOrNull(ev.shoulderCm), numOrNull(ev.chestCm), numOrNull(ev.armCm), numOrNull(ev.rhrBpm), isObject(ev.labs) ? JSON.stringify(ev.labs) : null, strOrNull(ev.note), createdAt);
+        }
+      }
+    }
+    const journalFolder = join8(root, "journal");
+    if (existsSync2(journalFolder)) {
+      const insertEntry = db.prepare(`
+        INSERT OR IGNORE INTO journal_entries (
+          id, date, timestamp, trigger, proactive, action, state_snapshot_json, tags_json, note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertOutcome = db.prepare(`
+        INSERT INTO journal_outcomes (ref_id, date, timestamp, adherence, note, metrics_json)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      for (const file of readdirSync(journalFolder).filter((f) => f.endsWith(".jsonl")).sort()) {
+        for (const row2 of readJsonlSync(join8(journalFolder, file))) {
+          if (!isObject(row2) || typeof row2.kind !== "string" || typeof row2.date !== "string")
+            continue;
+          const ts = typeof row2.timestamp === "string" ? row2.timestamp : now;
+          if (row2.kind === "entry") {
+            if (typeof row2.id !== "string" || typeof row2.trigger !== "string" || typeof row2.action !== "string")
+              continue;
+            insertEntry.run(row2.id, row2.date, ts, row2.trigger, row2.proactive ? 1 : 0, row2.action, isObject(row2.stateSnapshot) ? JSON.stringify(row2.stateSnapshot) : null, tagsJson(row2.tags), strOrNull(row2.note));
+          } else if (row2.kind === "outcome") {
+            if (typeof row2.refId !== "string" || typeof row2.adherence !== "string")
+              continue;
+            insertOutcome.run(row2.refId, row2.date, ts, row2.adherence, strOrNull(row2.note), isObject(row2.metrics) ? JSON.stringify(row2.metrics) : null);
+          }
+        }
+      }
+    }
+    db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('migrated_v1_files', '1')").run();
+  });
+  tx();
+}
+function withPartnerDb(root, fn) {
+  const dir = root ?? dataDir();
+  mkdirSync(dir, { recursive: true });
+  const db = new Database(dbPath(dir), { create: true });
+  try {
+    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    ensureSchema(db);
+    migrateLegacyV1IfNeeded(db, dir);
+    return fn(db);
+  } finally {
+    db.close();
+  }
+}
+var READ_START_RE = /^(SELECT|WITH|EXPLAIN|PRAGMA)\b/i;
+var WRITE_KEYWORD_RE = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|REPLACE|ATTACH|DETACH|VACUUM|REINDEX|BEGIN|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i;
+var SAFE_PRAGMA_RE = /^PRAGMA\s+(table_info|table_xinfo|index_list|index_info|foreign_key_list|database_list|user_version|schema_version)\b/i;
+function stripCommentsAndStrings(sql) {
+  return sql.replace(/--[^\r\n]*/g, " ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/'(?:''|[^'])*'/g, "''").replace(/"(?:""|[^"])*"/g, '""');
+}
+function validateReadOnlySql(rawSql) {
+  const trimmed = rawSql.trim().replace(/;+\s*$/, "").trim();
+  if (!trimmed) {
+    throw new Error("SQL query cannot be empty.");
+  }
+  const stripped = stripCommentsAndStrings(trimmed).trim();
+  if (!stripped) {
+    throw new Error("SQL query cannot be empty.");
+  }
+  if (stripped.includes(";")) {
+    throw new Error("Only a single read-only SQL statement is allowed.");
+  }
+  if (!READ_START_RE.test(stripped)) {
+    throw new Error("Only read-only SELECT, WITH, EXPLAIN, or PRAGMA queries are allowed.");
+  }
+  if (WRITE_KEYWORD_RE.test(stripped)) {
+    throw new Error("Write/DDL statements are forbidden in read-only db query.");
+  }
+  if (/^PRAGMA\b/i.test(stripped) && (!SAFE_PRAGMA_RE.test(stripped) || stripped.includes("="))) {
+    throw new Error("Only read-only schema inspection PRAGMAs are allowed.");
+  }
+  return trimmed;
+}
+function runReadOnlyQuery(sql, root, limit = 200) {
+  const safeSql = validateReadOnlySql(sql);
+  const maxRows = Math.max(1, Math.min(2000, Math.round(limit)));
+  const dir = root ?? dataDir();
+  withPartnerDb(dir, () => {
+    return;
+  });
+  const db = new Database(dbPath(dir), { readonly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000;");
+    const stmt = db.query(safeSql);
+    const allRows = stmt.all(...[]);
+    const truncated = allRows.length > maxRows;
+    const rows = truncated ? allRows.slice(0, maxRows) : allRows;
+    const columns = rows.length > 0 ? Object.keys(rows[0]) : Array.isArray(stmt.columnNames) ? stmt.columnNames : [];
+    return {
+      columns,
+      rows,
+      rowCount: rows.length,
+      truncated
+    };
+  } finally {
+    db.close();
+  }
+}
+function describePartnerSchema(root) {
+  const dir = root ?? dataDir();
+  return withPartnerDb(dir, (db) => {
+    const objects = db.query(`SELECT name, type FROM sqlite_master
+         WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'
+         ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, name`).all();
+    const tables = objects.map((obj3) => {
+      const safeName = obj3.name.replace(/"/g, '""');
+      const cols = db.query(`PRAGMA table_info("${safeName}")`).all();
+      return {
+        name: obj3.name,
+        type: obj3.type,
+        columns: cols.map((c) => ({
+          name: c.name,
+          type: c.type || "ANY",
+          notNull: c.notnull === 1,
+          pk: c.pk > 0
+        }))
+      };
+    });
+    return { dbPath: dbPath(dir), tables };
+  });
+}
 
 // src/partner/math.ts
 function round12(n) {
@@ -20018,30 +20581,866 @@ function normalizeTags(tags) {
   }
   return out;
 }
-function monthsBetween(startDate, endDate) {
-  const sYear = Number(startDate.slice(0, 4));
-  const sMonth = Number(startDate.slice(5, 7));
-  const eYear = Number(endDate.slice(0, 4));
-  const eMonth = Number(endDate.slice(5, 7));
-  if (![sYear, sMonth, eYear, eMonth].every(Number.isFinite))
-    return [];
-  const out = [];
-  let y = sYear;
-  let m = sMonth;
-  while (y < eYear || y === eYear && m <= eMonth) {
-    out.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
-    m++;
-    if (m > 12) {
-      m = 1;
-      y++;
-    }
-  }
-  return out;
-}
 function generateId(prefix) {
   const stamp = Date.now().toString(36);
   const rand = Math.floor(Math.random() * 65535).toString(16).padStart(4, "0");
   return `${prefix}_${stamp}_${rand}`;
+}
+
+// src/partner/exercises.ts
+var CORE_MOVEMENT_PATTERNS = [
+  "squat",
+  "hinge",
+  "horizontal_push",
+  "vertical_push",
+  "horizontal_pull",
+  "vertical_pull",
+  "cardio"
+];
+var MUSCLE_GROUPS = [
+  "chest",
+  "back",
+  "shoulders",
+  "arms",
+  "legs",
+  "core",
+  "cardio"
+];
+var LB_TO_KG = 0.45359237;
+var MI_TO_KM = 1.609344;
+var EXERCISE_CATALOG = [
+  {
+    id: "barbell_back_squat",
+    zh: "\u6760\u94C3\u6DF1\u8E72",
+    en: "Barbell Back Squat",
+    aliases: ["\u6DF1\u8E72", "\u540E\u8E72", "\u9AD8\u6760\u6DF1\u8E72", "\u4F4E\u6760\u6DF1\u8E72", "back squat", "squat", "barbell squat"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "barbell_front_squat",
+    zh: "\u6760\u94C3\u524D\u8E72",
+    en: "Barbell Front Squat",
+    aliases: ["\u524D\u8E72", "front squat"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["core", "back"],
+    loadKind: "barbell"
+  },
+  {
+    id: "goblet_squat",
+    zh: "\u9AD8\u811A\u676F\u6DF1\u8E72",
+    en: "Goblet Squat",
+    aliases: ["\u54D1\u94C3\u6DF1\u8E72", "\u58F6\u94C3\u6DF1\u8E72", "goblet squat"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["core"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "leg_press",
+    zh: "\u817F\u4E3E",
+    en: "Leg Press",
+    aliases: ["\u5012\u8E6C", "\u5668\u68B0\u8E6C\u817F", "leg press"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: [],
+    loadKind: "machine"
+  },
+  {
+    id: "hack_squat",
+    zh: "\u54C8\u514B\u6DF1\u8E72",
+    en: "Hack Squat",
+    aliases: ["\u54C8\u514B", "\u5668\u68B0\u6DF1\u8E72", "hack squat"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: [],
+    loadKind: "machine"
+  },
+  {
+    id: "bulgarian_split_squat",
+    zh: "\u4FDD\u52A0\u5229\u4E9A\u5206\u817F\u8E72",
+    en: "Bulgarian Split Squat",
+    aliases: ["\u5206\u817F\u8E72", "\u5F13\u7BAD\u6B65", "\u7BAD\u6B65\u8E72", "\u54D1\u94C3\u5F13\u7BAD\u6B65", "split squat", "lunge", "walking lunge"],
+    modality: "strength",
+    pattern: "squat",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["core"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "leg_extension",
+    zh: "\u5750\u59FF\u817F\u5C48\u4F38",
+    en: "Leg Extension",
+    aliases: ["\u817F\u5C48\u4F38", "\u80A1\u56DB\u5934\u808C\u4F38\u5C55", "leg extension"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["legs"],
+    secondaryMuscles: [],
+    loadKind: "machine"
+  },
+  {
+    id: "barbell_deadlift",
+    zh: "\u6760\u94C3\u786C\u62C9",
+    en: "Barbell Deadlift",
+    aliases: ["\u786C\u62C9", "\u4F20\u7EDF\u786C\u62C9", "deadlift", "conventional deadlift"],
+    modality: "strength",
+    pattern: "hinge",
+    muscleGroups: ["legs", "back"],
+    secondaryMuscles: ["core", "arms"],
+    loadKind: "barbell"
+  },
+  {
+    id: "romanian_deadlift",
+    zh: "\u7F57\u9A6C\u5C3C\u4E9A\u786C\u62C9",
+    en: "Romanian Deadlift",
+    aliases: ["\u76F4\u817F\u786C\u62C9", "\u54D1\u94C3\u7F57\u9A6C\u5C3C\u4E9A\u786C\u62C9", "rdl", "romanian deadlift", "stiff leg deadlift"],
+    modality: "strength",
+    pattern: "hinge",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["back", "core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "trap_bar_deadlift",
+    zh: "\u516D\u89D2\u6760\u786C\u62C9",
+    en: "Trap Bar Deadlift",
+    aliases: ["\u516D\u89D2\u6760", "trap bar deadlift", "hex bar deadlift"],
+    modality: "strength",
+    pattern: "hinge",
+    muscleGroups: ["legs", "back"],
+    secondaryMuscles: ["core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "hip_thrust",
+    zh: "\u81C0\u63A8",
+    en: "Hip Thrust",
+    aliases: ["\u6760\u94C3\u81C0\u63A8", "\u81C0\u6865", "hip thrust", "glute bridge"],
+    modality: "strength",
+    pattern: "hinge",
+    muscleGroups: ["legs"],
+    secondaryMuscles: ["core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "leg_curl",
+    zh: "\u817F\u5F2F\u4E3E",
+    en: "Leg Curl",
+    aliases: ["\u4FEF\u5367\u817F\u5F2F\u4E3E", "\u5750\u59FF\u817F\u5F2F\u4E3E", "\u8158\u7EF3\u808C\u5F2F\u4E3E", "leg curl", "hamstring curl"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["legs"],
+    secondaryMuscles: [],
+    loadKind: "machine"
+  },
+  {
+    id: "back_extension",
+    zh: "\u5C71\u7F8A\u633A\u8EAB",
+    en: "Back Extension",
+    aliases: ["\u7F57\u9A6C\u6905\u633A\u8EAB", "\u80CC\u5C48\u4F38", "back extension", "hyperextension"],
+    modality: "strength",
+    pattern: "hinge",
+    muscleGroups: ["back", "legs"],
+    secondaryMuscles: ["core"],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "barbell_bench_press",
+    zh: "\u6760\u94C3\u5367\u63A8",
+    en: "Barbell Bench Press",
+    aliases: ["\u5367\u63A8", "\u5E73\u677F\u5367\u63A8", "\u5E73\u677F\u6760\u94C3\u5367\u63A8", "bench", "bench press", "flat bench"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest"],
+    secondaryMuscles: ["shoulders", "arms"],
+    loadKind: "barbell"
+  },
+  {
+    id: "incline_barbell_bench_press",
+    zh: "\u4E0A\u659C\u6760\u94C3\u5367\u63A8",
+    en: "Incline Barbell Bench Press",
+    aliases: ["\u4E0A\u659C\u5367\u63A8", "\u4E0A\u659C\u6760\u94C3", "incline bench", "incline barbell press"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest", "shoulders"],
+    secondaryMuscles: ["arms"],
+    loadKind: "barbell"
+  },
+  {
+    id: "dumbbell_bench_press",
+    zh: "\u54D1\u94C3\u5367\u63A8",
+    en: "Dumbbell Bench Press",
+    aliases: ["\u5E73\u677F\u54D1\u94C3\u5367\u63A8", "\u54D1\u94C3\u63A8\u80F8", "db bench", "dumbbell press"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest"],
+    secondaryMuscles: ["shoulders", "arms"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "incline_dumbbell_press",
+    zh: "\u4E0A\u659C\u54D1\u94C3\u5367\u63A8",
+    en: "Incline Dumbbell Press",
+    aliases: ["\u4E0A\u659C\u54D1\u94C3", "\u4E0A\u659C\u54D1\u94C3\u63A8\u80F8", "incline db press", "incline dumbbell bench"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest", "shoulders"],
+    secondaryMuscles: ["arms"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "machine_chest_press",
+    zh: "\u5668\u68B0\u63A8\u80F8",
+    en: "Machine Chest Press",
+    aliases: ["\u5750\u59FF\u63A8\u80F8", "\u56FA\u5B9A\u5668\u68B0\u63A8\u80F8", "chest press", "machine press"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest"],
+    secondaryMuscles: ["shoulders", "arms"],
+    loadKind: "machine"
+  },
+  {
+    id: "dip",
+    zh: "\u53CC\u6760\u81C2\u5C48\u4F38",
+    en: "Dip",
+    aliases: ["\u53CC\u6760", "\u81C2\u5C48\u4F38", "dips", "chest dip", "tricep dip"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest", "arms"],
+    secondaryMuscles: ["shoulders"],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "push_up",
+    zh: "\u4FEF\u5367\u6491",
+    en: "Push-Up",
+    aliases: ["pushup", "push up", "pushups", "push-ups"],
+    modality: "strength",
+    pattern: "horizontal_push",
+    muscleGroups: ["chest"],
+    secondaryMuscles: ["shoulders", "arms", "core"],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "cable_chest_fly",
+    zh: "\u9F99\u95E8\u67B6\u5939\u80F8",
+    en: "Cable Chest Fly",
+    aliases: ["\u5939\u80F8", "\u7EF3\u7D22\u5939\u80F8", "\u98DE\u9E1F\u5939\u80F8", "\u8774\u8776\u673A\u5939\u80F8", "pec deck", "chest fly", "cable fly"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["chest"],
+    secondaryMuscles: [],
+    loadKind: "cable"
+  },
+  {
+    id: "overhead_press",
+    zh: "\u6760\u94C3\u80A9\u63A8",
+    en: "Overhead Press",
+    aliases: ["\u7AD9\u59FF\u63A8\u4E3E", "\u519B\u4E8B\u63A8\u4E3E", "\u6760\u94C3\u63A8\u4E3E", "ohp", "military press", "barbell overhead press"],
+    modality: "strength",
+    pattern: "vertical_push",
+    muscleGroups: ["shoulders"],
+    secondaryMuscles: ["arms", "core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "dumbbell_shoulder_press",
+    zh: "\u54D1\u94C3\u80A9\u63A8",
+    en: "Dumbbell Shoulder Press",
+    aliases: ["\u5750\u59FF\u54D1\u94C3\u63A8\u4E3E", "\u80A9\u63A8", "\u54D1\u94C3\u63A8\u4E3E", "db ohp", "db shoulder press"],
+    modality: "strength",
+    pattern: "vertical_push",
+    muscleGroups: ["shoulders"],
+    secondaryMuscles: ["arms"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "machine_shoulder_press",
+    zh: "\u5668\u68B0\u80A9\u63A8",
+    en: "Machine Shoulder Press",
+    aliases: ["\u5668\u68B0\u63A8\u4E3E", "\u5750\u59FF\u5668\u68B0\u80A9\u63A8", "shoulder press machine"],
+    modality: "strength",
+    pattern: "vertical_push",
+    muscleGroups: ["shoulders"],
+    secondaryMuscles: ["arms"],
+    loadKind: "machine"
+  },
+  {
+    id: "lateral_raise",
+    zh: "\u4FA7\u5E73\u4E3E",
+    en: "Lateral Raise",
+    aliases: ["\u54D1\u94C3\u4FA7\u5E73\u4E3E", "\u7EF3\u7D22\u4FA7\u5E73\u4E3E", "side raise", "side lateral raise"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["shoulders"],
+    secondaryMuscles: [],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "pull_up",
+    zh: "\u5F15\u4F53\u5411\u4E0A",
+    en: "Pull-Up",
+    aliases: ["\u5F15\u4F53", "\u53CD\u63E1\u5F15\u4F53", "chin up", "chin-up", "pullup", "pull up", "pull-ups"],
+    modality: "strength",
+    pattern: "vertical_pull",
+    muscleGroups: ["back"],
+    secondaryMuscles: ["arms"],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "lat_pulldown",
+    zh: "\u9AD8\u4F4D\u4E0B\u62C9",
+    en: "Lat Pulldown",
+    aliases: ["\u4E0B\u62C9", "\u5BBD\u63E1\u9AD8\u4F4D\u4E0B\u62C9", "\u5BF9\u63E1\u4E0B\u62C9", "pulldown", "lat pull down"],
+    modality: "strength",
+    pattern: "vertical_pull",
+    muscleGroups: ["back"],
+    secondaryMuscles: ["arms"],
+    loadKind: "cable"
+  },
+  {
+    id: "barbell_row",
+    zh: "\u6760\u94C3\u5212\u8239",
+    en: "Barbell Row",
+    aliases: ["\u4FEF\u8EAB\u5212\u8239", "bent over row", "pendlay row", "bb row"],
+    modality: "strength",
+    pattern: "horizontal_pull",
+    muscleGroups: ["back"],
+    secondaryMuscles: ["arms", "core"],
+    loadKind: "barbell"
+  },
+  {
+    id: "seated_cable_row",
+    zh: "\u5750\u59FF\u5212\u8239",
+    en: "Seated Cable Row",
+    aliases: ["\u7EF3\u7D22\u5212\u8239", "\u5668\u68B0\u5212\u8239", "\u5212\u8239", "cable row", "seated row"],
+    modality: "strength",
+    pattern: "horizontal_pull",
+    muscleGroups: ["back"],
+    secondaryMuscles: ["arms"],
+    loadKind: "cable"
+  },
+  {
+    id: "dumbbell_row",
+    zh: "\u54D1\u94C3\u5212\u8239",
+    en: "Dumbbell Row",
+    aliases: ["\u5355\u81C2\u54D1\u94C3\u5212\u8239", "\u5355\u81C2\u5212\u8239", "db row", "one arm row", "single arm row"],
+    modality: "strength",
+    pattern: "horizontal_pull",
+    muscleGroups: ["back"],
+    secondaryMuscles: ["arms"],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "face_pull",
+    zh: "\u9762\u62C9",
+    en: "Face Pull",
+    aliases: ["\u7EF3\u7D22\u9762\u62C9", "face pulls"],
+    modality: "strength",
+    pattern: "horizontal_pull",
+    muscleGroups: ["shoulders", "back"],
+    secondaryMuscles: [],
+    loadKind: "cable"
+  },
+  {
+    id: "bicep_curl",
+    zh: "\u4E8C\u5934\u5F2F\u4E3E",
+    en: "Bicep Curl",
+    aliases: ["\u5F2F\u4E3E", "\u54D1\u94C3\u5F2F\u4E3E", "\u6760\u94C3\u5F2F\u4E3E", "\u9524\u5F0F\u5F2F\u4E3E", "curl", "biceps curl", "hammer curl"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["arms"],
+    secondaryMuscles: [],
+    loadKind: "dumbbell"
+  },
+  {
+    id: "tricep_pushdown",
+    zh: "\u7EF3\u7D22\u4E0B\u538B",
+    en: "Tricep Pushdown",
+    aliases: ["\u4E09\u5934\u4E0B\u538B", "\u81C2\u5C48\u4F38\u4E0B\u538B", "\u7EF3\u7D22\u81C2\u5C48\u4F38", "pushdown", "triceps pushdown"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["arms"],
+    secondaryMuscles: [],
+    loadKind: "cable"
+  },
+  {
+    id: "calf_raise",
+    zh: "\u63D0\u8E35",
+    en: "Calf Raise",
+    aliases: ["\u7AD9\u59FF\u63D0\u8E35", "\u5750\u59FF\u63D0\u8E35", "\u5C0F\u817F\u63D0\u8E35", "calf raises"],
+    modality: "strength",
+    pattern: "isolation",
+    muscleGroups: ["legs"],
+    secondaryMuscles: [],
+    loadKind: "machine"
+  },
+  {
+    id: "plank",
+    zh: "\u5E73\u677F\u652F\u6491",
+    en: "Plank",
+    aliases: ["\u6838\u5FC3\u652F\u6491", "side plank"],
+    modality: "strength",
+    pattern: "core",
+    muscleGroups: ["core"],
+    secondaryMuscles: ["shoulders"],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "hanging_leg_raise",
+    zh: "\u60AC\u5782\u4E3E\u817F",
+    en: "Hanging Leg Raise",
+    aliases: ["\u4E3E\u817F", "\u5377\u8179", "\u8179\u808C", "leg raise", "crunch", "ab crunch"],
+    modality: "strength",
+    pattern: "core",
+    muscleGroups: ["core"],
+    secondaryMuscles: [],
+    loadKind: "bodyweight"
+  },
+  {
+    id: "treadmill_run",
+    zh: "\u8DD1\u6B65",
+    en: "Running / Treadmill Run",
+    aliases: ["\u8DD1\u6B65\u673A", "\u6162\u8DD1", "\u8DD1", "\u6237\u5916\u8DD1", "jogging", "jog", "running", "run", "treadmill"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "12020",
+    defaultMet: 7.5
+  },
+  {
+    id: "treadmill_walk",
+    zh: "\u5FEB\u8D70",
+    en: "Walking / Treadmill Walk",
+    aliases: ["\u6B65\u884C", "\u8D70\u6B65", "\u722C\u5761\u8D70", "\u5761\u5EA6\u8D70", "\u8D70\u8DEF", "walking", "walk", "incline walk"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "17355",
+    defaultMet: 3.8
+  },
+  {
+    id: "stationary_bike",
+    zh: "\u52A8\u611F\u5355\u8F66",
+    en: "Stationary Cycling",
+    aliases: ["\u9A91\u884C", "\u5355\u8F66", "\u56FA\u5B9A\u5355\u8F66", "\u9A91\u8F66", "cycling", "bike", "spin", "indoor bike"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "01200",
+    defaultMet: 6.8
+  },
+  {
+    id: "rowing_ergometer",
+    zh: "\u5212\u8239\u673A",
+    en: "Rowing Ergometer",
+    aliases: ["\u6D4B\u529F\u4EEA", "rowing", "rowing machine", "erg", "concept2"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["back", "legs"],
+    loadKind: "cardio",
+    compendiumCode: "02070",
+    defaultMet: 7.3
+  },
+  {
+    id: "elliptical",
+    zh: "\u692D\u5706\u673A",
+    en: "Elliptical Trainer",
+    aliases: ["\u592A\u7A7A\u6F2B\u6B65\u673A", "elliptical"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "02048",
+    defaultMet: 5
+  },
+  {
+    id: "stair_climber",
+    zh: "\u697C\u68AF\u673A",
+    en: "Stair Climber",
+    aliases: ["\u6500\u722C\u673A", "\u722C\u697C\u673A", "\u767B\u5C71\u673A", "stairmaster", "stair climber", "stair treadmill"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "02065",
+    defaultMet: 9.3
+  },
+  {
+    id: "swimming",
+    zh: "\u6E38\u6CF3",
+    en: "Swimming",
+    aliases: ["\u81EA\u7531\u6CF3", "\u86D9\u6CF3", "\u6E38", "swim", "lap swimming"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["back", "shoulders", "legs"],
+    loadKind: "cardio",
+    compendiumCode: "18290",
+    defaultMet: 8
+  },
+  {
+    id: "jump_rope",
+    zh: "\u8DF3\u7EF3",
+    en: "Jump Rope",
+    aliases: ["rope skipping", "skipping"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    compendiumCode: "02068",
+    defaultMet: 11
+  },
+  {
+    id: "hiit_circuit",
+    zh: "HIIT\u95F4\u6B47\u8BAD\u7EC3",
+    en: "HIIT / Conditioning Circuit",
+    aliases: ["hiit", "tabata", "\u95F4\u6B47", "\u6CE2\u6BD4\u8DF3", "\u5FAA\u73AF\u8BAD\u7EC3", "burpees"],
+    modality: "cardio",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs", "core"],
+    loadKind: "cardio",
+    compendiumCode: "02210",
+    defaultMet: 7
+  },
+  {
+    id: "basketball_sport",
+    zh: "\u7BEE\u7403/\u7403\u7C7B\u8FD0\u52A8",
+    en: "Basketball / Court Sport",
+    aliases: ["\u7BEE\u7403", "\u6253\u7403", "\u7FBD\u6BDB\u7403", "\u7F51\u7403", "\u8DB3\u7403", "basketball", "badminton", "tennis", "soccer"],
+    modality: "sport",
+    pattern: "cardio",
+    muscleGroups: ["cardio"],
+    secondaryMuscles: ["legs"],
+    loadKind: "cardio",
+    defaultMet: 7,
+    isGeneralSportEstimate: true
+  },
+  {
+    id: "mobility_stretch",
+    zh: "\u62C9\u4F38/\u6D3B\u52A8\u5EA6",
+    en: "Stretching / Mobility",
+    aliases: ["\u62C9\u4F38", "\u653E\u677E", "\u6CE1\u6CAB\u8F74", "\u745C\u4F3D", "stretching", "mobility", "yoga"],
+    modality: "mobility",
+    pattern: "other",
+    muscleGroups: [],
+    secondaryMuscles: [],
+    loadKind: "other",
+    compendiumCode: "02101",
+    defaultMet: 2.3
+  }
+];
+var BY_ID5 = new Map;
+var EXACT_ALIAS = new Map;
+function normKey(s) {
+  return s.trim().toLowerCase().replace(/[\s_-]+/g, " ");
+}
+for (const item of EXERCISE_CATALOG) {
+  BY_ID5.set(item.id, item);
+  EXACT_ALIAS.set(normKey(item.id), item);
+  EXACT_ALIAS.set(normKey(item.zh), item);
+  EXACT_ALIAS.set(normKey(item.en), item);
+  for (const a of item.aliases) {
+    EXACT_ALIAS.set(normKey(a), item);
+  }
+}
+function findExercise(query) {
+  const clean = query.trim();
+  if (!clean)
+    return null;
+  const direct = BY_ID5.get(clean);
+  if (direct)
+    return direct;
+  const q = normKey(clean);
+  const exact = EXACT_ALIAS.get(q);
+  if (exact)
+    return exact;
+  let bestItem = null;
+  let bestLen = 0;
+  for (const item of EXERCISE_CATALOG) {
+    const candidates2 = [item.zh, item.en, ...item.aliases];
+    for (const c of candidates2) {
+      const ck = normKey(c);
+      if (ck.length < 2)
+        continue;
+      if (q.includes(ck) || q.length >= 2 && ck.includes(q)) {
+        const scoreLen = q.includes(ck) ? ck.length : q.length;
+        if (scoreLen > bestLen) {
+          bestLen = scoreLen;
+          bestItem = item;
+        }
+      }
+    }
+  }
+  return bestItem;
+}
+function searchExercises(opts) {
+  const q = opts?.query?.trim() ? normKey(opts.query) : "";
+  const pat = opts?.pattern?.trim().toLowerCase() ?? "";
+  const mod = opts?.modality?.trim().toLowerCase() ?? "";
+  return EXERCISE_CATALOG.filter((item) => {
+    if (pat && item.pattern !== pat)
+      return false;
+    if (mod && item.modality !== mod)
+      return false;
+    if (!q)
+      return true;
+    const hay = [item.id, item.zh, item.en, ...item.aliases].map(normKey);
+    return hay.some((h) => h.includes(q) || q.includes(h));
+  });
+}
+function lbToKg(lb) {
+  return round2(lb * LB_TO_KG);
+}
+function miToKm(mi) {
+  return round2(mi * MI_TO_KM);
+}
+function estimate1RmKg(weightKg, reps) {
+  if (!Number.isFinite(weightKg) || weightKg <= 0 || !Number.isFinite(reps) || reps < 1 || reps > 12) {
+    return null;
+  }
+  if (reps === 1)
+    return round12(weightKg);
+  return round12(weightKg * (1 + reps / 30));
+}
+function resolveRpeRir(rpe, rir) {
+  const hasRpe = typeof rpe === "number" && Number.isFinite(rpe);
+  const hasRir = typeof rir === "number" && Number.isFinite(rir);
+  if (hasRpe && hasRir) {
+    return { rpe: round12(rpe), rir: round12(rir) };
+  }
+  if (hasRpe) {
+    const out = { rpe: round12(rpe) };
+    if (rpe >= 5 && rpe <= 10)
+      out.rir = round12(10 - rpe);
+    return out;
+  }
+  if (hasRir) {
+    const out = { rir: round12(rir) };
+    if (rir >= 0 && rir <= 5)
+      out.rpe = round12(10 - rir);
+    return out;
+  }
+  return {};
+}
+function normalizeStrengthSet(input) {
+  const setType = input.setType ?? "working";
+  const perSide = input.perSide === true;
+  const reps = typeof input.reps === "number" && Number.isFinite(input.reps) && input.reps > 0 ? Math.round(input.reps) : undefined;
+  let rawWeight;
+  let rawUnit;
+  let weightKg;
+  if (typeof input.weightLb === "number" && Number.isFinite(input.weightLb) && input.weightLb >= 0) {
+    rawWeight = input.weightLb;
+    rawUnit = "lb";
+    weightKg = lbToKg(input.weightLb);
+  } else if (typeof input.weight === "number" && Number.isFinite(input.weight) && input.weight >= 0) {
+    const unit = input.unit === "lb" ? "lb" : "kg";
+    rawWeight = input.weight;
+    rawUnit = unit;
+    weightKg = unit === "lb" ? lbToKg(input.weight) : round2(input.weight);
+  } else if (typeof input.weightKg === "number" && Number.isFinite(input.weightKg) && input.weightKg >= 0) {
+    rawWeight = input.weightKg;
+    rawUnit = "kg";
+    weightKg = round2(input.weightKg);
+  }
+  const effectiveWeightKg = weightKg !== undefined ? round2(perSide ? weightKg * 2 : weightKg) : undefined;
+  const rr = resolveRpeRir(input.rpe, input.rir);
+  const isWarmup = setType === "warmup";
+  const est1RmKg = !isWarmup && weightKg !== undefined && weightKg > 0 && reps !== undefined ? estimate1RmKg(weightKg, reps) : null;
+  const tonnageKg = !isWarmup && effectiveWeightKg !== undefined && effectiveWeightKg > 0 && reps !== undefined ? round12(effectiveWeightKg * reps) : null;
+  return {
+    ...reps !== undefined ? { reps } : {},
+    ...weightKg !== undefined ? { weightKg } : {},
+    ...effectiveWeightKg !== undefined ? { effectiveWeightKg } : {},
+    ...rawWeight !== undefined ? { rawWeight } : {},
+    ...rawUnit !== undefined ? { rawUnit } : {},
+    perSide,
+    ...rr.rpe !== undefined ? { rpe: rr.rpe } : {},
+    ...rr.rir !== undefined ? { rir: rr.rir } : {},
+    est1RmKg,
+    tonnageKg
+  };
+}
+function runningCompendiumForSpeed(speedKmh) {
+  const mph = speedKmh / MI_TO_KM;
+  if (mph < 4.25)
+    return { code: "12028", met: 6.5 };
+  if (mph < 4.9)
+    return { code: "12029", met: 7.8 };
+  if (mph < 5.35)
+    return { code: "12030", met: 8.5 };
+  if (mph < 5.9)
+    return { code: "12045", met: 9 };
+  if (mph < 6.5)
+    return { code: "12050", met: 9.3 };
+  if (mph < 6.85)
+    return { code: "12060", met: 10.5 };
+  if (mph < 7.25)
+    return { code: "12070", met: 11 };
+  if (mph < 7.75)
+    return { code: "12080", met: 11.8 };
+  if (mph < 8.3)
+    return { code: "12090", met: 12 };
+  if (mph < 8.8)
+    return { code: "12100", met: 12.5 };
+  if (mph < 9.5)
+    return { code: "12110", met: 13 };
+  return { code: "12120", met: 14.8 };
+}
+function bikeCompendiumForWatts(watts) {
+  if (watts <= 35)
+    return { code: "01210", met: 3.5 };
+  if (watts <= 55)
+    return { code: "01214", met: 4 };
+  if (watts <= 69)
+    return { code: "01216", met: 5 };
+  if (watts <= 89)
+    return { code: "01218", met: 5.8 };
+  if (watts <= 100)
+    return { code: "01220", met: 6 };
+  if (watts <= 125)
+    return { code: "01224", met: 6.8 };
+  if (watts <= 150)
+    return { code: "01228", met: 8 };
+  if (watts <= 199)
+    return { code: "01232", met: 10.3 };
+  if (watts <= 229)
+    return { code: "01236", met: 10.8 };
+  if (watts <= 250)
+    return { code: "01240", met: 12.5 };
+  if (watts <= 325)
+    return { code: "01244", met: 13.8 };
+  return { code: "01248", met: 16.3 };
+}
+function rowingCompendiumForWatts(watts) {
+  if (watts < 100)
+    return { code: "02071", met: 5 };
+  if (watts < 150)
+    return { code: "02072", met: 7.5 };
+  if (watts < 200)
+    return { code: "02073", met: 11 };
+  return { code: "02074", met: 14 };
+}
+function resolveCardioCompendium(item, opts) {
+  if (!item)
+    return {};
+  if (item.id === "treadmill_run") {
+    if (opts.speedKmh && opts.speedKmh > 0)
+      return runningCompendiumForSpeed(opts.speedKmh);
+    return { code: "12020", met: 7.5 };
+  }
+  if (item.id === "stationary_bike") {
+    if (opts.watts && opts.watts > 0)
+      return bikeCompendiumForWatts(opts.watts);
+    return { code: "01200", met: 6.8 };
+  }
+  if (item.id === "rowing_ergometer") {
+    if (opts.watts && opts.watts > 0)
+      return rowingCompendiumForWatts(opts.watts);
+    return { code: "02070", met: 7.3 };
+  }
+  if (item.id === "elliptical") {
+    return opts.rpe !== undefined && opts.rpe >= 7 ? { code: "02049", met: 9 } : { code: "02048", met: 5 };
+  }
+  if (item.id === "swimming") {
+    if (opts.rpe !== undefined && opts.rpe <= 5)
+      return { code: "18240", met: 5.8 };
+    if (opts.rpe !== undefined && opts.rpe >= 8)
+      return { code: "18230", met: 9.8 };
+    return { code: "18290", met: 8 };
+  }
+  if (item.id === "hiit_circuit") {
+    return opts.rpe !== undefined && opts.rpe >= 8 ? { code: "02214", met: 11 } : { code: "02210", met: 7 };
+  }
+  return {
+    ...item.compendiumCode ? { code: item.compendiumCode } : {},
+    ...item.defaultMet !== undefined ? { met: item.defaultMet } : {},
+    ...item.isGeneralSportEstimate ? { isGeneralSport: true } : {}
+  };
+}
+function resolveCardioMetrics(input, catalogItem, bodyWeightKg) {
+  const pos = (v) => typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+  let durationMin = pos(input.durationMin);
+  let distanceKm = pos(input.distanceKm) ?? (pos(input.distanceMi) ? miToKm(input.distanceMi) : undefined);
+  let speedKmh = pos(input.speedKmh) ?? (pos(input.speedMph) ? round2(input.speedMph * MI_TO_KM) : undefined);
+  let paceMinPerKm = pos(input.paceMinPerKm) ?? (pos(input.paceMinPerMi) ? round2(input.paceMinPerMi / MI_TO_KM) : undefined);
+  if (speedKmh !== undefined && paceMinPerKm === undefined) {
+    paceMinPerKm = round2(60 / speedKmh);
+  } else if (paceMinPerKm !== undefined && speedKmh === undefined) {
+    speedKmh = round2(60 / paceMinPerKm);
+  }
+  if (durationMin !== undefined && speedKmh !== undefined && distanceKm === undefined) {
+    distanceKm = round2(speedKmh * durationMin / 60);
+  } else if (durationMin !== undefined && distanceKm !== undefined && speedKmh === undefined) {
+    speedKmh = round2(distanceKm / durationMin * 60);
+    paceMinPerKm = round2(durationMin / distanceKm);
+  } else if (distanceKm !== undefined && speedKmh !== undefined && durationMin === undefined) {
+    durationMin = round12(distanceKm / speedKmh * 60);
+  }
+  const inclinePct = typeof input.inclinePct === "number" && Number.isFinite(input.inclinePct) ? round12(input.inclinePct) : undefined;
+  const watts = pos(input.watts) !== undefined ? round12(input.watts) : undefined;
+  const avgHrBpm = pos(input.avgHrBpm) !== undefined ? round12(input.avgHrBpm) : undefined;
+  const reportedKcal = pos(input.reportedKcal) !== undefined ? Math.round(input.reportedKcal) : undefined;
+  const comp = resolveCardioCompendium(catalogItem, { speedKmh, watts, rpe: input.rpe });
+  let estimatedKcal;
+  let kcalMethod;
+  if (reportedKcal !== undefined) {
+    kcalMethod = "device";
+  } else if (durationMin !== undefined && bodyWeightKg && bodyWeightKg > 0) {
+    const isRunOrWalk = catalogItem?.id === "treadmill_run" || catalogItem?.id === "treadmill_walk";
+    if (isRunOrWalk && speedKmh !== undefined) {
+      const S = speedKmh * 1000 / 60;
+      const G = (inclinePct ?? 0) / 100;
+      const useRunning = catalogItem?.id === "treadmill_run" || speedKmh >= 8;
+      const vo2 = useRunning ? 0.2 * S + 0.9 * S * G + 3.5 : 0.1 * S + 1.8 * S * G + 3.5;
+      estimatedKcal = Math.round(vo2 * bodyWeightKg / 1000 * 5 * durationMin);
+      kcalMethod = useRunning ? "acsm_running" : "acsm_walking";
+    } else if (comp.met !== undefined) {
+      estimatedKcal = Math.round(comp.met * bodyWeightKg * (durationMin / 60));
+      kcalMethod = comp.code ? `compendium_2024:${comp.code}` : comp.isGeneralSport ? "met_estimate" : "compendium_2024";
+    }
+  }
+  const metVal = comp.met ?? (speedKmh !== undefined && speedKmh >= 8 ? 8.5 : undefined);
+  let intensity = "moderate";
+  if (metVal !== undefined && metVal >= 6 || input.rpe !== undefined && input.rpe >= 7 || catalogItem?.id === "treadmill_run" && speedKmh !== undefined && speedKmh >= 8) {
+    intensity = "vigorous";
+  } else if (metVal !== undefined && metVal < 3) {
+    intensity = "light";
+  }
+  return {
+    ...durationMin !== undefined ? { durationMin: round12(durationMin) } : {},
+    ...distanceKm !== undefined ? { distanceKm: round2(distanceKm) } : {},
+    ...speedKmh !== undefined ? { speedKmh: round2(speedKmh) } : {},
+    ...paceMinPerKm !== undefined ? { paceMinPerKm: round2(paceMinPerKm) } : {},
+    ...inclinePct !== undefined ? { inclinePct } : {},
+    ...watts !== undefined ? { watts } : {},
+    ...avgHrBpm !== undefined ? { avgHrBpm } : {},
+    ...reportedKcal !== undefined ? { reportedKcal } : {},
+    ...estimatedKcal !== undefined ? { estimatedKcal } : {},
+    ...kcalMethod !== undefined ? { kcalMethod } : {},
+    ...metVal !== undefined ? { met: metVal } : {},
+    intensity
+  };
 }
 
 // src/partner/types.ts
@@ -20049,6 +21448,16 @@ var INTAKE_PRECISIONS = ["measured", "label", "estimated"];
 var INTAKE_MODES = ["assembly", "onepot", "cook", "delivery", "out", "skip"];
 var INTAKE_SLOTS = ["breakfast", "lunch", "dinner", "snack"];
 var BODY_MEASURE_SOURCES = ["dexa", "tape", "lab", "scale", "other"];
+var WORKOUT_SOURCES = ["voice", "apple_health", "manual", "other"];
+var SET_TYPES = ["working", "warmup", "drop", "backoff"];
+var EXPERIENCE_LEVELS = ["novice", "intermediate", "advanced"];
+var TRAINING_FOCUSES = [
+  "hypertrophy",
+  "strength",
+  "general_fitness",
+  "fat_loss_retention",
+  "endurance"
+];
 var JOURNAL_TRIGGERS = [
   "morning_brief",
   "lunch_nudge",
@@ -20061,52 +21470,610 @@ var JOURNAL_TRIGGERS = [
 var JOURNAL_ADHERENCES = ["followed", "adapted", "skipped", "ignored"];
 
 // src/partner/body.ts
-function eventsPath(root) {
-  return join8(bodyDir(root), "events.jsonl");
+function parseStringArray(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
 }
-function parseBodyEvent(raw) {
-  if (!isObject(raw))
-    return null;
-  if (typeof raw.id !== "string" || typeof raw.date !== "string" || typeof raw.kind !== "string")
-    return null;
-  if (raw.kind === "workout" && typeof raw.summary === "string") {
-    return raw;
+function parseLabs(raw) {
+  if (!raw)
+    return;
+  try {
+    const parsed = JSON.parse(raw);
+    if (isObject(parsed) && Object.keys(parsed).length > 0) {
+      return parsed;
+    }
+  } catch {}
+  return;
+}
+function emptyTrainingProfile() {
+  return {
+    equipment: [],
+    sessionMinutes: null,
+    experienceLevel: null,
+    focus: null,
+    constraints: [],
+    notes: null,
+    updatedAt: null
+  };
+}
+function rowToTrainingProfile(r) {
+  if (!r)
+    return emptyTrainingProfile();
+  return {
+    equipment: parseStringArray(r.equipment_json),
+    sessionMinutes: r.session_minutes,
+    experienceLevel: r.experience_level && EXPERIENCE_LEVELS.includes(r.experience_level) ? r.experience_level : null,
+    focus: r.focus && TRAINING_FOCUSES.includes(r.focus) ? r.focus : null,
+    constraints: parseStringArray(r.constraints_json),
+    notes: r.notes,
+    updatedAt: r.updated_at
+  };
+}
+function rowToCheckin(r) {
+  return {
+    kind: "checkin",
+    id: r.id,
+    date: r.date,
+    ...r.energy !== null ? { energy: round12(r.energy) } : {},
+    ...r.soreness !== null ? { soreness: round12(r.soreness) } : {},
+    ...r.mood ? { mood: r.mood } : {},
+    tags: parseStringArray(r.tags_json),
+    ...r.note ? { note: r.note } : {},
+    createdAt: r.created_at
+  };
+}
+function rowToMeasure(r) {
+  const source = BODY_MEASURE_SOURCES.includes(r.source) ? r.source : "other";
+  const labs = parseLabs(r.labs_json);
+  return {
+    kind: "measure",
+    id: r.id,
+    date: r.date,
+    source,
+    ...r.weight_kg !== null ? { weightKg: round2(r.weight_kg) } : {},
+    ...r.smm_kg !== null ? { smmKg: round2(r.smm_kg) } : {},
+    ...r.body_fat_pct !== null ? { bodyFatPct: round2(r.body_fat_pct) } : {},
+    ...r.visceral_fat !== null ? { visceralFat: round2(r.visceral_fat) } : {},
+    ...r.waist_cm !== null ? { waistCm: round2(r.waist_cm) } : {},
+    ...r.shoulder_cm !== null ? { shoulderCm: round2(r.shoulder_cm) } : {},
+    ...r.chest_cm !== null ? { chestCm: round2(r.chest_cm) } : {},
+    ...r.arm_cm !== null ? { armCm: round2(r.arm_cm) } : {},
+    ...r.rhr_bpm !== null ? { rhrBpm: round2(r.rhr_bpm) } : {},
+    ...labs ? { labs } : {},
+    ...r.note ? { note: r.note } : {},
+    createdAt: r.created_at
+  };
+}
+function computeWorkoutStats(exercises, reportedKcal) {
+  let workingSets = 0;
+  let warmupSets = 0;
+  let totalReps = 0;
+  let tonnageKg = 0;
+  let cardioMin = 0;
+  let cardioKm = 0;
+  let estKcalSum = 0;
+  let hasEstKcal = false;
+  let repKcalSum = 0;
+  let hasRepKcal = false;
+  const setsByMuscleGroup = {};
+  const setsByPattern = {};
+  for (const ex of exercises) {
+    const isCardio = ex.modality === "cardio" || ex.modality === "sport";
+    for (const s of ex.sets) {
+      if (s.reportedKcal !== undefined) {
+        repKcalSum += s.reportedKcal;
+        hasRepKcal = true;
+      } else if (s.estimatedKcal !== undefined) {
+        estKcalSum += s.estimatedKcal;
+        hasEstKcal = true;
+      }
+      if (s.setType === "warmup") {
+        warmupSets += 1;
+        continue;
+      }
+      if (isCardio) {
+        cardioMin += s.durationMin ?? 0;
+        cardioKm += s.distanceKm ?? 0;
+        const pat = ex.pattern ?? "cardio";
+        setsByPattern[pat] = (setsByPattern[pat] ?? 0) + 1;
+      } else if (ex.modality === "strength") {
+        workingSets += 1;
+        totalReps += s.reps ?? 0;
+        tonnageKg += s.tonnageKg ?? 0;
+        for (const mg of ex.muscleGroups) {
+          setsByMuscleGroup[mg] = (setsByMuscleGroup[mg] ?? 0) + 1;
+        }
+        if (ex.pattern) {
+          setsByPattern[ex.pattern] = (setsByPattern[ex.pattern] ?? 0) + 1;
+        }
+      }
+    }
   }
-  if (raw.kind === "checkin") {
-    return raw;
+  return {
+    workingSets,
+    warmupSets,
+    totalReps,
+    tonnageKg: round12(tonnageKg),
+    cardioMin: round12(cardioMin),
+    cardioKm: round2(cardioKm),
+    estimatedKcal: hasEstKcal ? Math.round(estKcalSum) : null,
+    reportedKcal: reportedKcal !== undefined ? Math.round(reportedKcal) : hasRepKcal ? Math.round(repKcalSum) : null,
+    setsByMuscleGroup,
+    setsByPattern
+  };
+}
+function hydrateWorkouts(db, workoutRows) {
+  if (workoutRows.length === 0)
+    return [];
+  const ids = workoutRows.map((w) => w.id);
+  const placeholders = ids.map(() => "?").join(",");
+  const exRows = db.query(`SELECT * FROM workout_exercises WHERE workout_id IN (${placeholders}) ORDER BY workout_id, seq`).all(...ids);
+  const exByWorkout = new Map;
+  const exIds = [];
+  for (const ex of exRows) {
+    exIds.push(ex.id);
+    const list4 = exByWorkout.get(ex.workout_id) ?? [];
+    list4.push(ex);
+    exByWorkout.set(ex.workout_id, list4);
   }
-  if (raw.kind === "measure" && typeof raw.source === "string") {
-    return raw;
+  const setsByEx = new Map;
+  if (exIds.length > 0) {
+    const sPlaceholders = exIds.map(() => "?").join(",");
+    const setRows = db.query(`SELECT * FROM workout_sets WHERE workout_exercise_id IN (${sPlaceholders}) ORDER BY workout_exercise_id, set_index`).all(...exIds);
+    for (const s of setRows) {
+      const list4 = setsByEx.get(s.workout_exercise_id) ?? [];
+      list4.push(s);
+      setsByEx.set(s.workout_exercise_id, list4);
+    }
   }
-  return null;
+  return workoutRows.map((w) => {
+    const wExRows = exByWorkout.get(w.id) ?? [];
+    const exercises = wExRows.map((ex) => {
+      const sRows = setsByEx.get(ex.id) ?? [];
+      const sets = sRows.map((s) => ({
+        setIndex: s.set_index,
+        setType: SET_TYPES.includes(s.set_type) ? s.set_type : "working",
+        ...s.reps !== null ? { reps: s.reps } : {},
+        ...s.weight_kg !== null ? { weightKg: s.weight_kg } : {},
+        ...s.effective_weight_kg !== null ? { effectiveWeightKg: s.effective_weight_kg } : {},
+        ...s.raw_weight !== null ? { rawWeight: s.raw_weight } : {},
+        ...s.raw_unit === "kg" || s.raw_unit === "lb" ? { rawUnit: s.raw_unit } : {},
+        perSide: s.per_side === 1,
+        ...s.rpe !== null ? { rpe: s.rpe } : {},
+        ...s.rir !== null ? { rir: s.rir } : {},
+        ...s.duration_min !== null ? { durationMin: s.duration_min } : {},
+        ...s.distance_km !== null ? { distanceKm: s.distance_km } : {},
+        ...s.speed_kmh !== null ? { speedKmh: s.speed_kmh } : {},
+        ...s.pace_min_per_km !== null ? { paceMinPerKm: s.pace_min_per_km } : {},
+        ...s.incline_pct !== null ? { inclinePct: s.incline_pct } : {},
+        ...s.watts !== null ? { watts: s.watts } : {},
+        ...s.avg_hr_bpm !== null ? { avgHrBpm: s.avg_hr_bpm } : {},
+        ...s.reported_kcal !== null ? { reportedKcal: s.reported_kcal } : {},
+        ...s.estimated_kcal !== null ? { estimatedKcal: s.estimated_kcal } : {},
+        ...s.kcal_method ? { kcalMethod: s.kcal_method } : {},
+        est1RmKg: s.est_1rm_kg,
+        tonnageKg: s.tonnage_kg
+      }));
+      return {
+        seq: ex.seq,
+        ...ex.exercise_id ? { exerciseId: ex.exercise_id } : {},
+        name: ex.name,
+        modality: ex.modality,
+        ...ex.pattern ? { pattern: ex.pattern } : {},
+        muscleGroups: parseStringArray(ex.muscle_groups_json),
+        secondaryMuscles: parseStringArray(ex.secondary_muscles_json),
+        ...ex.load_kind ? { loadKind: ex.load_kind } : {},
+        resolvedFrom: ex.resolved_from === "catalog" ? "catalog" : "custom",
+        ...ex.note ? { note: ex.note } : {},
+        sets
+      };
+    });
+    const source = WORKOUT_SOURCES.includes(w.source) ? w.source : "voice";
+    const stats = exercises.length > 0 ? computeWorkoutStats(exercises, w.reported_kcal ?? undefined) : undefined;
+    return {
+      kind: "workout",
+      id: w.id,
+      date: w.date,
+      summary: w.summary,
+      ...w.duration_min !== null ? { durationMin: w.duration_min } : {},
+      ...w.rpe !== null ? { rpe: round12(w.rpe) } : {},
+      source,
+      ...w.external_id ? { externalId: w.external_id } : {},
+      ...w.avg_hr_bpm !== null ? { avgHrBpm: w.avg_hr_bpm } : {},
+      ...w.reported_kcal !== null ? { reportedKcal: w.reported_kcal } : {},
+      ...w.estimated_kcal !== null ? { estimatedKcal: w.estimated_kcal } : {},
+      ...w.kcal_precision === "device" || w.kcal_precision === "estimated" ? { kcalPrecision: w.kcal_precision } : {},
+      tags: parseStringArray(w.tags_json),
+      ...w.note ? { note: w.note } : {},
+      createdAt: w.created_at,
+      ...exercises.length > 0 ? { exercises } : {},
+      ...stats ? { stats } : {}
+    };
+  });
+}
+async function loadTrainingProfile(root) {
+  return withPartnerDb(root, (db) => {
+    const row = db.query("SELECT * FROM training_profile WHERE id = 1").get();
+    return rowToTrainingProfile(row);
+  });
+}
+async function saveTrainingProfile(patch, root) {
+  const now = new Date().toISOString();
+  return withPartnerDb(root, (db) => {
+    const curRow = db.query("SELECT * FROM training_profile WHERE id = 1").get();
+    const cur = rowToTrainingProfile(curRow);
+    const next = {
+      equipment: patch.equipment !== undefined ? normalizeTags(patch.equipment) : cur.equipment,
+      sessionMinutes: patch.sessionMinutes !== undefined ? patch.sessionMinutes !== null && Number.isFinite(patch.sessionMinutes) && patch.sessionMinutes > 0 ? Math.round(patch.sessionMinutes) : null : cur.sessionMinutes,
+      experienceLevel: patch.experienceLevel !== undefined ? patch.experienceLevel : cur.experienceLevel,
+      focus: patch.focus !== undefined ? patch.focus : cur.focus,
+      constraints: patch.constraints !== undefined ? normalizeTags(patch.constraints) : cur.constraints,
+      notes: patch.notes !== undefined ? patch.notes?.trim() ? patch.notes.trim() : null : cur.notes,
+      updatedAt: now
+    };
+    db.prepare(`
+      INSERT OR REPLACE INTO training_profile (
+        id, equipment_json, session_minutes, experience_level, focus, constraints_json, notes, updated_at
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+    `).run(JSON.stringify(next.equipment), next.sessionMinutes, next.experienceLevel, next.focus, JSON.stringify(next.constraints), next.notes, now);
+    return next;
+  });
 }
 async function loadBodyEvents(root) {
-  const raw = await readJsonlFile(eventsPath(root));
-  const out = [];
-  for (const item of raw) {
-    const parsed = parseBodyEvent(item);
-    if (parsed)
-      out.push(parsed);
+  return withPartnerDb(root, (db) => {
+    const wRows = db.query("SELECT * FROM workouts ORDER BY date, created_at").all();
+    const cRows = db.query("SELECT * FROM checkins ORDER BY date, created_at").all();
+    const mRows = db.query("SELECT * FROM measurements ORDER BY date, created_at").all();
+    const out = [
+      ...hydrateWorkouts(db, wRows),
+      ...cRows.map(rowToCheckin),
+      ...mRows.map(rowToMeasure)
+    ];
+    out.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
+    return out;
+  });
+}
+function normalizeSetType(raw) {
+  if (raw && SET_TYPES.includes(raw))
+    return raw;
+  return "working";
+}
+function expandExerciseEntry(input, seq, bodyWeightKg) {
+  const lookup = (input.exerciseId ?? input.name ?? "").trim();
+  const catalog = lookup ? findExercise(lookup) : null;
+  const name = catalog ? input.name?.trim() || catalog.zh : input.name?.trim() || input.exerciseId?.trim() || `exercise_${seq + 1}`;
+  const modality = input.modality ?? catalog?.modality ?? (input.durationMin && !input.reps ? "cardio" : "strength");
+  const pattern = input.pattern?.trim().toLowerCase() || catalog?.pattern || undefined;
+  const muscleGroups = input.muscleGroups && input.muscleGroups.length > 0 ? normalizeTags(input.muscleGroups) : catalog ? [...catalog.muscleGroups] : modality === "cardio" || modality === "sport" ? ["cardio"] : [];
+  const secondaryMuscles = input.secondaryMuscles && input.secondaryMuscles.length > 0 ? normalizeTags(input.secondaryMuscles) : catalog ? [...catalog.secondaryMuscles] : [];
+  const loadKind = input.loadKind?.trim().toLowerCase() || catalog?.loadKind || undefined;
+  const isCardio = modality === "cardio" || modality === "sport";
+  const rawSetList = [];
+  if (Array.isArray(input.sets) && input.sets.length > 0) {
+    for (const s of input.sets) {
+      const repeat = Math.max(1, Math.min(50, Math.round(s.count ?? s.setCount ?? 1)));
+      for (let i = 0;i < repeat; i++) {
+        rawSetList.push({
+          ...s,
+          unit: s.unit ?? input.unit,
+          perSide: s.perSide ?? input.perSide,
+          rpe: s.rpe ?? input.rpe,
+          rir: s.rir ?? input.rir,
+          inclinePct: s.inclinePct ?? input.inclinePct,
+          watts: s.watts ?? input.watts,
+          avgHrBpm: s.avgHrBpm ?? input.avgHrBpm
+        });
+      }
+    }
+  } else {
+    const hasShorthand = input.setCount !== undefined || input.reps !== undefined || input.weight !== undefined || input.weightKg !== undefined || input.weightLb !== undefined || input.durationMin !== undefined || input.distanceKm !== undefined || input.distanceMi !== undefined || input.speedKmh !== undefined || input.speedMph !== undefined || input.paceMinPerKm !== undefined || input.paceMinPerMi !== undefined || input.watts !== undefined || input.reportedKcal !== undefined;
+    if (hasShorthand) {
+      const repeat = Math.max(1, Math.min(50, Math.round(input.setCount ?? 1)));
+      for (let i = 0;i < repeat; i++) {
+        rawSetList.push({
+          reps: input.reps,
+          weight: input.weight,
+          unit: input.unit,
+          weightKg: input.weightKg,
+          weightLb: input.weightLb,
+          perSide: input.perSide,
+          rpe: input.rpe,
+          rir: input.rir,
+          durationMin: input.durationMin,
+          distanceKm: input.distanceKm,
+          distanceMi: input.distanceMi,
+          speedKmh: input.speedKmh,
+          speedMph: input.speedMph,
+          paceMinPerKm: input.paceMinPerKm,
+          paceMinPerMi: input.paceMinPerMi,
+          inclinePct: input.inclinePct,
+          watts: input.watts,
+          avgHrBpm: input.avgHrBpm,
+          reportedKcal: input.reportedKcal
+        });
+      }
+    }
   }
-  out.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
-  return out;
+  const sets = rawSetList.map((s, idx) => {
+    const setType = normalizeSetType(s.setType);
+    if (isCardio) {
+      const cardio = resolveCardioMetrics({
+        durationMin: s.durationMin,
+        distanceKm: s.distanceKm,
+        distanceMi: s.distanceMi,
+        speedKmh: s.speedKmh,
+        speedMph: s.speedMph,
+        paceMinPerKm: s.paceMinPerKm,
+        paceMinPerMi: s.paceMinPerMi,
+        inclinePct: s.inclinePct,
+        watts: s.watts,
+        avgHrBpm: s.avgHrBpm,
+        reportedKcal: s.reportedKcal,
+        rpe: s.rpe
+      }, catalog, bodyWeightKg);
+      return {
+        setIndex: idx,
+        setType,
+        perSide: false,
+        ...s.rpe !== undefined ? { rpe: round12(s.rpe) } : {},
+        ...s.rir !== undefined ? { rir: round12(s.rir) } : {},
+        ...cardio.durationMin !== undefined ? { durationMin: cardio.durationMin } : {},
+        ...cardio.distanceKm !== undefined ? { distanceKm: cardio.distanceKm } : {},
+        ...cardio.speedKmh !== undefined ? { speedKmh: cardio.speedKmh } : {},
+        ...cardio.paceMinPerKm !== undefined ? { paceMinPerKm: cardio.paceMinPerKm } : {},
+        ...cardio.inclinePct !== undefined ? { inclinePct: cardio.inclinePct } : {},
+        ...cardio.watts !== undefined ? { watts: cardio.watts } : {},
+        ...cardio.avgHrBpm !== undefined ? { avgHrBpm: cardio.avgHrBpm } : {},
+        ...cardio.reportedKcal !== undefined ? { reportedKcal: cardio.reportedKcal } : {},
+        ...cardio.estimatedKcal !== undefined ? { estimatedKcal: cardio.estimatedKcal } : {},
+        ...cardio.kcalMethod ? { kcalMethod: cardio.kcalMethod } : {},
+        est1RmKg: null,
+        tonnageKg: null
+      };
+    }
+    const norm2 = normalizeStrengthSet({
+      setType,
+      reps: s.reps,
+      weight: s.weight,
+      unit: s.unit,
+      weightKg: s.weightKg,
+      weightLb: s.weightLb,
+      perSide: s.perSide,
+      rpe: s.rpe,
+      rir: s.rir
+    });
+    const durMin = typeof s.durationMin === "number" && Number.isFinite(s.durationMin) && s.durationMin > 0 ? round12(s.durationMin) : undefined;
+    return {
+      setIndex: idx,
+      setType,
+      ...norm2.reps !== undefined ? { reps: norm2.reps } : {},
+      ...norm2.weightKg !== undefined ? { weightKg: norm2.weightKg } : {},
+      ...norm2.effectiveWeightKg !== undefined ? { effectiveWeightKg: norm2.effectiveWeightKg } : {},
+      ...norm2.rawWeight !== undefined ? { rawWeight: norm2.rawWeight } : {},
+      ...norm2.rawUnit ? { rawUnit: norm2.rawUnit } : {},
+      perSide: norm2.perSide,
+      ...norm2.rpe !== undefined ? { rpe: norm2.rpe } : {},
+      ...norm2.rir !== undefined ? { rir: norm2.rir } : {},
+      ...durMin !== undefined ? { durationMin: durMin } : {},
+      ...s.reportedKcal !== undefined ? { reportedKcal: Math.round(s.reportedKcal) } : {},
+      est1RmKg: norm2.est1RmKg,
+      tonnageKg: norm2.tonnageKg
+    };
+  });
+  return {
+    seq,
+    ...catalog ? { exerciseId: catalog.id } : {},
+    name,
+    modality,
+    ...pattern ? { pattern } : {},
+    muscleGroups,
+    secondaryMuscles,
+    ...loadKind ? { loadKind } : {},
+    resolvedFrom: catalog ? "catalog" : "custom",
+    ...input.note?.trim() ? { note: input.note.trim() } : {},
+    sets
+  };
+}
+function buildAutoSummary(exercises) {
+  const parts = [];
+  for (const ex of exercises.slice(0, 4)) {
+    const working = ex.sets.filter((s) => s.setType !== "warmup");
+    if (ex.modality === "cardio" || ex.modality === "sport") {
+      const dur = round12(working.reduce((sum, s) => sum + (s.durationMin ?? 0), 0));
+      const km = round2(working.reduce((sum, s) => sum + (s.distanceKm ?? 0), 0));
+      const bits = [];
+      if (dur > 0)
+        bits.push(`${dur}min`);
+      if (km > 0)
+        bits.push(`${km}km`);
+      parts.push(bits.length ? `${ex.name} ${bits.join("/")}` : ex.name);
+      continue;
+    }
+    const maxW = working.reduce((m, s) => s.weightKg !== undefined ? m === null ? s.weightKg : Math.max(m, s.weightKg) : m, null);
+    const setsCount = working.length;
+    const firstReps = working[0]?.reps;
+    if (maxW !== null && setsCount > 0 && firstReps !== undefined) {
+      parts.push(`${ex.name} ${maxW}kg\xD7${setsCount}\xD7${firstReps}`);
+    } else if (setsCount > 0 && firstReps !== undefined) {
+      parts.push(`${ex.name} ${setsCount}\xD7${firstReps}`);
+    } else {
+      parts.push(ex.name);
+    }
+  }
+  if (exercises.length > 4)
+    parts.push(`+${exercises.length - 4}`);
+  return parts.join(", ") || "workout";
+}
+function computeExerciseMetrics(ex) {
+  const working = ex.sets.filter((s) => s.setType !== "warmup");
+  let topWeightKg = null;
+  let est1RmKg = null;
+  let tonnageKg = 0;
+  let totalReps = 0;
+  let bestPaceMinPerKm = null;
+  for (const s of working) {
+    if (s.weightKg !== undefined) {
+      topWeightKg = topWeightKg === null ? s.weightKg : Math.max(topWeightKg, s.weightKg);
+    }
+    if (s.est1RmKg !== null) {
+      est1RmKg = est1RmKg === null ? s.est1RmKg : Math.max(est1RmKg, s.est1RmKg);
+    }
+    tonnageKg += s.tonnageKg ?? 0;
+    totalReps += s.reps ?? 0;
+    if (s.paceMinPerKm !== undefined && s.paceMinPerKm > 0) {
+      bestPaceMinPerKm = bestPaceMinPerKm === null ? s.paceMinPerKm : Math.min(bestPaceMinPerKm, s.paceMinPerKm);
+    }
+  }
+  return {
+    topWeightKg,
+    est1RmKg,
+    tonnageKg: round12(tonnageKg),
+    totalReps,
+    bestPaceMinPerKm
+  };
 }
 async function logWorkout(input, root) {
-  const summary = input.summary.trim();
-  if (!summary)
-    throw new Error("Workout summary cannot be empty.");
-  const event = {
+  const health = await loadHealthProfile(root);
+  const bodyWeightKg = health?.weightKg ?? null;
+  const date = input.date ?? localDate();
+  const source = input.source && WORKOUT_SOURCES.includes(input.source) ? input.source : "voice";
+  const exercises = (input.exercises ?? []).map((ex, seq) => expandExerciseEntry(ex, seq, bodyWeightKg));
+  const summary = (input.summary?.trim() || (exercises.length > 0 ? buildAutoSummary(exercises) : "")).trim();
+  if (!summary) {
+    throw new Error("Workout summary cannot be empty (provide --summary or exercises in --file).");
+  }
+  const stats = exercises.length > 0 ? computeWorkoutStats(exercises, input.reportedKcal) : undefined;
+  const derivedDurationMin = typeof input.durationMin === "number" && Number.isFinite(input.durationMin) && input.durationMin > 0 ? round12(input.durationMin) : stats && stats.cardioMin > 0 && exercises.every((e) => e.modality === "cardio" || e.modality === "sport") ? stats.cardioMin : undefined;
+  const reportedKcal = typeof input.reportedKcal === "number" && Number.isFinite(input.reportedKcal) && input.reportedKcal > 0 ? Math.round(input.reportedKcal) : stats?.reportedKcal ?? undefined;
+  const estimatedKcal = stats?.estimatedKcal ?? undefined;
+  const kcalPrecision = reportedKcal !== undefined ? "device" : estimatedKcal !== undefined ? "estimated" : undefined;
+  const id = generateId("wk");
+  const createdAt = new Date().toISOString();
+  const tags = normalizeTags(input.tags);
+  const externalId = input.externalId?.trim() || undefined;
+  const rpe = typeof input.rpe === "number" && Number.isFinite(input.rpe) ? round12(input.rpe) : undefined;
+  const avgHrBpm = typeof input.avgHrBpm === "number" && Number.isFinite(input.avgHrBpm) && input.avgHrBpm > 0 ? round12(input.avgHrBpm) : undefined;
+  const note = input.note?.trim() || undefined;
+  const progression = withPartnerDb(root, (db) => {
+    if (externalId) {
+      const dup = db.query("SELECT id FROM workouts WHERE external_id = ? LIMIT 1").get(externalId);
+      if (dup) {
+        throw new Error(`Workout with externalId "${externalId}" already exists.`);
+      }
+    }
+    const progList = [];
+    for (const ex of exercises) {
+      const key2 = ex.exerciseId ?? ex.name.trim().toLowerCase();
+      const cur = computeExerciseMetrics(ex);
+      const priorRows = ex.exerciseId ? db.query(`SELECT * FROM v_exercise_history
+               WHERE exercise_id = ? AND date <= ?
+               ORDER BY date, workout_id`).all(ex.exerciseId, date) : db.query(`SELECT * FROM v_exercise_history
+               WHERE lower(trim(name)) = ? AND date <= ?
+               ORDER BY date, workout_id`).all(key2, date);
+      const last = priorRows.at(-1) ?? null;
+      const lastPace = last && last.avg_speed_kmh && last.avg_speed_kmh > 0 ? round2(60 / last.avg_speed_kmh) : null;
+      const prs = [];
+      if (priorRows.length > 0) {
+        const prevMaxWeight = priorRows.reduce((m, r) => r.top_weight_kg !== null ? m === null ? r.top_weight_kg : Math.max(m, r.top_weight_kg) : m, null);
+        const prevMaxE1rm = priorRows.reduce((m, r) => r.max_est_1rm_kg !== null ? m === null ? r.max_est_1rm_kg : Math.max(m, r.max_est_1rm_kg) : m, null);
+        const prevMaxVol = priorRows.reduce((m, r) => Math.max(m, r.tonnage_kg), 0);
+        const prevMaxReps = priorRows.reduce((m, r) => Math.max(m, r.total_reps), 0);
+        const prevBestPace = priorRows.reduce((m, r) => {
+          if (!r.avg_speed_kmh || r.avg_speed_kmh <= 0)
+            return m;
+          const p = 60 / r.avg_speed_kmh;
+          return m === null ? p : Math.min(m, p);
+        }, null);
+        if (cur.topWeightKg !== null && prevMaxWeight !== null && cur.topWeightKg > prevMaxWeight) {
+          prs.push("weight_pr");
+        }
+        if (cur.est1RmKg !== null && prevMaxE1rm !== null && cur.est1RmKg > prevMaxE1rm) {
+          prs.push("e1rm_pr");
+        }
+        if (cur.tonnageKg > 0 && cur.tonnageKg > prevMaxVol) {
+          prs.push("volume_pr");
+        }
+        if (cur.totalReps > prevMaxReps && (cur.topWeightKg === null || prevMaxWeight !== null && cur.topWeightKg >= prevMaxWeight)) {
+          prs.push("reps_pr");
+        }
+        if (cur.bestPaceMinPerKm !== null && prevBestPace !== null && cur.bestPaceMinPerKm < prevBestPace - 0.02) {
+          prs.push("pace_pr");
+        }
+      }
+      progList.push({
+        exerciseKey: key2,
+        name: ex.name,
+        previousDate: last?.date ?? null,
+        topWeightKg: cur.topWeightKg,
+        est1RmKg: cur.est1RmKg,
+        tonnageKg: cur.tonnageKg,
+        totalReps: cur.totalReps,
+        bestPaceMinPerKm: cur.bestPaceMinPerKm,
+        deltaVsLast: last ? {
+          topWeightKg: cur.topWeightKg !== null && last.top_weight_kg !== null ? round2(cur.topWeightKg - last.top_weight_kg) : null,
+          est1RmKg: cur.est1RmKg !== null && last.max_est_1rm_kg !== null ? round12(cur.est1RmKg - last.max_est_1rm_kg) : null,
+          tonnageKg: round12(cur.tonnageKg - last.tonnage_kg),
+          bestPaceMinPerKm: cur.bestPaceMinPerKm !== null && lastPace !== null ? round2(cur.bestPaceMinPerKm - lastPace) : null
+        } : null,
+        prs
+      });
+    }
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO workouts (
+          id, date, summary, duration_min, rpe, source, external_id, avg_hr_bpm,
+          reported_kcal, estimated_kcal, kcal_precision, tags_json, note, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(id, date, summary, derivedDurationMin ?? null, rpe ?? null, source, externalId ?? null, avgHrBpm ?? null, reportedKcal ?? null, estimatedKcal ?? null, kcalPrecision ?? null, JSON.stringify(tags), note ?? null, createdAt);
+      const insertEx = db.prepare(`
+        INSERT INTO workout_exercises (
+          workout_id, seq, exercise_id, name, modality, pattern,
+          muscle_groups_json, secondary_muscles_json, load_kind, resolved_from, note
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      const insertSet = db.prepare(`
+        INSERT INTO workout_sets (
+          workout_exercise_id, set_index, set_type, reps, weight_kg, effective_weight_kg,
+          raw_weight, raw_unit, per_side, rpe, rir, duration_min, distance_km, speed_kmh,
+          pace_min_per_km, incline_pct, watts, avg_hr_bpm, reported_kcal, estimated_kcal,
+          kcal_method, est_1rm_kg, tonnage_kg
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `);
+      for (const ex of exercises) {
+        const exInfo = insertEx.run(id, ex.seq, ex.exerciseId ?? null, ex.name, ex.modality, ex.pattern ?? null, JSON.stringify(ex.muscleGroups), JSON.stringify(ex.secondaryMuscles), ex.loadKind ?? null, ex.resolvedFrom, ex.note ?? null);
+        const exRowId = Number(exInfo.lastInsertRowid);
+        for (const s of ex.sets) {
+          insertSet.run(exRowId, s.setIndex, s.setType, s.reps ?? null, s.weightKg ?? null, s.effectiveWeightKg ?? null, s.rawWeight ?? null, s.rawUnit ?? null, s.perSide ? 1 : 0, s.rpe ?? null, s.rir ?? null, s.durationMin ?? null, s.distanceKm ?? null, s.speedKmh ?? null, s.paceMinPerKm ?? null, s.inclinePct ?? null, s.watts ?? null, s.avgHrBpm ?? null, s.reportedKcal ?? null, s.estimatedKcal ?? null, s.kcalMethod ?? null, s.est1RmKg, s.tonnageKg);
+        }
+      }
+    });
+    tx();
+    return progList;
+  });
+  return {
     kind: "workout",
-    id: generateId("wk"),
-    date: input.date ?? localDate(),
+    id,
+    date,
     summary,
-    ...typeof input.rpe === "number" && Number.isFinite(input.rpe) ? { rpe: round12(input.rpe) } : {},
-    tags: normalizeTags(input.tags),
-    ...input.note?.trim() ? { note: input.note.trim() } : {},
-    createdAt: new Date().toISOString()
+    ...derivedDurationMin !== undefined ? { durationMin: derivedDurationMin } : {},
+    ...rpe !== undefined ? { rpe } : {},
+    source,
+    ...externalId ? { externalId } : {},
+    ...avgHrBpm !== undefined ? { avgHrBpm } : {},
+    ...reportedKcal !== undefined ? { reportedKcal } : {},
+    ...estimatedKcal !== undefined ? { estimatedKcal } : {},
+    ...kcalPrecision ? { kcalPrecision } : {},
+    tags,
+    ...note ? { note } : {},
+    createdAt,
+    ...exercises.length > 0 ? { exercises } : {},
+    ...stats ? { stats } : {},
+    ...progression.length > 0 ? { progression } : {}
   };
-  await appendJsonlLine(eventsPath(root), event);
-  return event;
 }
 async function logCheckin(input, root) {
   const event = {
@@ -20120,7 +22087,12 @@ async function logCheckin(input, root) {
     ...input.note?.trim() ? { note: input.note.trim() } : {},
     createdAt: new Date().toISOString()
   };
-  await appendJsonlLine(eventsPath(root), event);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO checkins (id, date, energy, soreness, mood, tags_json, note, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(event.id, event.date, event.energy ?? null, event.soreness ?? null, event.mood ?? null, JSON.stringify(event.tags), event.note ?? null, event.createdAt);
+  });
   return event;
 }
 async function logMeasurement(input, root) {
@@ -20145,7 +22117,14 @@ async function logMeasurement(input, root) {
     ...input.note?.trim() ? { note: input.note.trim() } : {},
     createdAt: new Date().toISOString()
   };
-  await appendJsonlLine(eventsPath(root), event);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO measurements (
+        id, date, source, weight_kg, smm_kg, body_fat_pct, visceral_fat,
+        waist_cm, shoulder_cm, chest_cm, arm_cm, rhr_bpm, labs_json, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(event.id, event.date, event.source, event.weightKg ?? null, event.smmKg ?? null, event.bodyFatPct ?? null, event.visceralFat ?? null, event.waistCm ?? null, event.shoulderCm ?? null, event.chestCm ?? null, event.armCm ?? null, event.rhrBpm ?? null, event.labs ? JSON.stringify(event.labs) : null, event.note ?? null, event.createdAt);
+  });
   let profileWeightSynced = false;
   if (event.weightKg !== undefined) {
     const profile = await loadHealthProfile(root);
@@ -20163,54 +22142,498 @@ async function logMeasurement(input, root) {
   }
   return { event, profileWeightSynced };
 }
-var PROGRESS_FIELDS = ["weightKg", "smmKg", "bodyFatPct", "waistCm", "shoulderCm", "rhrBpm"];
-async function loadBodySummary(refDate = localDate(), days = 90, root) {
-  const start = addDays(refDate, -(Math.max(1, days) - 1));
-  const events = await loadBodyEvents(root);
-  const inRange = events.filter((e) => e.date >= start && e.date <= refDate);
-  const workouts = inRange.filter((e) => e.kind === "workout");
-  const checkins = inRange.filter((e) => e.kind === "checkin");
-  const measuresInRange = inRange.filter((e) => e.kind === "measure");
-  const allMeasures = events.filter((e) => e.kind === "measure" && e.date <= refDate);
-  const latestBySource = {};
-  for (const m of allMeasures) {
-    latestBySource[m.source] = m;
-  }
-  const deltas = {
-    weightKg: null,
-    smmKg: null,
-    bodyFatPct: null,
-    waistCm: null,
-    shoulderCm: null,
-    rhrBpm: null
-  };
-  for (const field of PROGRESS_FIELDS) {
-    const pts = measuresInRange.filter((m) => typeof m[field] === "number" && Number.isFinite(m[field])).map((m) => ({ date: m.date, value: m[field] }));
-    if (pts.length === 0)
-      continue;
-    const first = pts[0];
-    const latest = pts.at(-1);
-    deltas[field] = {
-      firstDate: first.date,
-      firstValue: first.value,
-      latestDate: latest.date,
-      latestValue: latest.value,
-      delta: round2(latest.value - first.value),
-      count: pts.length
-    };
+function trendOfStrengthSeries(first, latest) {
+  if (first === null || latest === null)
+    return "insufficient_data";
+  const diff = latest - first;
+  const pct = first > 0 ? Math.abs(diff) / first : 0;
+  if (diff >= 0.5 || diff > 0 && pct >= 0.01)
+    return "progressing";
+  if (diff <= -0.5 || diff < 0 && pct >= 0.01)
+    return "declining";
+  return "flat";
+}
+function trendOfCardioSpeed(firstSpeed, latestSpeed) {
+  if (firstSpeed === null || latestSpeed === null)
+    return "insufficient_data";
+  const diff = latestSpeed - firstSpeed;
+  if (diff >= 0.2)
+    return "progressing";
+  if (diff <= -0.2)
+    return "declining";
+  return "flat";
+}
+function aggregateWorkoutsWindow(workouts) {
+  let workingSets = 0;
+  let totalReps = 0;
+  let tonnageKg = 0;
+  let cardioMin = 0;
+  let cardioKm = 0;
+  let estimatedKcal = 0;
+  let moderateMin = 0;
+  let vigorousMin = 0;
+  const strengthDateSet = new Set;
+  const setsByMuscleGroup = {};
+  const setsByPattern = {};
+  for (const w of workouts) {
+    if (w.reportedKcal !== undefined)
+      estimatedKcal += w.reportedKcal;
+    else if (w.estimatedKcal !== undefined)
+      estimatedKcal += w.estimatedKcal;
+    const exList = w.exercises ?? [];
+    let hasStrength = false;
+    for (const ex of exList) {
+      const isCardio = ex.modality === "cardio" || ex.modality === "sport";
+      const cat = ex.exerciseId ? findExercise(ex.exerciseId) : findExercise(ex.name);
+      for (const s of ex.sets) {
+        if (s.setType === "warmup")
+          continue;
+        if (isCardio) {
+          const dur = s.durationMin ?? 0;
+          cardioMin += dur;
+          cardioKm += s.distanceKm ?? 0;
+          const pat = ex.pattern ?? "cardio";
+          setsByPattern[pat] = (setsByPattern[pat] ?? 0) + 1;
+          if (dur > 0) {
+            const comp = resolveCardioCompendium(cat, {
+              speedKmh: s.speedKmh,
+              watts: s.watts,
+              rpe: s.rpe ?? w.rpe
+            });
+            const met = comp.met ?? (s.speedKmh !== undefined && s.speedKmh >= 8 ? 8.5 : undefined);
+            if (met !== undefined && met >= 6 || (s.rpe ?? w.rpe ?? 0) >= 7 || cat?.id === "treadmill_run" && (s.speedKmh ?? 0) >= 8) {
+              vigorousMin += dur;
+            } else if (met === undefined || met >= 3) {
+              moderateMin += dur;
+            }
+          }
+        } else if (ex.modality === "strength") {
+          hasStrength = true;
+          workingSets += 1;
+          totalReps += s.reps ?? 0;
+          tonnageKg += s.tonnageKg ?? 0;
+          for (const mg of ex.muscleGroups) {
+            setsByMuscleGroup[mg] = (setsByMuscleGroup[mg] ?? 0) + 1;
+          }
+          if (ex.pattern) {
+            setsByPattern[ex.pattern] = (setsByPattern[ex.pattern] ?? 0) + 1;
+          }
+        }
+      }
+    }
+    if (hasStrength || exList.length === 0 && !w.tags.includes("cardio")) {
+      strengthDateSet.add(w.date);
+    }
   }
   return {
-    daysWindow: days,
-    workouts,
     workoutCount: workouts.length,
-    checkins,
-    latestBySource,
-    deltas
+    workingSets,
+    totalReps,
+    tonnageKg: round12(tonnageKg),
+    cardioMin: round12(cardioMin),
+    cardioKm: round2(cardioKm),
+    estimatedKcal: Math.round(estimatedKcal),
+    setsByMuscleGroup,
+    setsByPattern,
+    whoAerobic: {
+      moderateMin: round12(moderateMin),
+      vigorousMin: round12(vigorousMin),
+      equivalentModerateMin: Math.round(moderateMin + 2 * vigorousMin),
+      strengthDays: strengthDateSet.size
+    }
   };
+}
+function buildExerciseProgressMap(workouts) {
+  const map = new Map;
+  for (const w of workouts) {
+    for (const ex of w.exercises ?? []) {
+      const key2 = ex.exerciseId ?? ex.name.trim().toLowerCase();
+      let bucket = map.get(key2);
+      if (!bucket) {
+        bucket = {
+          exerciseId: ex.exerciseId ?? null,
+          name: ex.name,
+          modality: ex.modality,
+          pattern: ex.pattern ?? null,
+          points: []
+        };
+        map.set(key2, bucket);
+      }
+      const m = computeExerciseMetrics(ex);
+      const working = ex.sets.filter((s) => s.setType !== "warmup");
+      const rpes = working.map((s) => s.rpe ?? w.rpe).filter((v) => v !== undefined && Number.isFinite(v));
+      const speeds = working.map((s) => s.speedKmh).filter((v) => v !== undefined && Number.isFinite(v));
+      const cardioMin = round12(working.reduce((sum, s) => sum + (s.durationMin ?? 0), 0));
+      bucket.name = ex.name;
+      bucket.points.push({
+        date: w.date,
+        topWeightKg: m.topWeightKg,
+        est1RmKg: m.est1RmKg,
+        tonnageKg: m.tonnageKg,
+        avgRpe: rpes.length > 0 ? round12(mean(rpes)) : null,
+        cardioMin,
+        speedKmh: speeds.length > 0 ? round2(mean(speeds)) : null,
+        paceMinPerKm: m.bestPaceMinPerKm
+      });
+    }
+  }
+  return map;
+}
+async function buildBodyStatus(refDate = localDate(), root) {
+  const start7d = addDays(refDate, -6);
+  const prevStart7d = addDays(refDate, -13);
+  const prevEnd7d = addDays(refDate, -7);
+  const start28d = addDays(refDate, -27);
+  return withPartnerDb(root, (db) => {
+    const profileRow = db.query("SELECT * FROM training_profile WHERE id = 1").get();
+    const trainingProfile = rowToTrainingProfile(profileRow);
+    const lastWRow = db.query("SELECT * FROM workouts WHERE date <= ? ORDER BY date DESC, created_at DESC LIMIT 1").get(refDate);
+    const latestW = lastWRow ? hydrateWorkouts(db, [lastWRow])[0] ?? null : null;
+    const lastCRow = db.query("SELECT * FROM checkins WHERE date <= ? ORDER BY date DESC, created_at DESC LIMIT 1").get(refDate);
+    const latestCheckin = lastCRow ? rowToCheckin(lastCRow) : null;
+    const w28Rows = db.query("SELECT * FROM workouts WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(start28d, refDate);
+    const w28 = hydrateWorkouts(db, w28Rows);
+    const w7 = w28.filter((w) => w.date >= start7d && w.date <= refDate);
+    const wPrev7 = w28.filter((w) => w.date >= prevStart7d && w.date <= prevEnd7d);
+    const agg7 = aggregateWorkoutsWindow(w7);
+    const aggPrev7 = aggregateWorkoutsWindow(wPrev7);
+    const agg28 = aggregateWorkoutsWindow(w28);
+    const trainedToday = w7.some((w) => w.date === refDate);
+    const daysSinceLastWorkout = latestW ? daysBetween(latestW.date, refDate) : null;
+    const latestMuscleGroups = latestW?.exercises ? [...new Set(latestW.exercises.flatMap((e) => e.muscleGroups))] : [];
+    const lastHitByPattern = new Map;
+    const patternRows = db.query(`SELECT we.pattern AS pattern, MAX(w.date) AS last_date
+         FROM workout_exercises we
+         JOIN workouts w ON w.id = we.workout_id
+         WHERE we.pattern IS NOT NULL AND w.date <= ?
+         GROUP BY we.pattern`).all(refDate);
+    for (const r of patternRows)
+      lastHitByPattern.set(r.pattern, r.last_date);
+    const weeklyPatternCoverage = CORE_MOVEMENT_PATTERNS.map((pattern) => {
+      const lastDate2 = lastHitByPattern.get(pattern) ?? null;
+      return {
+        pattern,
+        sets7d: agg7.setsByPattern[pattern] ?? 0,
+        sets28dWeeklyAvg: round12((agg28.setsByPattern[pattern] ?? 0) / 4),
+        daysSinceLastHit: lastDate2 ? daysBetween(lastDate2, refDate) : null,
+        lastDate: lastDate2
+      };
+    });
+    const weeklyMuscleSets = {};
+    for (const mg of MUSCLE_GROUPS) {
+      if (mg === "cardio")
+        continue;
+      weeklyMuscleSets[mg] = {
+        sets7d: agg7.setsByMuscleGroup[mg] ?? 0,
+        sets28dWeeklyAvg: round12((agg28.setsByMuscleGroup[mg] ?? 0) / 4)
+      };
+    }
+    const exMap = buildExerciseProgressMap(w28);
+    const recentExercises = [...exMap.entries()].map(([exerciseKey, info]) => {
+      const lastPt = info.points.at(-1);
+      const firstPt = info.points[0];
+      const isCardio = info.modality === "cardio" || info.modality === "sport";
+      const bestEst1RmKg = info.points.reduce((m, p) => p.est1RmKg !== null ? m === null ? p.est1RmKg : Math.max(m, p.est1RmKg) : m, null);
+      const trend = info.points.length < 2 ? "insufficient_data" : isCardio ? trendOfCardioSpeed(firstPt.speedKmh, lastPt.speedKmh) : trendOfStrengthSeries(firstPt.est1RmKg ?? firstPt.topWeightKg, lastPt.est1RmKg ?? lastPt.topWeightKg);
+      return {
+        exerciseKey,
+        exerciseId: info.exerciseId,
+        name: info.name,
+        modality: info.modality,
+        pattern: info.pattern,
+        lastDate: lastPt.date,
+        lastTopWeightKg: lastPt.topWeightKg,
+        lastEst1RmKg: lastPt.est1RmKg,
+        lastTonnageKg: lastPt.tonnageKg,
+        lastAvgRpe: lastPt.avgRpe,
+        lastCardioMin: lastPt.cardioMin,
+        lastSpeedKmh: lastPt.speedKmh,
+        bestEst1RmKg,
+        sessions28d: info.points.length,
+        trend
+      };
+    }).sort((a, b) => b.lastDate.localeCompare(a.lastDate) || b.sessions28d - a.sessions28d).slice(0, 15);
+    return {
+      trainingProfile,
+      trainedToday,
+      daysSinceLastWorkout,
+      latestWorkout: latestW ? {
+        id: latestW.id,
+        date: latestW.date,
+        summary: latestW.summary,
+        durationMin: latestW.durationMin ?? null,
+        rpe: latestW.rpe ?? null,
+        source: latestW.source ?? "voice",
+        workingSets: latestW.stats?.workingSets ?? 0,
+        tonnageKg: latestW.stats?.tonnageKg ?? 0,
+        cardioMin: latestW.stats?.cardioMin ?? 0,
+        muscleGroups: latestMuscleGroups
+      } : null,
+      latestCheckin,
+      rolling7d: {
+        workoutCount: agg7.workoutCount,
+        workingSets: agg7.workingSets,
+        totalReps: agg7.totalReps,
+        tonnageKg: agg7.tonnageKg,
+        cardioMin: agg7.cardioMin,
+        cardioKm: agg7.cardioKm,
+        estimatedKcal: agg7.estimatedKcal,
+        setsByMuscleGroup: agg7.setsByMuscleGroup,
+        setsByPattern: agg7.setsByPattern,
+        whoAerobic7d: agg7.whoAerobic,
+        prev7d: {
+          workoutCount: aggPrev7.workoutCount,
+          workingSets: aggPrev7.workingSets,
+          tonnageKg: aggPrev7.tonnageKg,
+          cardioMin: aggPrev7.cardioMin,
+          cardioKm: aggPrev7.cardioKm
+        },
+        deltasVsPrev7d: {
+          workoutCount: agg7.workoutCount - aggPrev7.workoutCount,
+          workingSets: agg7.workingSets - aggPrev7.workingSets,
+          tonnageKg: round12(agg7.tonnageKg - aggPrev7.tonnageKg),
+          tonnagePct: aggPrev7.tonnageKg > 0 ? pctDelta(agg7.tonnageKg, aggPrev7.tonnageKg) : null,
+          cardioMin: round12(agg7.cardioMin - aggPrev7.cardioMin)
+        }
+      },
+      planningSignals: {
+        weeklyPatternCoverage,
+        weeklyMuscleSets,
+        recentExercises
+      }
+    };
+  });
+}
+function isoWeekKey(dateStr) {
+  const wd = isoWeekday(dateStr);
+  const mon = addDays(dateStr, -(wd - 1));
+  const sun = addDays(mon, 6);
+  const thu = addDays(mon, 3);
+  const year = thu.slice(0, 4);
+  const jan1 = `${year}-01-01`;
+  const diffDays = daysBetween(jan1, thu) ?? 0;
+  const weekNum = Math.floor(diffDays / 7) + 1;
+  return {
+    bucket: `${year}-W${String(weekNum).padStart(2, "0")}`,
+    startDate: mon,
+    endDate: sun
+  };
+}
+async function loadTrainingTrends(opts, root) {
+  const refDate = opts.refDate ?? localDate();
+  const days = Math.max(1, Math.round(opts.days ?? 90));
+  const startDate = addDays(refDate, -(days - 1));
+  return withPartnerDb(root, (db) => {
+    if (opts.exercise?.trim()) {
+      const q = opts.exercise.trim();
+      const cat = findExercise(q);
+      const qLower = q.toLowerCase();
+      const rows = cat ? db.query(`SELECT * FROM v_exercise_history
+               WHERE date >= ? AND date <= ? AND (exercise_id = ? OR lower(name) LIKE ?)
+               ORDER BY date, workout_id`).all(startDate, refDate, cat.id, `%${qLower}%`) : db.query(`SELECT * FROM v_exercise_history
+               WHERE date >= ? AND date <= ? AND (lower(name) LIKE ? OR lower(COALESCE(exercise_id,'')) LIKE ?)
+               ORDER BY date, workout_id`).all(startDate, refDate, `%${qLower}%`, `%${qLower}%`);
+      return {
+        mode: "exercise",
+        exerciseQuery: q,
+        startDate,
+        endDate: refDate,
+        points: rows.map((r) => ({
+          date: r.date,
+          workoutId: r.workout_id,
+          exerciseId: r.exercise_id,
+          name: r.name,
+          modality: r.modality,
+          workingSets: r.working_sets,
+          totalReps: r.total_reps,
+          topWeightKg: r.top_weight_kg,
+          maxEst1RmKg: r.max_est_1rm_kg,
+          tonnageKg: r.tonnage_kg,
+          avgRpe: r.avg_rpe,
+          cardioMin: r.cardio_min,
+          cardioKm: r.cardio_km,
+          avgSpeedKmh: r.avg_speed_kmh,
+          estimatedKcal: r.estimated_kcal
+        }))
+      };
+    }
+    const groupBy = opts.groupBy === "month" ? "month" : "week";
+    const wRows = db.query("SELECT * FROM workouts WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(startDate, refDate);
+    const workouts = hydrateWorkouts(db, wRows);
+    const bucketMap = new Map;
+    for (const w of workouts) {
+      let info;
+      if (groupBy === "month") {
+        const ym = w.date.slice(0, 7);
+        info = { bucket: ym, startDate: `${ym}-01`, endDate: w.date };
+      } else {
+        info = isoWeekKey(w.date);
+      }
+      const existing = bucketMap.get(info.bucket);
+      if (existing) {
+        if (w.date > existing.endDate)
+          existing.endDate = w.date;
+        existing.workouts.push(w);
+      } else {
+        bucketMap.set(info.bucket, { startDate: info.startDate, endDate: info.endDate, workouts: [w] });
+      }
+    }
+    const buckets = [...bucketMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([bucket, data]) => {
+      const agg = aggregateWorkoutsWindow(data.workouts);
+      const rpes = data.workouts.map((w) => w.rpe).filter((v) => v !== undefined && Number.isFinite(v));
+      return {
+        bucket,
+        startDate: data.startDate,
+        endDate: data.endDate,
+        workoutCount: agg.workoutCount,
+        workingSets: agg.workingSets,
+        tonnageKg: agg.tonnageKg,
+        cardioMin: agg.cardioMin,
+        cardioKm: agg.cardioKm,
+        avgRpe: rpes.length > 0 ? round12(mean(rpes)) : null,
+        estimatedKcal: agg.estimatedKcal,
+        setsByMuscleGroup: agg.setsByMuscleGroup
+      };
+    });
+    return {
+      mode: "bucket",
+      groupBy,
+      startDate,
+      endDate: refDate,
+      buckets
+    };
+  });
+}
+var PROGRESS_FIELDS = ["weightKg", "smmKg", "bodyFatPct", "waistCm", "shoulderCm", "rhrBpm"];
+async function loadBodySummary(refDate = localDate(), days = 90, root) {
+  const windowDays = Math.max(1, Math.round(days));
+  const start = addDays(refDate, -(windowDays - 1));
+  const prevEnd = addDays(start, -1);
+  const prevStart = addDays(prevEnd, -(windowDays - 1));
+  return withPartnerDb(root, (db) => {
+    const wRows = db.query("SELECT * FROM workouts WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(start, refDate);
+    const prevWRows = db.query("SELECT * FROM workouts WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(prevStart, prevEnd);
+    const cRows = db.query("SELECT * FROM checkins WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(start, refDate);
+    const allMRows = db.query("SELECT * FROM measurements WHERE date <= ? ORDER BY date, created_at").all(refDate);
+    const workouts = hydrateWorkouts(db, wRows);
+    const prevWorkouts = hydrateWorkouts(db, prevWRows);
+    const checkins = cRows.map(rowToCheckin);
+    const allMeasures = allMRows.map(rowToMeasure);
+    const measuresInRange = allMeasures.filter((m) => m.date >= start);
+    const latestBySource = {};
+    for (const m of allMeasures) {
+      latestBySource[m.source] = m;
+    }
+    const deltas = {
+      weightKg: null,
+      smmKg: null,
+      bodyFatPct: null,
+      waistCm: null,
+      shoulderCm: null,
+      rhrBpm: null
+    };
+    for (const field of PROGRESS_FIELDS) {
+      const pts = measuresInRange.filter((m) => typeof m[field] === "number" && Number.isFinite(m[field])).map((m) => ({ date: m.date, value: m[field] }));
+      if (pts.length === 0)
+        continue;
+      const first = pts[0];
+      const latest = pts.at(-1);
+      deltas[field] = {
+        firstDate: first.date,
+        firstValue: first.value,
+        latestDate: latest.date,
+        latestValue: latest.value,
+        delta: round2(latest.value - first.value),
+        count: pts.length
+      };
+    }
+    const aggCur = aggregateWorkoutsWindow(workouts);
+    const aggPrev = aggregateWorkoutsWindow(prevWorkouts);
+    const rpeDistribution = {};
+    for (const w of workouts) {
+      if (w.rpe === undefined)
+        continue;
+      const bucket = String(Math.round(w.rpe));
+      rpeDistribution[bucket] = (rpeDistribution[bucket] ?? 0) + 1;
+    }
+    const exMap = buildExerciseProgressMap(workouts);
+    const exerciseProgression = [...exMap.entries()].map(([exerciseKey, info]) => {
+      const first = info.points[0];
+      const latest = info.points.at(-1);
+      const isCardio = info.modality === "cardio" || info.modality === "sport";
+      const firstW = first.topWeightKg;
+      const latestW = latest.topWeightKg;
+      const first1rm = first.est1RmKg;
+      const latest1rm = latest.est1RmKg;
+      const trend = info.points.length < 2 ? "insufficient_data" : isCardio ? trendOfCardioSpeed(first.speedKmh, latest.speedKmh) : trendOfStrengthSeries(first1rm ?? firstW, latest1rm ?? latestW);
+      return {
+        exerciseKey,
+        exerciseId: info.exerciseId,
+        name: info.name,
+        modality: info.modality,
+        sessions: info.points.length,
+        firstDate: first.date,
+        latestDate: latest.date,
+        firstTopWeightKg: firstW,
+        latestTopWeightKg: latestW,
+        weightDeltaKg: firstW !== null && latestW !== null ? round2(latestW - firstW) : null,
+        firstEst1RmKg: first1rm,
+        latestEst1RmKg: latest1rm,
+        est1RmDeltaKg: first1rm !== null && latest1rm !== null ? round12(latest1rm - first1rm) : null,
+        firstPaceMinPerKm: first.paceMinPerKm,
+        latestPaceMinPerKm: latest.paceMinPerKm,
+        trend
+      };
+    });
+    const energies = checkins.map((c) => c.energy).filter((v) => v !== undefined);
+    const soreness = checkins.map((c) => c.soreness).filter((v) => v !== undefined);
+    const training = {
+      workoutCount: aggCur.workoutCount,
+      workingSets: aggCur.workingSets,
+      totalReps: aggCur.totalReps,
+      tonnageKg: aggCur.tonnageKg,
+      cardioMin: aggCur.cardioMin,
+      cardioKm: aggCur.cardioKm,
+      estimatedKcal: aggCur.estimatedKcal,
+      setsByMuscleGroup: aggCur.setsByMuscleGroup,
+      setsByPattern: aggCur.setsByPattern,
+      rpeDistribution,
+      prevWindow: {
+        startDate: prevStart,
+        endDate: prevEnd,
+        workoutCount: aggPrev.workoutCount,
+        workingSets: aggPrev.workingSets,
+        tonnageKg: aggPrev.tonnageKg,
+        cardioMin: aggPrev.cardioMin,
+        cardioKm: aggPrev.cardioKm
+      },
+      deltasVsPrevWindow: {
+        workoutCount: aggCur.workoutCount - aggPrev.workoutCount,
+        workingSets: aggCur.workingSets - aggPrev.workingSets,
+        tonnageKg: round12(aggCur.tonnageKg - aggPrev.tonnageKg),
+        tonnagePct: aggPrev.tonnageKg > 0 ? pctDelta(aggCur.tonnageKg, aggPrev.tonnageKg) : null,
+        cardioMin: round12(aggCur.cardioMin - aggPrev.cardioMin)
+      },
+      exerciseProgression,
+      checkinAvg: {
+        count: checkins.length,
+        avgEnergy: energies.length > 0 ? round12(mean(energies)) : null,
+        avgSoreness: soreness.length > 0 ? round12(mean(soreness)) : null
+      }
+    };
+    return {
+      daysWindow: windowDays,
+      workouts,
+      workoutCount: workouts.length,
+      checkins,
+      latestBySource,
+      deltas,
+      training
+    };
+  });
 }
 
 // src/partner/intake.ts
-import { join as join9 } from "node:path";
 var DEFAULT_SODIUM_CAP_MG = 2000;
 function emptyMacros() {
   return { kcal: 0, protein: 0, fat: 0, carbs: 0, sodium: 0 };
@@ -20236,55 +22659,63 @@ function sumMacros(list4) {
     sodium: Math.round(sodium)
   };
 }
-function intakeMonthPath(month, root) {
-  return join9(intakeDir(root), `${month}.jsonl`);
+function parseJsonArray(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
-function favoritesPath(root) {
-  return join9(intakeDir(root), "favorites.json");
-}
-function isValidMacros(raw) {
-  return isObject(raw) && typeof raw.kcal === "number" && typeof raw.protein === "number" && typeof raw.fat === "number" && typeof raw.carbs === "number" && typeof raw.sodium === "number";
-}
-function parseIntakeEntry(raw) {
-  if (!isObject(raw))
-    return null;
-  if (typeof raw.id !== "string" || typeof raw.date !== "string")
-    return null;
-  if (typeof raw.slot !== "string" || typeof raw.mode !== "string" || typeof raw.precision !== "string")
-    return null;
-  if (!isValidMacros(raw.totals))
-    return null;
+function rowToIntakeEntry(r) {
   return {
-    id: raw.id,
-    date: raw.date,
-    ...typeof raw.time === "string" ? { time: raw.time } : {},
-    slot: raw.slot,
-    mode: raw.mode,
-    precision: raw.precision,
-    items: Array.isArray(raw.items) ? raw.items : [],
-    totals: raw.totals,
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((x) => typeof x === "string") : [],
-    ...typeof raw.note === "string" ? { note: raw.note } : {},
-    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString()
+    id: r.id,
+    date: r.date,
+    ...r.time ? { time: r.time } : {},
+    slot: r.slot,
+    mode: r.mode,
+    precision: r.precision,
+    items: parseJsonArray(r.items_json),
+    totals: {
+      kcal: r.kcal,
+      protein: r.protein,
+      fat: r.fat,
+      carbs: r.carbs,
+      sodium: r.sodium
+    },
+    tags: parseJsonArray(r.tags_json).filter((x) => typeof x === "string"),
+    ...r.note ? { note: r.note } : {},
+    createdAt: r.created_at
+  };
+}
+function rowToFavorite(r) {
+  return {
+    id: r.id,
+    name: r.name,
+    ...r.slot ? { slot: r.slot } : {},
+    mode: r.mode,
+    items: parseJsonArray(r.items_json),
+    totals: {
+      kcal: r.kcal,
+      protein: r.protein,
+      fat: r.fat,
+      carbs: r.carbs,
+      sodium: r.sodium
+    },
+    tags: parseJsonArray(r.tags_json).filter((x) => typeof x === "string"),
+    ...r.note ? { note: r.note } : {},
+    usedCount: r.used_count,
+    updatedAt: r.updated_at
   };
 }
 async function loadIntakeRange(startDate, endDate, root) {
-  const months = monthsBetween(startDate, endDate);
-  const rows = [];
-  for (const m of months) {
-    const rawLines = await readJsonlFile(intakeMonthPath(m, root));
-    for (const line2 of rawLines) {
-      const entry = parseIntakeEntry(line2);
-      if (entry && entry.date >= startDate && entry.date <= endDate) {
-        rows.push(entry);
-      }
-    }
-  }
-  rows.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
-  return rows;
+  return withPartnerDb(root, (db) => {
+    const rows = db.query("SELECT * FROM intake_entries WHERE date >= ? AND date <= ? ORDER BY date, created_at").all(startDate, endDate);
+    return rows.map(rowToIntakeEntry);
+  });
 }
 function parseInlineItems(spec) {
-  const parts = spec.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  const parts = spec.split(/[,\uFF0C]/).map((s) => s.trim()).filter(Boolean);
   const out = [];
   for (const part of parts) {
     const sep = part.search(/[:=]/);
@@ -20368,9 +22799,7 @@ async function resolveIntakeItems(inputs, root, defaultPrecision = "measured") {
     dislikesHit: [...dislikesHitSet]
   };
 }
-function dayTargetSummary(dt) {
-  if (!dt)
-    return null;
+function dayTargetCore(dt) {
   return {
     kind: dt.kind,
     kcal: dt.kcal,
@@ -20387,8 +22816,19 @@ async function getDayTargetForDate(date, root) {
   const targets = targetsOf(toCharter(health, prefs), prefs.region);
   if (!targets)
     return null;
-  const dt = targetsForWeekday(targets, health, isoWeekday(date));
-  return dayTargetSummary(dt);
+  const workoutLogged = withPartnerDb(root, (db) => {
+    const row = db.query("SELECT 1 FROM workouts WHERE date = ? LIMIT 1").get(date);
+    return row !== null;
+  });
+  const dt = workoutLogged ? targets.training : targetsForWeekday(targets, health, isoWeekday(date));
+  return {
+    ...dayTargetCore(dt),
+    trainingDaySource: workoutLogged ? "workout_logged" : "schedule",
+    dayTargetsByKind: {
+      training: dayTargetCore(targets.training),
+      rest: dayTargetCore(targets.rest)
+    }
+  };
 }
 function computeRollingIntakeStats(entries, daysWindow) {
   const activeDates = new Set;
@@ -20469,7 +22909,14 @@ async function logIntake(opts, root) {
     ...opts.note?.trim() ? { note: opts.note.trim() } : {},
     createdAt: new Date().toISOString()
   };
-  await appendJsonlLine(intakeMonthPath(date.slice(0, 7), root), entry);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO intake_entries (
+        id, date, time, slot, mode, precision, kcal, protein, fat, carbs, sodium,
+        items_json, tags_json, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(entry.id, entry.date, entry.time ?? null, entry.slot, entry.mode, entry.precision, entry.totals.kcal, entry.totals.protein, entry.totals.fat, entry.totals.carbs, entry.totals.sodium, JSON.stringify(entry.items), JSON.stringify(entry.tags), entry.note ?? null, entry.createdAt);
+  });
   const deducted = [];
   if (opts.deductInventory && resolution.resolved.length > 0) {
     const inv = await loadInventory(root);
@@ -20498,61 +22945,52 @@ async function logIntake(opts, root) {
   }
   return { entry, unresolved: resolution.unresolved, deducted };
 }
-async function loadFavoritesFile(root) {
-  const raw = await readJsonFile(favoritesPath(root));
-  if (!isObject(raw) || !Array.isArray(raw.items)) {
-    return { version: 1, items: [], updatedAt: new Date().toISOString() };
-  }
-  return {
-    version: 1,
-    items: raw.items,
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString()
-  };
-}
 async function listFavorites(root) {
-  const file = await loadFavoritesFile(root);
-  return [...file.items].sort((a, b) => b.usedCount - a.usedCount || b.updatedAt.localeCompare(a.updatedAt));
+  return withPartnerDb(root, (db) => {
+    const rows = db.query("SELECT * FROM favorites ORDER BY used_count DESC, updated_at DESC").all();
+    return rows.map(rowToFavorite);
+  });
 }
 async function addFavorite(opts, root) {
   const resolution = await resolveIntakeItems(opts.items, root, opts.precision ?? "measured");
-  const file = await loadFavoritesFile(root);
   const key2 = opts.name.trim().toLowerCase();
-  const existingIdx = file.items.findIndex((f) => f.name.trim().toLowerCase() === key2);
   const now = new Date().toISOString();
-  const fav = {
-    id: existingIdx >= 0 ? file.items[existingIdx].id : generateId("fav"),
-    name: opts.name.trim(),
-    ...opts.slot ? { slot: opts.slot } : {},
-    mode: opts.mode,
-    items: resolution.resolved,
-    totals: resolution.totals,
-    tags: normalizeTags(opts.tags),
-    ...opts.note?.trim() ? { note: opts.note.trim() } : {},
-    usedCount: existingIdx >= 0 ? file.items[existingIdx].usedCount : 0,
-    updatedAt: now
-  };
-  if (existingIdx >= 0)
-    file.items[existingIdx] = fav;
-  else
-    file.items.push(fav);
-  file.updatedAt = now;
-  await writeJsonAtomic(favoritesPath(root), file);
+  const fav = withPartnerDb(root, (db) => {
+    const existing = db.query("SELECT id, used_count FROM favorites WHERE lower(trim(name)) = ? LIMIT 1").get(key2);
+    const meal = {
+      id: existing ? existing.id : generateId("fav"),
+      name: opts.name.trim(),
+      ...opts.slot ? { slot: opts.slot } : {},
+      mode: opts.mode,
+      items: resolution.resolved,
+      totals: resolution.totals,
+      tags: normalizeTags(opts.tags),
+      ...opts.note?.trim() ? { note: opts.note.trim() } : {},
+      usedCount: existing ? existing.used_count : 0,
+      updatedAt: now
+    };
+    db.prepare(`
+      INSERT OR REPLACE INTO favorites (
+        id, name, slot, mode, kcal, protein, fat, carbs, sodium,
+        items_json, tags_json, note, used_count, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(meal.id, meal.name, meal.slot ?? null, meal.mode, meal.totals.kcal, meal.totals.protein, meal.totals.fat, meal.totals.carbs, meal.totals.sodium, JSON.stringify(meal.items), JSON.stringify(meal.tags), meal.note ?? null, meal.usedCount, meal.updatedAt);
+    return meal;
+  });
   return { favorite: fav, unresolved: resolution.unresolved };
 }
 async function removeFavorite(idOrName, root) {
-  const file = await loadFavoritesFile(root);
   const q = idOrName.trim().toLowerCase();
-  const idx = file.items.findIndex((f) => f.id.toLowerCase() === q || f.name.trim().toLowerCase() === q);
-  if (idx === -1)
-    return null;
-  const [removed] = file.items.splice(idx, 1);
-  file.updatedAt = new Date().toISOString();
-  await writeJsonAtomic(favoritesPath(root), file);
-  return removed ?? null;
+  return withPartnerDb(root, (db) => {
+    const row = db.query("SELECT * FROM favorites WHERE lower(id) = ? OR lower(trim(name)) = ? LIMIT 1").get(q, q);
+    if (!row)
+      return null;
+    db.prepare("DELETE FROM favorites WHERE id = ?").run(row.id);
+    return rowToFavorite(row);
+  });
 }
 
 // src/partner/journal.ts
-import { join as join10 } from "node:path";
 var DAILY_PROACTIVE_LIMIT = 3;
 var ANOMALY_ASK_LIMIT_7D = 2;
 var ANOMALY_ASK_COOLDOWN_HOURS = 48;
@@ -20570,25 +23008,38 @@ var PROACTIVE_BY_DEFAULT = new Set([
   "bedtime_nudge",
   "anomaly_ask"
 ]);
-function journalMonthPath(month, root) {
-  return join10(journalDir(root), `${month}.jsonl`);
+function parseJsonObject(raw) {
+  if (!raw)
+    return;
+  try {
+    const parsed = JSON.parse(raw);
+    return isObject(parsed) ? parsed : undefined;
+  } catch {
+    return;
+  }
 }
-function parseJournalLine(raw) {
-  if (!isObject(raw))
-    return null;
-  if (raw.kind === "entry") {
-    if (typeof raw.id !== "string" || typeof raw.date !== "string" || typeof raw.trigger !== "string" || typeof raw.action !== "string") {
-      return null;
-    }
-    return raw;
-  }
-  if (raw.kind === "outcome") {
-    if (typeof raw.refId !== "string" || typeof raw.date !== "string" || typeof raw.adherence !== "string") {
-      return null;
-    }
-    return raw;
-  }
-  return null;
+function parseJsonTags(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed))
+      return parsed.filter((x) => typeof x === "string");
+  } catch {}
+  return [];
+}
+function rowToJournalRecord(r) {
+  const snapshot = parseJsonObject(r.state_snapshot_json);
+  return {
+    kind: "entry",
+    id: r.id,
+    date: r.date,
+    timestamp: r.timestamp,
+    trigger: r.trigger,
+    proactive: r.proactive === 1,
+    action: r.action,
+    ...snapshot ? { stateSnapshot: snapshot } : {},
+    tags: parseJsonTags(r.tags_json),
+    ...r.note ? { note: r.note } : {}
+  };
 }
 async function recordJournal(input, root) {
   const action = input.action.trim();
@@ -20608,7 +23059,13 @@ async function recordJournal(input, root) {
     tags: normalizeTags(input.tags),
     ...input.note?.trim() ? { note: input.note.trim() } : {}
   };
-  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO journal_entries (
+        id, date, timestamp, trigger, proactive, action, state_snapshot_json, tags_json, note
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(record.id, record.date, record.timestamp, record.trigger, record.proactive ? 1 : 0, record.action, record.stateSnapshot ? JSON.stringify(record.stateSnapshot) : null, JSON.stringify(record.tags), record.note ?? null);
+  });
   return record;
 }
 async function recordJournalOutcome(input, root) {
@@ -20617,15 +23074,6 @@ async function recordJournalOutcome(input, root) {
     throw new Error("refId cannot be empty.");
   const date = input.date ?? localDate();
   const timestamp = input.timestamp ?? new Date().toISOString();
-  const months = monthsBetween(addDays(date, -180), date);
-  let found = false;
-  for (const m of months) {
-    const lines2 = await readJsonlFile(journalMonthPath(m, root));
-    if (lines2.some((l) => isObject(l) && l.kind === "entry" && l.id === refId)) {
-      found = true;
-      break;
-    }
-  }
   const record = {
     kind: "outcome",
     refId,
@@ -20635,46 +23083,49 @@ async function recordJournalOutcome(input, root) {
     ...input.note?.trim() ? { note: input.note.trim() } : {},
     ...input.metrics && Object.keys(input.metrics).length > 0 ? { metrics: input.metrics } : {}
   };
-  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+  const found = withPartnerDb(root, (db) => {
+    const existing = db.query("SELECT 1 FROM journal_entries WHERE id = ? LIMIT 1").get(refId);
+    db.prepare(`
+      INSERT INTO journal_outcomes (ref_id, date, timestamp, adherence, note, metrics_json)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(record.refId, record.date, record.timestamp, record.adherence, record.note ?? null, record.metrics ? JSON.stringify(record.metrics) : null);
+    return existing !== null;
+  });
   return { found, record };
 }
 async function loadResolvedJournal(startDate, endDate, root) {
-  const scanEnd = addDays(endDate, 31);
-  const months = monthsBetween(startDate, scanEnd);
-  const entries = [];
-  const outcomesByRef = new Map;
-  for (const m of months) {
-    const rawLines = await readJsonlFile(journalMonthPath(m, root));
-    for (const raw of rawLines) {
-      const line2 = parseJournalLine(raw);
-      if (!line2)
-        continue;
-      if (line2.kind === "entry") {
-        if (line2.date >= startDate && line2.date <= endDate)
-          entries.push(line2);
-      } else {
-        const prev = outcomesByRef.get(line2.refId);
-        if (!prev || line2.timestamp >= prev.timestamp) {
-          outcomesByRef.set(line2.refId, line2);
-        }
+  return withPartnerDb(root, (db) => {
+    const entryRows = db.query("SELECT * FROM journal_entries WHERE date >= ? AND date <= ? ORDER BY date, timestamp").all(startDate, endDate);
+    if (entryRows.length === 0)
+      return [];
+    const outcomeRows = db.query(`SELECT ref_id, date, timestamp, adherence, note, metrics_json
+         FROM journal_outcomes
+         WHERE ref_id IN (SELECT id FROM journal_entries WHERE date >= ? AND date <= ?)
+         ORDER BY timestamp`).all(startDate, endDate);
+    const latestByRef = new Map;
+    for (const o of outcomeRows) {
+      const prev = latestByRef.get(o.ref_id);
+      if (!prev || o.timestamp >= prev.timestamp) {
+        latestByRef.set(o.ref_id, o);
       }
     }
-  }
-  entries.sort((a, b) => a.date.localeCompare(b.date) || a.timestamp.localeCompare(b.timestamp));
-  return entries.map((e) => {
-    const out = outcomesByRef.get(e.id);
-    if (!out)
-      return e;
-    return {
-      ...e,
-      outcome: {
-        date: out.date,
-        timestamp: out.timestamp,
-        adherence: out.adherence,
-        ...out.note ? { note: out.note } : {},
-        ...out.metrics ? { metrics: out.metrics } : {}
-      }
-    };
+    return entryRows.map((row) => {
+      const entry = rowToJournalRecord(row);
+      const out = latestByRef.get(entry.id);
+      if (!out)
+        return entry;
+      const metrics = parseJsonObject(out.metrics_json);
+      return {
+        ...entry,
+        outcome: {
+          date: out.date,
+          timestamp: out.timestamp,
+          adherence: out.adherence,
+          ...out.note ? { note: out.note } : {},
+          ...metrics ? { metrics } : {}
+        }
+      };
+    });
   });
 }
 function computeGuardrails(entries7d, todayIntakeEntries, refDate = localDate(), nowMs = Date.now()) {
@@ -20740,15 +23191,11 @@ function computeGuardrails(entries7d, todayIntakeEntries, refDate = localDate(),
 }
 
 // src/partner/sleep.ts
-import { join as join11 } from "node:path";
 var DATE_RE2 = /^\d{4}-\d{2}-\d{2}$/;
 var BASELINE_WINDOW_DAYS = 28;
 var MIN_BASELINE_NIGHTS = 7;
-function nightsPath(root) {
-  return join11(sleepDir(root), "nights.json");
-}
 function cleanStages(raw) {
-  if (!isObject(raw))
+  if (!raw || typeof raw !== "object")
     return;
   const out = {};
   if (typeof raw.deepMin === "number" && Number.isFinite(raw.deepMin))
@@ -20761,54 +23208,61 @@ function cleanStages(raw) {
     out.awakeMin = Math.round(raw.awakeMin);
   return Object.keys(out).length > 0 ? out : undefined;
 }
-function parseSleepNight(raw) {
-  if (!isObject(raw))
-    return null;
-  if (typeof raw.date !== "string" || !DATE_RE2.test(raw.date))
-    return null;
-  if (typeof raw.durationMin !== "number" || !Number.isFinite(raw.durationMin) || raw.durationMin <= 0)
-    return null;
-  const stages = cleanStages(raw.stages);
+function rowToSleepNight(r) {
+  const stages = {};
+  if (r.deep_min !== null)
+    stages.deepMin = r.deep_min;
+  if (r.rem_min !== null)
+    stages.remMin = r.rem_min;
+  if (r.light_min !== null)
+    stages.lightMin = r.light_min;
+  if (r.awake_min !== null)
+    stages.awakeMin = r.awake_min;
+  let tags = [];
+  try {
+    const parsed = JSON.parse(r.tags_json);
+    if (Array.isArray(parsed))
+      tags = normalizeTags(parsed.filter((x) => typeof x === "string"));
+  } catch {
+    tags = [];
+  }
   return {
-    date: raw.date,
-    ...typeof raw.bedtime === "string" && raw.bedtime.trim() ? { bedtime: raw.bedtime.trim() } : {},
-    ...typeof raw.waketime === "string" && raw.waketime.trim() ? { waketime: raw.waketime.trim() } : {},
-    durationMin: Math.round(raw.durationMin),
-    ...typeof raw.score === "number" && Number.isFinite(raw.score) ? { score: round12(raw.score) } : {},
-    ...typeof raw.hrBpm === "number" && Number.isFinite(raw.hrBpm) ? { hrBpm: round12(raw.hrBpm) } : {},
-    ...typeof raw.hrvMs === "number" && Number.isFinite(raw.hrvMs) ? { hrvMs: round12(raw.hrvMs) } : {},
-    ...typeof raw.respRate === "number" && Number.isFinite(raw.respRate) ? { respRate: round12(raw.respRate) } : {},
-    ...typeof raw.snoreMin === "number" && Number.isFinite(raw.snoreMin) ? { snoreMin: round12(raw.snoreMin) } : {},
-    ...typeof raw.sleepDebtMin === "number" && Number.isFinite(raw.sleepDebtMin) ? { sleepDebtMin: round12(raw.sleepDebtMin) } : {},
-    ...stages ? { stages } : {},
-    source: typeof raw.source === "string" && raw.source.trim() ? raw.source.trim() : "eight_sleep",
-    tags: Array.isArray(raw.tags) ? normalizeTags(raw.tags.filter((x) => typeof x === "string")) : [],
-    ...raw.excludeFromBaseline === true ? { excludeFromBaseline: true } : {},
-    ...typeof raw.note === "string" && raw.note.trim() ? { note: raw.note.trim() } : {},
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString()
+    date: r.date,
+    ...r.bedtime ? { bedtime: r.bedtime } : {},
+    ...r.waketime ? { waketime: r.waketime } : {},
+    durationMin: Math.round(r.duration_min),
+    ...r.score !== null ? { score: round12(r.score) } : {},
+    ...r.hr_bpm !== null ? { hrBpm: round12(r.hr_bpm) } : {},
+    ...r.hrv_ms !== null ? { hrvMs: round12(r.hrv_ms) } : {},
+    ...r.resp_rate !== null ? { respRate: round12(r.resp_rate) } : {},
+    ...r.snore_min !== null ? { snoreMin: round12(r.snore_min) } : {},
+    ...r.sleep_debt_min !== null ? { sleepDebtMin: round12(r.sleep_debt_min) } : {},
+    ...Object.keys(stages).length > 0 ? { stages } : {},
+    source: r.source || "eight_sleep",
+    tags,
+    ...r.exclude_from_baseline === 1 ? { excludeFromBaseline: true } : {},
+    ...r.note ? { note: r.note } : {},
+    updatedAt: r.updated_at
   };
+}
+function upsertSleepNightSql(db, night) {
+  db.prepare(`
+    INSERT OR REPLACE INTO sleep_nights (
+      date, bedtime, waketime, duration_min, score, hr_bpm, hrv_ms, resp_rate,
+      snore_min, sleep_debt_min, deep_min, rem_min, light_min, awake_min,
+      source, tags_json, exclude_from_baseline, note, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(night.date, night.bedtime ?? null, night.waketime ?? null, night.durationMin, night.score ?? null, night.hrBpm ?? null, night.hrvMs ?? null, night.respRate ?? null, night.snoreMin ?? null, night.sleepDebtMin ?? null, night.stages?.deepMin ?? null, night.stages?.remMin ?? null, night.stages?.lightMin ?? null, night.stages?.awakeMin ?? null, night.source, JSON.stringify(night.tags), night.excludeFromBaseline ? 1 : 0, night.note ?? null, night.updatedAt);
 }
 async function loadSleepNights(root) {
-  const raw = await readJsonFile(nightsPath(root));
-  if (!isObject(raw) || !isObject(raw.nights))
-    return {};
-  const nights = {};
-  for (const [k, v] of Object.entries(raw.nights)) {
-    const parsed = parseSleepNight(v);
-    if (parsed && parsed.date === k)
-      nights[k] = parsed;
-    else if (parsed)
-      nights[parsed.date] = parsed;
-  }
-  return nights;
-}
-async function saveSleepNights(nights, root) {
-  const file = {
-    version: 1,
-    nights,
-    updatedAt: new Date().toISOString()
-  };
-  await writeJsonAtomic(nightsPath(root), file);
+  return withPartnerDb(root, (db) => {
+    const rows = db.query("SELECT * FROM sleep_nights ORDER BY date").all();
+    const nights = {};
+    for (const r of rows) {
+      nights[r.date] = rowToSleepNight(r);
+    }
+    return nights;
+  });
 }
 function finiteOrUndefined(v) {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
@@ -20911,7 +23365,6 @@ async function ingestSleepNight(input, root) {
   if (durationMin === undefined || durationMin <= 0) {
     throw new Error("durationMin must be a positive number of minutes.");
   }
-  const nights = await loadSleepNights(root);
   const night = {
     date: input.date,
     ...input.bedtime?.trim() ? { bedtime: input.bedtime.trim() } : {},
@@ -20930,12 +23383,17 @@ async function ingestSleepNight(input, root) {
     ...input.note?.trim() ? { note: input.note.trim() } : {},
     updatedAt: new Date().toISOString()
   };
-  nights[night.date] = night;
-  await saveSleepNights(nights, root);
-  return {
-    night,
-    summary: computeSleepSummary(nights, night.date)
-  };
+  return withPartnerDb(root, (db) => {
+    upsertSleepNightSql(db, night);
+    const rows = db.query("SELECT * FROM sleep_nights ORDER BY date").all();
+    const nights = {};
+    for (const r of rows)
+      nights[r.date] = rowToSleepNight(r);
+    return {
+      night,
+      summary: computeSleepSummary(nights, night.date)
+    };
+  });
 }
 async function getSleepSummary(refDate = localDate(), root) {
   const nights = await loadSleepNights(root);
@@ -21003,11 +23461,12 @@ async function loadRankedInventory(root, refDate = localDate()) {
 async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now()) {
   const start7d = addDays(refDate, -6);
   const start48h = addDays(refDate, -2);
-  const [health, prefs, targets, sleep, intake7d, rankedInv, bodyEvents, favorites, journal7d] = await Promise.all([
+  const [health, prefs, targets, sleep, body, intake7d, rankedInv, bodyEvents, favorites, journal7d] = await Promise.all([
     loadHealthProfile(root),
     loadCookingPrefs(root),
     getDayTargetForDate(refDate, root),
     getSleepSummary(refDate, root),
+    buildBodyStatus(refDate, root),
     loadIntakeRange(start7d, refDate, root),
     loadRankedInventory(root, refDate),
     loadBodyEvents(root),
@@ -21017,7 +23476,8 @@ async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now(
   const todayEntries = intake7d.filter((e) => e.date === refDate);
   const todayTotals = sumMacros(todayEntries.map((e) => e.totals));
   const weekday = isoWeekday(refDate);
-  const trainingToday = health ? isTrainingDay(health, weekday) : false;
+  const trainingToday = targets ? targets.kind === "training" : body.trainedToday || (health ? isTrainingDay(health, weekday) : false);
+  const trainingDaySource = targets?.trainingDaySource ?? (body.trainedToday ? "workout_logged" : "schedule");
   const recentContext = [];
   for (const e of intake7d) {
     if (e.date >= start48h && (e.tags.length > 0 || e.mode === "out" || e.mode === "delivery")) {
@@ -21033,10 +23493,19 @@ async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now(
     if (ev.date < start48h || ev.date > refDate)
       continue;
     if (ev.kind === "workout") {
+      const detailParts = [];
+      if (ev.stats && ev.stats.workingSets > 0)
+        detailParts.push(`${ev.stats.workingSets} sets`);
+      if (ev.stats && ev.stats.tonnageKg > 0)
+        detailParts.push(`${ev.stats.tonnageKg}kg`);
+      if (ev.stats && ev.stats.cardioMin > 0)
+        detailParts.push(`${ev.stats.cardioMin}m cardio`);
+      if (ev.rpe !== undefined)
+        detailParts.push(`RPE ${ev.rpe}`);
       recentContext.push({
         date: ev.date,
         source: "workout",
-        summary: `${ev.summary}${ev.rpe !== undefined ? ` (RPE ${ev.rpe})` : ""}`,
+        summary: `${ev.summary}${detailParts.length > 0 ? ` (${detailParts.join(", ")})` : ""}`,
         tags: ev.tags
       });
     } else if (ev.kind === "checkin") {
@@ -21066,11 +23535,13 @@ async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now(
       goal: health?.goal ?? null,
       weightKg: health?.weightKg ?? null,
       isTrainingDay: trainingToday,
+      trainingDaySource,
       dislikes: prefs.dislikes,
       preferredStaples: prefs.preferredStaples ?? []
     },
     targets,
     sleep,
+    body,
     intake: {
       todayEntries,
       todayTotals,
@@ -21096,7 +23567,7 @@ async function buildPartnerStatus(root, refDate = localDate(), nowMs = Date.now(
 }
 function formatPartnerStatusText(s) {
   const lines2 = [];
-  lines2.push(`Status ${s.date} (${s.profile.isTrainingDay ? "training" : "rest"}${s.profile.goal ? `, goal: ${s.profile.goal}` : ""})`);
+  lines2.push(`Status ${s.date} (${s.profile.isTrainingDay ? "training" : "rest"}[${s.profile.trainingDaySource}]${s.profile.goal ? `, goal: ${s.profile.goal}` : ""})`);
   if (s.sleep.latestNight) {
     const n = s.sleep.latestNight;
     const hrvD = s.sleep.deltas.hrvMs;
@@ -21107,6 +23578,23 @@ function formatPartnerStatusText(s) {
   } else {
     lines2.push("Sleep: no nights logged yet.");
   }
+  const b = s.body;
+  const bodyBits = [
+    `7d: ${b.rolling7d.workoutCount}w`,
+    `${b.rolling7d.workingSets} sets`,
+    `${b.rolling7d.tonnageKg}kg`
+  ];
+  if (b.rolling7d.cardioMin > 0)
+    bodyBits.push(`${b.rolling7d.cardioMin}m cardio`);
+  if (b.latestWorkout) {
+    bodyBits.push(`last: ${b.latestWorkout.date} ${b.latestWorkout.summary}`);
+  } else {
+    bodyBits.push("last: none");
+  }
+  if (b.latestCheckin) {
+    bodyBits.push(`checkin(${b.latestCheckin.date}): E=${b.latestCheckin.energy ?? "-"} S=${b.latestCheckin.soreness ?? "-"}`);
+  }
+  lines2.push(`Body: ${bodyBits.join(" | ")}`);
   const rem = s.intake.remaining;
   lines2.push(`Intake today: ${s.intake.todayTotals.kcal} kcal / ${s.intake.todayTotals.protein}g P / ${s.intake.todayTotals.sodium}mg Na` + (s.targets ? ` | left: ${rem.kcal} kcal, ${rem.protein}g P, ${rem.sodiumRemaining}mg Na` : " | no profile targets"));
   if (s.inventory.urgent.length > 0) {
@@ -21118,14 +23606,27 @@ function formatPartnerStatusText(s) {
   return lines2.join(`
 `);
 }
+function summarizeAlignmentBucket(nights) {
+  const hrvDeltas = nights.map((n) => n.hrvDeltaPct).filter((v) => v !== null);
+  const hrDeltas = nights.map((n) => n.hrDeltaBpm).filter((v) => v !== null);
+  const durs = nights.map((n) => n.durationMin);
+  return {
+    nightsCount: nights.length,
+    avgHrvDeltaPct: hrvDeltas.length > 0 ? round12(mean(hrvDeltas)) : null,
+    avgHrDeltaBpm: hrDeltas.length > 0 ? round12(mean(hrDeltas)) : null,
+    avgDurationMin: durs.length > 0 ? round12(mean(durs)) : null
+  };
+}
 async function buildPartnerReview(root, days = 7, refDate = localDate()) {
   const windowDays = Math.max(1, Math.round(days));
   const startDate = addDays(refDate, -(windowDays - 1));
-  const [sleepNights, sleepSummary, intakeRows, body, journalRows] = await Promise.all([
+  const prevDayOfStart = addDays(startDate, -1);
+  const [sleepNights, sleepSummary, intakeRows, body, allBodyEvents, journalRows] = await Promise.all([
     listSleepNights(windowDays, refDate, root),
     getSleepSummary(refDate, root),
     loadIntakeRange(startDate, refDate, root),
     loadBodySummary(refDate, windowDays, root),
+    loadBodyEvents(root),
     loadResolvedJournal(startDate, refDate, root)
   ]);
   const nums2 = (vals) => vals.filter((v) => v !== undefined && Number.isFinite(v));
@@ -21147,6 +23648,27 @@ async function buildPartnerReview(root, days = 7, refDate = localDate()) {
       hrvDelta: eHrv !== null && lHrv !== null ? round2(lHrv - eHrv) : null
     };
   }
+  const workoutDates = new Set(allBodyEvents.filter((e) => e.kind === "workout" && e.date >= prevDayOfStart && e.date <= refDate).map((e) => e.date));
+  const hrvMed = sleepSummary.baseline.hrvMs?.median ?? null;
+  const hrMed = sleepSummary.baseline.hrBpm?.median ?? null;
+  const afterTrain = [];
+  const afterRest = [];
+  for (const n of sleepNights) {
+    const prevDate = addDays(n.date, -1);
+    const rec = {
+      durationMin: n.durationMin,
+      hrvDeltaPct: n.hrvMs !== undefined && hrvMed !== null ? pctDelta(n.hrvMs, hrvMed) : null,
+      hrDeltaBpm: n.hrBpm !== undefined && hrMed !== null ? round12(n.hrBpm - hrMed) : null
+    };
+    if (workoutDates.has(prevDate))
+      afterTrain.push(rec);
+    else
+      afterRest.push(rec);
+  }
+  body.training.sleepRecoveryAlignment = {
+    afterTrainingDay: summarizeAlignmentBucket(afterTrain),
+    afterRestDay: summarizeAlignmentBucket(afterRest)
+  };
   const counts = { followed: 0, adapted: 0, skipped: 0, ignored: 0 };
   const byTrigger = {};
   let withOutcome = 0;
@@ -21192,6 +23714,15 @@ function formatPartnerReviewText(r) {
   lines2.push(`Review (${r.daysWindow}d: ${r.startDate} .. ${r.date})`);
   lines2.push(`Sleep: ${r.sleep.nightsCount} nights, avg ${r.sleep.avgDurationMin !== null ? round12(r.sleep.avgDurationMin / 60) + "h" : "-"}, HR ${r.sleep.avgHrBpm ?? "-"}, HRV ${r.sleep.avgHrvMs ?? "-"}`);
   lines2.push(`Intake: ${r.intake.loggedDays}/${r.daysWindow} days, avg ${r.intake.avgKcal ?? "-"} kcal / ${r.intake.avgProtein ?? "-"}g P / ${r.intake.avgSodium ?? "-"}mg Na`);
+  const tr = r.body.training;
+  const wDelta = tr.deltasVsPrevWindow.workoutCount;
+  const tParts = [
+    `${tr.workoutCount} workouts (${wDelta >= 0 ? "+" : ""}${wDelta} vs prev)`,
+    `${tr.workingSets} sets`,
+    `${tr.tonnageKg}kg`
+  ];
+  if (tr.cardioMin > 0)
+    tParts.push(`${tr.cardioMin}m cardio`);
   const d = r.body.deltas;
   const deltaParts = [];
   if (d.weightKg)
@@ -21202,14 +23733,18 @@ function formatPartnerReviewText(r) {
     deltaParts.push(`BF ${d.bodyFatPct.delta >= 0 ? "+" : ""}${d.bodyFatPct.delta}%`);
   if (d.waistCm)
     deltaParts.push(`waist ${d.waistCm.delta >= 0 ? "+" : ""}${d.waistCm.delta}cm`);
-  lines2.push(`Body: ${r.body.workoutCount} workouts${deltaParts.length ? `, ${deltaParts.join(", ")}` : ""}`);
+  lines2.push(`Body: ${tParts.join(", ")}${deltaParts.length ? ` | ${deltaParts.join(", ")}` : ""}`);
+  const progressing = tr.exerciseProgression.filter((e) => e.trend === "progressing");
+  if (progressing.length > 0) {
+    lines2.push(`Progressing: ${progressing.slice(0, 4).map((e) => e.est1RmDeltaKg !== null ? `${e.name} e1RM ${e.est1RmDeltaKg >= 0 ? "+" : ""}${e.est1RmDeltaKg}kg` : `${e.name} improving`).join(", ")}`);
+  }
   lines2.push(`Adherence: ${r.adherence.followedOrAdaptedRate !== null ? r.adherence.followedOrAdaptedRate + "%" : "-"} (${r.adherence.withOutcome}/${r.adherence.totalEntries} with outcome)`);
   return lines2.join(`
 `);
 }
 
 // src/partner/cli.ts
-var PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails):
+var PARTNER_HELP = `Partner (facts, measurement, SQLite ledger, training diagnostics & guardrails):
   status [--date YYYY-MM-DD]
   review [--days 7|90] [--date YYYY-MM-DD]
 
@@ -21224,7 +23759,10 @@ var PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails):
   sleep summary [--date YYYY-MM-DD]
   sleep list [--days 14] [--date YYYY-MM-DD]
 
-  body workout --summary "..." [--rpe <1-10>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body workout [--file <json|->] [--summary "..."] [--duration <min>] [--rpe <1-10>] [--source voice|apple_health|manual|other] [--external-id <id>] [--hr <bpm>] [--kcal <n>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body profile [show | set [--equipment a,b] [--session-minutes <n>] [--level novice|intermediate|advanced] [--focus hypertrophy|strength|general_fitness|fat_loss_retention|endurance] [--constraints a,b] [--notes "..."]]
+  body exercises [--query <q>] [--pattern <p>] [--modality strength|cardio|mobility|sport]
+  body trends [--group-by week|month] [--days 90] [--exercise <id-or-name>] [--date YYYY-MM-DD]
   body checkin [--energy <1-5>] [--soreness <1-5>] [--mood "..."] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
   body measure --source dexa|tape|lab|scale|other [--weight <kg>] [--smm <kg>] [--bf <pct>] [--visceral <n>] [--waist <cm>] [--shoulder <cm>] [--chest <cm>] [--arm <cm>] [--rhr <bpm>] [--labs '{"ldl":95}'] [--note "..."] [--date YYYY-MM-DD]
   body summary [--days 90] [--date YYYY-MM-DD]
@@ -21232,8 +23770,11 @@ var PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails):
   journal record --trigger morning_brief|lunch_nudge|dinner_nudge|bedtime_nudge|anomaly_ask|reactive|review --action "..." [--proactive|--no-proactive] [--state-json '{}'] [--state-file <path>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
   journal outcome <refId> --adherence followed|adapted|skipped|ignored [--note "..."] [--metrics '{}'] [--date YYYY-MM-DD]
   journal list [--days 7] [--date YYYY-MM-DD]
-  journal guardrails [--date YYYY-MM-DD]`;
-var PARTNER_AREAS = new Set(["status", "review", "intake", "sleep", "body", "journal"]);
+  journal guardrails [--date YYYY-MM-DD]
+
+  db schema
+  db query [<sql>] [--file <sql|->] [--limit <n>]`;
+var PARTNER_AREAS = new Set(["status", "review", "intake", "sleep", "body", "journal", "db"]);
 var PARTNER_BOOL_FLAGS = new Set([
   "json",
   "help",
@@ -21331,11 +23872,13 @@ function listFlag2(flags, ...names) {
   const raw = strFlag2(flags, ...names);
   if (raw === undefined)
     return;
-  return raw.split(/[,，]/).map((s) => s.trim()).filter(Boolean);
+  return raw.split(/[,\uFF0C]/).map((s) => s.trim()).filter(Boolean);
+}
+function readTextPayload(fileArg) {
+  return fileArg === "-" ? readFileSync3(0, "utf8") : readFileSync3(fileArg, "utf8");
 }
 function readJsonPayload2(fileArg) {
-  const raw = fileArg === "-" ? readFileSync2(0, "utf8") : readFileSync2(fileArg, "utf8");
-  return JSON.parse(raw);
+  return JSON.parse(readTextPayload(fileArg));
 }
 function readItemsFromFlags(flags) {
   const items3 = [];
@@ -21404,7 +23947,7 @@ async function runPartnerCommand(argv) {
         }
         const res = await checkIntake({ date, items: items3, precision }, dir);
         const textLines = [
-          `Check ${res.date}: candidate ${res.candidateTotals.kcal} kcal / ${res.candidateTotals.protein}g P / ${res.candidateTotals.fat}g F / ${res.candidateTotals.carbs}g C / ${res.candidateTotals.sodium}mg Na`,
+          `Check ${res.date} (${res.todayTargets ? `${res.todayTargets.kind}[${res.todayTargets.trainingDaySource ?? "schedule"}]` : "no targets"}): candidate ${res.candidateTotals.kcal} kcal / ${res.candidateTotals.protein}g P / ${res.candidateTotals.fat}g F / ${res.candidateTotals.carbs}g C / ${res.candidateTotals.sodium}mg Na`,
           `Projected today: ${res.projectedToday.kcal} kcal / ${res.projectedToday.protein}g P / ${res.projectedToday.sodium}mg Na` + (res.todayTargets ? ` | left: ${res.remainingAfter.kcal} kcal, ${res.remainingAfter.protein}g P, ${res.remainingAfter.sodiumRemaining}mg Na` : "")
         ];
         if (res.sodiumOverCap)
@@ -21455,7 +23998,7 @@ async function runPartnerCommand(argv) {
         const entries = await loadIntakeRange(date, date, dir);
         const totals2 = sumMacros(entries.map((e) => e.totals));
         const text = entries.length === 0 ? `No intake logged for ${date}.` : `${date}: ${totals2.kcal} kcal / ${totals2.protein}g P / ${totals2.sodium}mg Na (${entries.length} entries)
-` + entries.map((e) => `- ${e.slot} [${e.mode}/${e.precision}] ${e.totals.kcal} kcal, ${e.totals.protein}g P, ${e.totals.sodium}mg Na${e.note ? ` — ${e.note}` : ""}`).join(`
+` + entries.map((e) => `- ${e.slot} [${e.mode}/${e.precision}] ${e.totals.kcal} kcal, ${e.totals.protein}g P, ${e.totals.sodium}mg Na${e.note ? ` \u2014 ${e.note}` : ""}`).join(`
 `);
         return printOutput(json, { date, totals: totals2, entries }, text);
       }
@@ -21563,17 +24106,120 @@ async function runPartnerCommand(argv) {
     }
     case "body": {
       if (sub === "workout") {
-        const summary = strFlag2(flags, "summary");
-        if (!summary)
-          failOutput(json, "Missing --summary for body workout.");
-        const event = await logWorkout({
-          date,
-          summary,
-          rpe: numFlag2(flags, "rpe"),
-          tags: listFlag2(flags, "tags"),
-          note: strFlag2(flags, "note")
-        }, dir);
-        return printOutput(json, event, `Logged workout ${event.date}: ${event.summary}${event.rpe !== undefined ? ` (RPE ${event.rpe})` : ""}`);
+        let payload;
+        const fileArg = strFlag2(flags, "file");
+        const flagSourceRaw = strFlag2(flags, "source");
+        const flagSource = flagSourceRaw ? assertEnum(flagSourceRaw, WORKOUT_SOURCES) ?? undefined : undefined;
+        if (flagSourceRaw && !flagSource) {
+          failOutput(json, `Invalid --source "${flagSourceRaw}". Allowed: ${WORKOUT_SOURCES.join(", ")}.`);
+        }
+        if (fileArg) {
+          const raw = readJsonPayload2(fileArg);
+          if (!isObject(raw))
+            failOutput(json, "body workout --file must contain a JSON object.");
+          const rawSource = typeof raw.source === "string" ? raw.source : undefined;
+          const resolvedSource = rawSource ? assertEnum(rawSource, WORKOUT_SOURCES) ?? undefined : flagSource;
+          if (rawSource && !resolvedSource) {
+            failOutput(json, `Invalid source "${rawSource}". Allowed: ${WORKOUT_SOURCES.join(", ")}.`);
+          }
+          payload = {
+            date: strFlag2(flags, "date") ?? (typeof raw.date === "string" ? raw.date : date),
+            summary: strFlag2(flags, "summary") ?? (typeof raw.summary === "string" ? raw.summary : undefined),
+            durationMin: numFlag2(flags, "duration", "durationMin") ?? (typeof raw.durationMin === "number" ? raw.durationMin : undefined),
+            rpe: numFlag2(flags, "rpe") ?? (typeof raw.rpe === "number" ? raw.rpe : undefined),
+            source: resolvedSource,
+            externalId: strFlag2(flags, "external-id", "externalId") ?? (typeof raw.externalId === "string" ? raw.externalId : undefined),
+            avgHrBpm: numFlag2(flags, "hr", "avgHrBpm") ?? (typeof raw.avgHrBpm === "number" ? raw.avgHrBpm : undefined),
+            reportedKcal: numFlag2(flags, "kcal", "reportedKcal") ?? (typeof raw.reportedKcal === "number" ? raw.reportedKcal : undefined),
+            tags: listFlag2(flags, "tags") ?? (Array.isArray(raw.tags) ? raw.tags.filter((x) => typeof x === "string") : undefined),
+            note: strFlag2(flags, "note") ?? (typeof raw.note === "string" ? raw.note : undefined),
+            exercises: Array.isArray(raw.exercises) ? raw.exercises : undefined
+          };
+        } else {
+          const summary = strFlag2(flags, "summary");
+          if (!summary)
+            failOutput(json, "Missing --summary (or --file <json|->) for body workout.");
+          payload = {
+            date,
+            summary,
+            durationMin: numFlag2(flags, "duration", "durationMin"),
+            rpe: numFlag2(flags, "rpe"),
+            source: flagSource,
+            externalId: strFlag2(flags, "external-id", "externalId"),
+            avgHrBpm: numFlag2(flags, "hr", "avgHrBpm"),
+            reportedKcal: numFlag2(flags, "kcal", "reportedKcal"),
+            tags: listFlag2(flags, "tags"),
+            note: strFlag2(flags, "note")
+          };
+        }
+        const event = await logWorkout(payload, dir);
+        const bits = [];
+        if (event.stats && event.stats.workingSets > 0)
+          bits.push(`${event.stats.workingSets} sets`);
+        if (event.stats && event.stats.tonnageKg > 0)
+          bits.push(`${event.stats.tonnageKg}kg`);
+        if (event.stats && event.stats.cardioMin > 0)
+          bits.push(`${event.stats.cardioMin}m/${event.stats.cardioKm}km`);
+        if (event.rpe !== undefined)
+          bits.push(`RPE ${event.rpe}`);
+        const prs = (event.progression ?? []).flatMap((p) => p.prs.map((flag) => `${p.name}:${flag}`));
+        if (prs.length > 0)
+          bits.push(`PRs: ${prs.join(", ")}`);
+        return printOutput(json, event, `Logged workout ${event.date}: ${event.summary}${bits.length ? ` (${bits.join(" | ")})` : ""}`);
+      }
+      if (sub === "profile") {
+        if (!sub2 || sub2 === "show") {
+          const tp2 = await loadTrainingProfile(dir);
+          const text = `Training profile: level=${tp2.experienceLevel ?? "-"}, focus=${tp2.focus ?? "-"}, session=${tp2.sessionMinutes ?? "-"}m, equipment=${tp2.equipment.join(",") || "-"}, constraints=${tp2.constraints.join(",") || "-"}`;
+          return printOutput(json, tp2, text);
+        }
+        if (sub2 === "set") {
+          const levelRaw = strFlag2(flags, "level", "experience-level", "experienceLevel");
+          const level = levelRaw ? assertEnum(levelRaw, EXPERIENCE_LEVELS) ?? undefined : undefined;
+          if (levelRaw && !level) {
+            failOutput(json, `Invalid --level "${levelRaw}". Allowed: ${EXPERIENCE_LEVELS.join(", ")}.`);
+          }
+          const focusRaw = strFlag2(flags, "focus");
+          const focus = focusRaw ? assertEnum(focusRaw, TRAINING_FOCUSES) ?? undefined : undefined;
+          if (focusRaw && !focus) {
+            failOutput(json, `Invalid --focus "${focusRaw}". Allowed: ${TRAINING_FOCUSES.join(", ")}.`);
+          }
+          const tp2 = await saveTrainingProfile({
+            equipment: listFlag2(flags, "equipment"),
+            sessionMinutes: numFlag2(flags, "session-minutes", "sessionMinutes"),
+            experienceLevel: level,
+            focus,
+            constraints: listFlag2(flags, "constraints"),
+            notes: strFlag2(flags, "notes")
+          }, dir);
+          return printOutput(json, tp2, `Updated training profile: level=${tp2.experienceLevel ?? "-"}, focus=${tp2.focus ?? "-"}, session=${tp2.sessionMinutes ?? "-"}m, equipment=${tp2.equipment.join(",") || "-"}`);
+        }
+        return failOutput(json, `Unknown body profile subcommand "${sub2}". Use: show, set.`);
+      }
+      if (sub === "exercises") {
+        const items3 = searchExercises({
+          query: strFlag2(flags, "query", "q") ?? (sub2 && !sub2.startsWith("-") ? sub2 : undefined),
+          pattern: strFlag2(flags, "pattern"),
+          modality: strFlag2(flags, "modality")
+        });
+        const text = items3.length === 0 ? "No matching exercises in catalog." : items3.map((e) => `${e.id} | ${e.zh} (${e.en}) [${e.modality}/${e.pattern}] muscles=${e.muscleGroups.join(",") || "-"}`).join(`
+`);
+        return printOutput(json, { count: items3.length, items: items3 }, text);
+      }
+      if (sub === "trends") {
+        const groupByRaw = strFlag2(flags, "group-by", "groupBy");
+        const groupBy = groupByRaw === "month" ? "month" : "week";
+        const days = numFlag2(flags, "days") ?? 90;
+        const exercise = strFlag2(flags, "exercise");
+        const res = await loadTrainingTrends({ groupBy, days, refDate: date, exercise }, dir);
+        if (res.mode === "exercise") {
+          const text2 = res.points.length === 0 ? `No exercise history found for "${res.exerciseQuery}".` : res.points.map((p) => `${p.date}: ${p.name} ${p.modality === "cardio" ? `${p.cardioMin}m/${p.cardioKm}km` : `top ${p.topWeightKg ?? "-"}kg, e1RM ${p.maxEst1RmKg ?? "-"}kg, ${p.workingSets} sets, ${p.tonnageKg}kg`}`).join(`
+`);
+          return printOutput(json, res, text2);
+        }
+        const text = res.buckets.length === 0 ? `No workouts in range (${res.startDate} .. ${res.endDate}).` : res.buckets.map((b) => `${b.bucket}: ${b.workoutCount}w, ${b.workingSets} sets, ${b.tonnageKg}kg${b.cardioMin > 0 ? `, ${b.cardioMin}m cardio` : ""}`).join(`
+`);
+        return printOutput(json, res, text);
       }
       if (sub === "checkin") {
         const event = await logCheckin({
@@ -21617,7 +24263,11 @@ async function runPartnerCommand(argv) {
       if (sub === "summary" || !sub) {
         const days = numFlag2(flags, "days") ?? 90;
         const s = await loadBodySummary(date, days, dir);
-        const parts = [`Body (${days}d): ${s.workoutCount} workouts`];
+        const parts = [
+          `Body (${days}d): ${s.workoutCount} workouts, ${s.training.workingSets} sets, ${s.training.tonnageKg}kg`
+        ];
+        if (s.training.cardioMin > 0)
+          parts.push(`${s.training.cardioMin}m cardio`);
         if (s.deltas.weightKg)
           parts.push(`weight ${s.deltas.weightKg.latestValue}kg (${s.deltas.weightKg.delta >= 0 ? "+" : ""}${s.deltas.weightKg.delta})`);
         if (s.deltas.smmKg)
@@ -21626,7 +24276,7 @@ async function runPartnerCommand(argv) {
           parts.push(`waist ${s.deltas.waistCm.latestValue}cm (${s.deltas.waistCm.delta >= 0 ? "+" : ""}${s.deltas.waistCm.delta})`);
         return printOutput(json, s, parts.join(" | "));
       }
-      return failOutput(json, `Unknown body subcommand "${sub}". Use: workout, checkin, measure, summary.`);
+      return failOutput(json, `Unknown body subcommand "${sub}". Use: workout, profile, exercises, trends, checkin, measure, summary.`);
     }
     case "journal": {
       if (sub === "record") {
@@ -21680,7 +24330,7 @@ async function runPartnerCommand(argv) {
           note: strFlag2(flags, "note"),
           metrics
         }, dir);
-        return printOutput(json, res, `Recorded outcome for ${refId}: ${adherence}${res.found ? "" : " (warning: refId not found in last 180d)"}`);
+        return printOutput(json, res, `Recorded outcome for ${refId}: ${adherence}${res.found ? "" : " (warning: refId not found)"}`);
       }
       if (sub === "list") {
         const days = numFlag2(flags, "days") ?? 7;
@@ -21701,13 +24351,35 @@ async function runPartnerCommand(argv) {
       }
       return failOutput(json, `Unknown journal subcommand "${sub}". Use: record, outcome, list, guardrails.`);
     }
+    case "db": {
+      if (sub === "schema" || !sub) {
+        const schema = describePartnerSchema(dir);
+        const text = schema.tables.map((t2) => `[${t2.type}] ${t2.name}: ${t2.columns.map((c) => `${c.name}(${c.type})`).join(", ")}`).join(`
+`);
+        return printOutput(json, schema, text);
+      }
+      if (sub === "query") {
+        const fileArg = strFlag2(flags, "file");
+        const sql = fileArg ? readTextPayload(fileArg) : [sub2, ...rest].filter((x) => Boolean(x)).join(" ").trim();
+        if (!sql)
+          failOutput(json, 'Usage: health-partner db query "SELECT ..." [--file <path|->] [--limit <n>]');
+        const limit = numFlag2(flags, "limit") ?? 200;
+        const res = runReadOnlyQuery(sql, dir, limit);
+        const text = res.rowCount === 0 ? "(0 rows)" : `${res.columns.join("\t")}
+` + res.rows.map((r) => res.columns.map((c) => String(r[c] ?? "")).join("\t")).join(`
+`) + (res.truncated ? `
+... (truncated at ${limit} rows)` : "");
+        return printOutput(json, res, text);
+      }
+      return failOutput(json, `Unknown db subcommand "${sub}". Use: schema, query.`);
+    }
     default:
       return failOutput(json, `Unknown partner area "${area}".`);
   }
 }
 
 // src/cli.ts
-var ROOT_HELP = `health-partner — Deterministic personal health facts, measurement & ledger harness
+var ROOT_HELP = `health-partner \u2014 Deterministic personal health facts, measurement & ledger harness
 
 Usage:
   health-partner [--json] [--dir <dataDir>] <area> <command> ...

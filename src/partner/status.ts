@@ -4,7 +4,7 @@ import { addDays, isoWeekday, localDate } from "../shared/day";
 import { loadHealthProfile } from "../shared/profile";
 import { loadCookingPrefs } from "../cooking/state";
 import { isTrainingDay } from "../cooking/nutrition/targets";
-import { loadBodyEvents, loadBodySummary, type BodySummary } from "./body";
+import { buildBodyStatus, loadBodyEvents, loadBodySummary, type BodySummary } from "./body";
 import {
   computeRollingIntakeStats,
   DEFAULT_SODIUM_CAP_MG,
@@ -17,15 +17,17 @@ import {
 } from "./intake";
 import { loadRankedInventory, type RankedInventoryItem } from "./inventory";
 import { computeGuardrails, loadResolvedJournal } from "./journal";
-import { mean, round1, round2 } from "./math";
+import { mean, pctDelta, round1, round2 } from "./math";
 import { getSleepSummary, listSleepNights } from "./sleep";
 import type {
+  BodyStatusSnapshot,
   FavoriteMeal,
   IntakeEntry,
   JournalAdherence,
   JournalGuardrails,
   MacroTotals,
   ResolvedJournalEntry,
+  SleepRecoveryAlignmentBucket,
   SleepSummary,
 } from "./types";
 
@@ -44,11 +46,13 @@ export interface PartnerStatus {
     goal: string | null;
     weightKg: number | null;
     isTrainingDay: boolean;
+    trainingDaySource: "workout_logged" | "schedule";
     dislikes: string[];
     preferredStaples: string[];
   };
   targets: DayTargetSummary | null;
   sleep: SleepSummary;
+  body: BodyStatusSnapshot;
   intake: {
     todayEntries: IntakeEntry[];
     todayTotals: MacroTotals;
@@ -80,12 +84,13 @@ export async function buildPartnerStatus(
   const start7d = addDays(refDate, -6);
   const start48h = addDays(refDate, -2);
 
-  const [health, prefs, targets, sleep, intake7d, rankedInv, bodyEvents, favorites, journal7d] =
+  const [health, prefs, targets, sleep, body, intake7d, rankedInv, bodyEvents, favorites, journal7d] =
     await Promise.all([
       loadHealthProfile(root),
       loadCookingPrefs(root),
       getDayTargetForDate(refDate, root),
       getSleepSummary(refDate, root),
+      buildBodyStatus(refDate, root),
       loadIntakeRange(start7d, refDate, root),
       loadRankedInventory(root, refDate),
       loadBodyEvents(root),
@@ -96,7 +101,11 @@ export async function buildPartnerStatus(
   const todayEntries = intake7d.filter((e) => e.date === refDate);
   const todayTotals = sumMacros(todayEntries.map((e) => e.totals));
   const weekday = isoWeekday(refDate);
-  const trainingToday = health ? isTrainingDay(health, weekday) : false;
+  const trainingToday = targets
+    ? targets.kind === "training"
+    : body.trainedToday || (health ? isTrainingDay(health, weekday) : false);
+  const trainingDaySource: "workout_logged" | "schedule" =
+    targets?.trainingDaySource ?? (body.trainedToday ? "workout_logged" : "schedule");
 
   const recentContext: RecentContextEvent[] = [];
   for (const e of intake7d) {
@@ -112,10 +121,15 @@ export async function buildPartnerStatus(
   for (const ev of bodyEvents) {
     if (ev.date < start48h || ev.date > refDate) continue;
     if (ev.kind === "workout") {
+      const detailParts: string[] = [];
+      if (ev.stats && ev.stats.workingSets > 0) detailParts.push(`${ev.stats.workingSets} sets`);
+      if (ev.stats && ev.stats.tonnageKg > 0) detailParts.push(`${ev.stats.tonnageKg}kg`);
+      if (ev.stats && ev.stats.cardioMin > 0) detailParts.push(`${ev.stats.cardioMin}m cardio`);
+      if (ev.rpe !== undefined) detailParts.push(`RPE ${ev.rpe}`);
       recentContext.push({
         date: ev.date,
         source: "workout",
-        summary: `${ev.summary}${ev.rpe !== undefined ? ` (RPE ${ev.rpe})` : ""}`,
+        summary: `${ev.summary}${detailParts.length > 0 ? ` (${detailParts.join(", ")})` : ""}`,
         tags: ev.tags,
       });
     } else if (ev.kind === "checkin") {
@@ -149,11 +163,13 @@ export async function buildPartnerStatus(
       goal: health?.goal ?? null,
       weightKg: health?.weightKg ?? null,
       isTrainingDay: trainingToday,
+      trainingDaySource,
       dislikes: prefs.dislikes,
       preferredStaples: prefs.preferredStaples ?? [],
     },
     targets,
     sleep,
+    body,
     intake: {
       todayEntries,
       todayTotals,
@@ -181,7 +197,7 @@ export async function buildPartnerStatus(
 export function formatPartnerStatusText(s: PartnerStatus): string {
   const lines: string[] = [];
   lines.push(
-    `Status ${s.date} (${s.profile.isTrainingDay ? "training" : "rest"}${s.profile.goal ? `, goal: ${s.profile.goal}` : ""})`,
+    `Status ${s.date} (${s.profile.isTrainingDay ? "training" : "rest"}[${s.profile.trainingDaySource}]${s.profile.goal ? `, goal: ${s.profile.goal}` : ""})`,
   );
   if (s.sleep.latestNight) {
     const n = s.sleep.latestNight;
@@ -201,6 +217,24 @@ export function formatPartnerStatusText(s: PartnerStatus): string {
   } else {
     lines.push("Sleep: no nights logged yet.");
   }
+  const b = s.body;
+  const bodyBits: string[] = [
+    `7d: ${b.rolling7d.workoutCount}w`,
+    `${b.rolling7d.workingSets} sets`,
+    `${b.rolling7d.tonnageKg}kg`,
+  ];
+  if (b.rolling7d.cardioMin > 0) bodyBits.push(`${b.rolling7d.cardioMin}m cardio`);
+  if (b.latestWorkout) {
+    bodyBits.push(`last: ${b.latestWorkout.date} ${b.latestWorkout.summary}`);
+  } else {
+    bodyBits.push("last: none");
+  }
+  if (b.latestCheckin) {
+    bodyBits.push(
+      `checkin(${b.latestCheckin.date}): E=${b.latestCheckin.energy ?? "-"} S=${b.latestCheckin.soreness ?? "-"}`,
+    );
+  }
+  lines.push(`Body: ${bodyBits.join(" | ")}`);
   const rem = s.intake.remaining;
   lines.push(
     `Intake today: ${s.intake.todayTotals.kcal} kcal / ${s.intake.todayTotals.protein}g P / ${s.intake.todayTotals.sodium}mg Na` +
@@ -256,6 +290,20 @@ export interface PartnerReview {
   };
 }
 
+function summarizeAlignmentBucket(
+  nights: Array<{ durationMin: number; hrvDeltaPct: number | null; hrDeltaBpm: number | null }>,
+): SleepRecoveryAlignmentBucket {
+  const hrvDeltas = nights.map((n) => n.hrvDeltaPct).filter((v): v is number => v !== null);
+  const hrDeltas = nights.map((n) => n.hrDeltaBpm).filter((v): v is number => v !== null);
+  const durs = nights.map((n) => n.durationMin);
+  return {
+    nightsCount: nights.length,
+    avgHrvDeltaPct: hrvDeltas.length > 0 ? round1(mean(hrvDeltas)!) : null,
+    avgHrDeltaBpm: hrDeltas.length > 0 ? round1(mean(hrDeltas)!) : null,
+    avgDurationMin: durs.length > 0 ? round1(mean(durs)!) : null,
+  };
+}
+
 export async function buildPartnerReview(
   root?: string,
   days = 7,
@@ -263,12 +311,14 @@ export async function buildPartnerReview(
 ): Promise<PartnerReview> {
   const windowDays = Math.max(1, Math.round(days));
   const startDate = addDays(refDate, -(windowDays - 1));
+  const prevDayOfStart = addDays(startDate, -1);
 
-  const [sleepNights, sleepSummary, intakeRows, body, journalRows] = await Promise.all([
+  const [sleepNights, sleepSummary, intakeRows, body, allBodyEvents, journalRows] = await Promise.all([
     listSleepNights(windowDays, refDate, root),
     getSleepSummary(refDate, root),
     loadIntakeRange(startDate, refDate, root),
     loadBodySummary(refDate, windowDays, root),
+    loadBodyEvents(root),
     loadResolvedJournal(startDate, refDate, root),
   ]);
 
@@ -293,6 +343,32 @@ export async function buildPartnerReview(
       hrvDelta: eHrv !== null && lHrv !== null ? round2(lHrv - eHrv) : null,
     };
   }
+
+  // Factual sleep recovery alignment: compare sleep nights whose preceding calendar day had a workout vs rest.
+  const workoutDates = new Set(
+    allBodyEvents
+      .filter((e) => e.kind === "workout" && e.date >= prevDayOfStart && e.date <= refDate)
+      .map((e) => e.date),
+  );
+  const hrvMed = sleepSummary.baseline.hrvMs?.median ?? null;
+  const hrMed = sleepSummary.baseline.hrBpm?.median ?? null;
+  const afterTrain: Array<{ durationMin: number; hrvDeltaPct: number | null; hrDeltaBpm: number | null }> = [];
+  const afterRest: Array<{ durationMin: number; hrvDeltaPct: number | null; hrDeltaBpm: number | null }> = [];
+
+  for (const n of sleepNights) {
+    const prevDate = addDays(n.date, -1);
+    const rec = {
+      durationMin: n.durationMin,
+      hrvDeltaPct: n.hrvMs !== undefined && hrvMed !== null ? pctDelta(n.hrvMs, hrvMed) : null,
+      hrDeltaBpm: n.hrBpm !== undefined && hrMed !== null ? round1(n.hrBpm - hrMed) : null,
+    };
+    if (workoutDates.has(prevDate)) afterTrain.push(rec);
+    else afterRest.push(rec);
+  }
+  body.training.sleepRecoveryAlignment = {
+    afterTrainingDay: summarizeAlignmentBucket(afterTrain),
+    afterRestDay: summarizeAlignmentBucket(afterRest),
+  };
 
   const counts: Record<JournalAdherence, number> = { followed: 0, adapted: 0, skipped: 0, ignored: 0 };
   const byTrigger: PartnerReview["adherence"]["byTrigger"] = {};
@@ -358,13 +434,34 @@ export function formatPartnerReviewText(r: PartnerReview): string {
   lines.push(
     `Intake: ${r.intake.loggedDays}/${r.daysWindow} days, avg ${r.intake.avgKcal ?? "-"} kcal / ${r.intake.avgProtein ?? "-"}g P / ${r.intake.avgSodium ?? "-"}mg Na`,
   );
+  const tr = r.body.training;
+  const wDelta = tr.deltasVsPrevWindow.workoutCount;
+  const tParts: string[] = [
+    `${tr.workoutCount} workouts (${wDelta >= 0 ? "+" : ""}${wDelta} vs prev)`,
+    `${tr.workingSets} sets`,
+    `${tr.tonnageKg}kg`,
+  ];
+  if (tr.cardioMin > 0) tParts.push(`${tr.cardioMin}m cardio`);
   const d = r.body.deltas;
   const deltaParts: string[] = [];
   if (d.weightKg) deltaParts.push(`weight ${d.weightKg.delta >= 0 ? "+" : ""}${d.weightKg.delta}kg`);
   if (d.smmKg) deltaParts.push(`SMM ${d.smmKg.delta >= 0 ? "+" : ""}${d.smmKg.delta}kg`);
   if (d.bodyFatPct) deltaParts.push(`BF ${d.bodyFatPct.delta >= 0 ? "+" : ""}${d.bodyFatPct.delta}%`);
   if (d.waistCm) deltaParts.push(`waist ${d.waistCm.delta >= 0 ? "+" : ""}${d.waistCm.delta}cm`);
-  lines.push(`Body: ${r.body.workoutCount} workouts${deltaParts.length ? `, ${deltaParts.join(", ")}` : ""}`);
+  lines.push(`Body: ${tParts.join(", ")}${deltaParts.length ? ` | ${deltaParts.join(", ")}` : ""}`);
+  const progressing = tr.exerciseProgression.filter((e) => e.trend === "progressing");
+  if (progressing.length > 0) {
+    lines.push(
+      `Progressing: ${progressing
+        .slice(0, 4)
+        .map((e) =>
+          e.est1RmDeltaKg !== null
+            ? `${e.name} e1RM ${e.est1RmDeltaKg >= 0 ? "+" : ""}${e.est1RmDeltaKg}kg`
+            : `${e.name} improving`,
+        )
+        .join(", ")}`,
+    );
+  }
   lines.push(
     `Adherence: ${r.adherence.followedOrAdaptedRate !== null ? r.adherence.followedOrAdaptedRate + "%" : "-"} (${r.adherence.withOutcome}/${r.adherence.totalEntries} with outcome)`,
   );

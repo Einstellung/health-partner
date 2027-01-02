@@ -18,7 +18,7 @@ afterEach(() => {
 
 function runCli(args: string[], stdin?: string): { status: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+    const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
       input: stdin,
       encoding: "utf8",
       env: { ...process.env, HEALTH_PARTNER_DIR: dir },
@@ -214,7 +214,7 @@ test("end-to-end cooking lifecycle via standalone dist/cli.mjs", () => {
   // - Empty `profile set` must fail cleanly without creating a fake profile in a fresh dir
   const emptyDir = mkdtempSync(join(tmpdir(), "hp-cli-empty-"));
   try {
-    const emptySet = execFileSync("node", [CLI, "--dir", emptyDir, "profile", "set"], {
+    const emptySet = execFileSync("bun", [CLI, "--dir", emptyDir, "profile", "set"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });

@@ -18,7 +18,7 @@ afterEach(() => {
 
 function runCli(args: string[], stdin?: string): { status: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+    const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
       input: stdin,
       encoding: "utf8",
       env: { ...process.env, HEALTH_PARTNER_DIR: dir },
@@ -445,7 +445,7 @@ test("twice-a-week default 7-day 2-session component lifecycle and flexible shor
   try {
     const runFresh = (args: string[]) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", freshDir, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", freshDir, ...args], {
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: freshDir },
         });
@@ -834,7 +834,7 @@ test("live CN home-inventory scenario: inventory-first auto, auto-deduct, carryo
   try {
     const runFresh = (args: string[]) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", freshDir, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", freshDir, ...args], {
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: freshDir },
         });
@@ -922,7 +922,7 @@ test("custom dipping sauces E2E: sauce-add (per-100g & --per-serving), sauces li
   const dir = mkdtempSync(join(tmpdir(), "hp-comp-sauce-e2e-"));
   const run = (args: string[]) => {
     try {
-      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+      const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
         encoding: "utf8",
         env: { ...process.env, HEALTH_PARTNER_DIR: dir },
       });
@@ -1125,7 +1125,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-cb-"));
     const run = (args: string[]) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
         });
@@ -1164,7 +1164,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-meals-"));
     const run = (args: string[]) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
         });
@@ -1210,7 +1210,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-rice-"));
     const run = (args: string[], stdin?: string) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           input: stdin,
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
@@ -1294,7 +1294,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-pork-"));
     const run = (args: string[], stdin?: string) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           input: stdin,
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
@@ -1357,7 +1357,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-ov-"));
     const run = (args: string[], stdin?: string) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           input: stdin,
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
@@ -1416,7 +1416,7 @@ test("Wave 2 acceptance E2E: 360g raw pack, meals-only, hard staples, advisory w
     const d = mkdtempSync(join(tmpdir(), "hp-w2-inv-"));
     const run = (args: string[]) => {
       try {
-        const stdout = execFileSync("node", [CLI, "--dir", d, ...args], {
+        const stdout = execFileSync("bun", [CLI, "--dir", d, ...args], {
           encoding: "utf8",
           env: { ...process.env, HEALTH_PARTNER_DIR: d },
         });
@@ -1616,7 +1616,7 @@ test("Round 3 Muse constraint-priority E2E: animal-first main proteins, no same-
   const dir = mkdtempSync(join(tmpdir(), "hp-r3-e2e-"));
   const run = (args: string[]) => {
     try {
-      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+      const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
         encoding: "utf8",
         env: { ...process.env, HEALTH_PARTNER_DIR: dir },
       });
@@ -1763,7 +1763,7 @@ test("Round 4 inventory-first vegs E2E: schedules 小白菜/红甜椒/胡萝卜/
   const dir = mkdtempSync(join(tmpdir(), "hp-r4-e2e-"));
   const run = (args: string[]) => {
     try {
-      const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+      const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
         encoding: "utf8",
         env: { ...process.env, HEALTH_PARTNER_DIR: dir },
       });

@@ -1,17 +1,15 @@
 // Eating-mode-agnostic nutrition verifier, intake ledger & personal favorites pool.
 // Reuses read-only food table, label overrides, targets, and inventory from src/cooking/.
 
-import { join } from "node:path";
 import { addDays, isoWeekday, localDate } from "../shared/day";
-import { appendJsonlLine, isObject, readJsonFile, readJsonlFile, writeJsonAtomic } from "../shared/json";
 import { loadHealthProfile } from "../shared/profile";
-import { intakeDir } from "../shared/store";
 import { loadFoodOverrides } from "../cooking/nutrition/food-overrides";
 import { dryToPlannedGrams, findFood, foodAllowed, foodById, type Food } from "../cooking/nutrition/foods";
 import { targetsForWeekday, type DayTargets } from "../cooking/nutrition/targets";
 import { targetsOf } from "../cooking/plan/solve-week";
 import { loadCookingPrefs, loadInventory, saveInventory, toCharter } from "../cooking/state";
-import { generateId, monthsBetween, normalizeTags, round1 } from "./math";
+import { withPartnerDb } from "./db";
+import { generateId, normalizeTags, round1 } from "./math";
 import type {
   FavoriteMeal,
   IntakeEntry,
@@ -51,42 +49,90 @@ export function sumMacros(list: readonly MacroTotals[]): MacroTotals {
   };
 }
 
-function intakeMonthPath(month: string, root?: string): string {
-  return join(intakeDir(root), `${month}.jsonl`);
+interface IntakeRow {
+  id: string;
+  date: string;
+  time: string | null;
+  slot: string;
+  mode: string;
+  precision: string;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  sodium: number;
+  items_json: string;
+  tags_json: string;
+  note: string | null;
+  created_at: string;
 }
 
-function favoritesPath(root?: string): string {
-  return join(intakeDir(root), "favorites.json");
+interface FavoriteRow {
+  id: string;
+  name: string;
+  slot: string | null;
+  mode: string;
+  kcal: number;
+  protein: number;
+  fat: number;
+  carbs: number;
+  sodium: number;
+  items_json: string;
+  tags_json: string;
+  note: string | null;
+  used_count: number;
+  updated_at: string;
 }
 
-function isValidMacros(raw: unknown): raw is MacroTotals {
-  return (
-    isObject(raw) &&
-    typeof raw.kcal === "number" &&
-    typeof raw.protein === "number" &&
-    typeof raw.fat === "number" &&
-    typeof raw.carbs === "number" &&
-    typeof raw.sodium === "number"
-  );
+function parseJsonArray<T>(raw: string): T[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as T[]) : [];
+  } catch {
+    return [];
+  }
 }
 
-function parseIntakeEntry(raw: unknown): IntakeEntry | null {
-  if (!isObject(raw)) return null;
-  if (typeof raw.id !== "string" || typeof raw.date !== "string") return null;
-  if (typeof raw.slot !== "string" || typeof raw.mode !== "string" || typeof raw.precision !== "string") return null;
-  if (!isValidMacros(raw.totals)) return null;
+function rowToIntakeEntry(r: IntakeRow): IntakeEntry {
   return {
-    id: raw.id,
-    date: raw.date,
-    ...(typeof raw.time === "string" ? { time: raw.time } : {}),
-    slot: raw.slot as IntakeSlot,
-    mode: raw.mode as IntakeMode,
-    precision: raw.precision as IntakePrecision,
-    items: Array.isArray(raw.items) ? (raw.items as ResolvedIntakeItem[]) : [],
-    totals: raw.totals,
-    tags: Array.isArray(raw.tags) ? raw.tags.filter((x): x is string => typeof x === "string") : [],
-    ...(typeof raw.note === "string" ? { note: raw.note } : {}),
-    createdAt: typeof raw.createdAt === "string" ? raw.createdAt : new Date().toISOString(),
+    id: r.id,
+    date: r.date,
+    ...(r.time ? { time: r.time } : {}),
+    slot: r.slot as IntakeSlot,
+    mode: r.mode as IntakeMode,
+    precision: r.precision as IntakePrecision,
+    items: parseJsonArray<ResolvedIntakeItem>(r.items_json),
+    totals: {
+      kcal: r.kcal,
+      protein: r.protein,
+      fat: r.fat,
+      carbs: r.carbs,
+      sodium: r.sodium,
+    },
+    tags: parseJsonArray<string>(r.tags_json).filter((x): x is string => typeof x === "string"),
+    ...(r.note ? { note: r.note } : {}),
+    createdAt: r.created_at,
+  };
+}
+
+function rowToFavorite(r: FavoriteRow): FavoriteMeal {
+  return {
+    id: r.id,
+    name: r.name,
+    ...(r.slot ? { slot: r.slot as IntakeSlot } : {}),
+    mode: r.mode as IntakeMode,
+    items: parseJsonArray<ResolvedIntakeItem>(r.items_json),
+    totals: {
+      kcal: r.kcal,
+      protein: r.protein,
+      fat: r.fat,
+      carbs: r.carbs,
+      sodium: r.sodium,
+    },
+    tags: parseJsonArray<string>(r.tags_json).filter((x): x is string => typeof x === "string"),
+    ...(r.note ? { note: r.note } : {}),
+    usedCount: r.used_count,
+    updatedAt: r.updated_at,
   };
 }
 
@@ -95,19 +141,12 @@ export async function loadIntakeRange(
   endDate: string,
   root?: string,
 ): Promise<IntakeEntry[]> {
-  const months = monthsBetween(startDate, endDate);
-  const rows: IntakeEntry[] = [];
-  for (const m of months) {
-    const rawLines = await readJsonlFile(intakeMonthPath(m, root));
-    for (const line of rawLines) {
-      const entry = parseIntakeEntry(line);
-      if (entry && entry.date >= startDate && entry.date <= endDate) {
-        rows.push(entry);
-      }
-    }
-  }
-  rows.sort((a, b) => a.date.localeCompare(b.date) || a.createdAt.localeCompare(b.createdAt));
-  return rows;
+  return withPartnerDb(root, (db) => {
+    const rows = db
+      .query("SELECT * FROM intake_entries WHERE date >= ? AND date <= ? ORDER BY date, created_at")
+      .all(startDate, endDate) as IntakeRow[];
+    return rows.map(rowToIntakeEntry);
+  });
 }
 
 /** Parses "chicken_breast:250,rice_cooked:250,西兰花=150" into IntakeItemInput[]. */
@@ -227,7 +266,7 @@ export async function resolveIntakeItems(
   };
 }
 
-export interface DayTargetSummary {
+export interface DayTargetCore {
   kind: "training" | "rest";
   kcal: number;
   protein: number;
@@ -236,8 +275,15 @@ export interface DayTargetSummary {
   sodiumCap: number;
 }
 
-export function dayTargetSummary(dt: DayTargets | null): DayTargetSummary | null {
-  if (!dt) return null;
+export interface DayTargetSummary extends DayTargetCore {
+  trainingDaySource?: "workout_logged" | "schedule";
+  dayTargetsByKind?: {
+    training: DayTargetCore;
+    rest: DayTargetCore;
+  };
+}
+
+function dayTargetCore(dt: DayTargets): DayTargetCore {
   return {
     kind: dt.kind,
     kcal: dt.kcal,
@@ -248,13 +294,31 @@ export function dayTargetSummary(dt: DayTargets | null): DayTargetSummary | null
   };
 }
 
+export function dayTargetSummary(dt: DayTargets | null): DayTargetSummary | null {
+  if (!dt) return null;
+  return dayTargetCore(dt);
+}
+
 export async function getDayTargetForDate(date: string, root?: string): Promise<DayTargetSummary | null> {
   const [health, prefs] = await Promise.all([loadHealthProfile(root), loadCookingPrefs(root)]);
   if (!health) return null;
   const targets = targetsOf(toCharter(health, prefs), prefs.region);
   if (!targets) return null;
-  const dt = targetsForWeekday(targets, health, isoWeekday(date));
-  return dayTargetSummary(dt);
+
+  const workoutLogged = withPartnerDb(root, (db) => {
+    const row = db.query("SELECT 1 FROM workouts WHERE date = ? LIMIT 1").get(date);
+    return row !== null;
+  });
+
+  const dt = workoutLogged ? targets.training : targetsForWeekday(targets, health, isoWeekday(date));
+  return {
+    ...dayTargetCore(dt),
+    trainingDaySource: workoutLogged ? "workout_logged" : "schedule",
+    dayTargetsByKind: {
+      training: dayTargetCore(targets.training),
+      rest: dayTargetCore(targets.rest),
+    },
+  };
 }
 
 export interface RollingIntakeStats {
@@ -407,7 +471,30 @@ export async function logIntake(
     createdAt: new Date().toISOString(),
   };
 
-  await appendJsonlLine(intakeMonthPath(date.slice(0, 7), root), entry);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO intake_entries (
+        id, date, time, slot, mode, precision, kcal, protein, fat, carbs, sodium,
+        items_json, tags_json, note, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      entry.id,
+      entry.date,
+      entry.time ?? null,
+      entry.slot,
+      entry.mode,
+      entry.precision,
+      entry.totals.kcal,
+      entry.totals.protein,
+      entry.totals.fat,
+      entry.totals.carbs,
+      entry.totals.sodium,
+      JSON.stringify(entry.items),
+      JSON.stringify(entry.tags),
+      entry.note ?? null,
+      entry.createdAt,
+    );
+  });
 
   const deducted: InventoryDeduction[] = [];
   if (opts.deductInventory && resolution.resolved.length > 0) {
@@ -441,27 +528,13 @@ export async function logIntake(
   return { entry, unresolved: resolution.unresolved, deducted };
 }
 
-interface FavoritesFile {
-  version: 1;
-  items: FavoriteMeal[];
-  updatedAt: string;
-}
-
-async function loadFavoritesFile(root?: string): Promise<FavoritesFile> {
-  const raw = await readJsonFile(favoritesPath(root));
-  if (!isObject(raw) || !Array.isArray(raw.items)) {
-    return { version: 1, items: [], updatedAt: new Date().toISOString() };
-  }
-  return {
-    version: 1,
-    items: raw.items as FavoriteMeal[],
-    updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : new Date().toISOString(),
-  };
-}
-
 export async function listFavorites(root?: string): Promise<FavoriteMeal[]> {
-  const file = await loadFavoritesFile(root);
-  return [...file.items].sort((a, b) => b.usedCount - a.usedCount || b.updatedAt.localeCompare(a.updatedAt));
+  return withPartnerDb(root, (db) => {
+    const rows = db
+      .query("SELECT * FROM favorites ORDER BY used_count DESC, updated_at DESC")
+      .all() as FavoriteRow[];
+    return rows.map(rowToFavorite);
+  });
 }
 
 export async function addFavorite(
@@ -477,48 +550,77 @@ export async function addFavorite(
   root?: string,
 ): Promise<{ favorite: FavoriteMeal; unresolved: string[] }> {
   const resolution = await resolveIntakeItems(opts.items, root, opts.precision ?? "measured");
-  const file = await loadFavoritesFile(root);
   const key = opts.name.trim().toLowerCase();
-  const existingIdx = file.items.findIndex((f) => f.name.trim().toLowerCase() === key);
   const now = new Date().toISOString();
-  const fav: FavoriteMeal = {
-    id: existingIdx >= 0 ? file.items[existingIdx]!.id : generateId("fav"),
-    name: opts.name.trim(),
-    ...(opts.slot ? { slot: opts.slot } : {}),
-    mode: opts.mode,
-    items: resolution.resolved,
-    totals: resolution.totals,
-    tags: normalizeTags(opts.tags),
-    ...(opts.note?.trim() ? { note: opts.note.trim() } : {}),
-    usedCount: existingIdx >= 0 ? file.items[existingIdx]!.usedCount : 0,
-    updatedAt: now,
-  };
-  if (existingIdx >= 0) file.items[existingIdx] = fav;
-  else file.items.push(fav);
-  file.updatedAt = now;
-  await writeJsonAtomic(favoritesPath(root), file);
+
+  const fav = withPartnerDb(root, (db) => {
+    const existing = db
+      .query("SELECT id, used_count FROM favorites WHERE lower(trim(name)) = ? LIMIT 1")
+      .get(key) as { id: string; used_count: number } | null;
+
+    const meal: FavoriteMeal = {
+      id: existing ? existing.id : generateId("fav"),
+      name: opts.name.trim(),
+      ...(opts.slot ? { slot: opts.slot } : {}),
+      mode: opts.mode,
+      items: resolution.resolved,
+      totals: resolution.totals,
+      tags: normalizeTags(opts.tags),
+      ...(opts.note?.trim() ? { note: opts.note.trim() } : {}),
+      usedCount: existing ? existing.used_count : 0,
+      updatedAt: now,
+    };
+
+    db.prepare(`
+      INSERT OR REPLACE INTO favorites (
+        id, name, slot, mode, kcal, protein, fat, carbs, sodium,
+        items_json, tags_json, note, used_count, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      meal.id,
+      meal.name,
+      meal.slot ?? null,
+      meal.mode,
+      meal.totals.kcal,
+      meal.totals.protein,
+      meal.totals.fat,
+      meal.totals.carbs,
+      meal.totals.sodium,
+      JSON.stringify(meal.items),
+      JSON.stringify(meal.tags),
+      meal.note ?? null,
+      meal.usedCount,
+      meal.updatedAt,
+    );
+
+    return meal;
+  });
+
   return { favorite: fav, unresolved: resolution.unresolved };
 }
 
 export async function removeFavorite(idOrName: string, root?: string): Promise<FavoriteMeal | null> {
-  const file = await loadFavoritesFile(root);
   const q = idOrName.trim().toLowerCase();
-  const idx = file.items.findIndex((f) => f.id.toLowerCase() === q || f.name.trim().toLowerCase() === q);
-  if (idx === -1) return null;
-  const [removed] = file.items.splice(idx, 1);
-  file.updatedAt = new Date().toISOString();
-  await writeJsonAtomic(favoritesPath(root), file);
-  return removed ?? null;
+  return withPartnerDb(root, (db) => {
+    const row = db
+      .query("SELECT * FROM favorites WHERE lower(id) = ? OR lower(trim(name)) = ? LIMIT 1")
+      .get(q, q) as FavoriteRow | null;
+    if (!row) return null;
+    db.prepare("DELETE FROM favorites WHERE id = ?").run(row.id);
+    return rowToFavorite(row);
+  });
 }
 
 export async function bumpFavoriteUsage(idOrName: string, root?: string): Promise<FavoriteMeal | null> {
-  const file = await loadFavoritesFile(root);
   const q = idOrName.trim().toLowerCase();
-  const item = file.items.find((f) => f.id.toLowerCase() === q || f.name.trim().toLowerCase() === q);
-  if (!item) return null;
-  item.usedCount += 1;
-  item.updatedAt = new Date().toISOString();
-  file.updatedAt = item.updatedAt;
-  await writeJsonAtomic(favoritesPath(root), file);
-  return item;
+  const now = new Date().toISOString();
+  return withPartnerDb(root, (db) => {
+    const row = db
+      .query("SELECT * FROM favorites WHERE lower(id) = ? OR lower(trim(name)) = ? LIMIT 1")
+      .get(q, q) as FavoriteRow | null;
+    if (!row) return null;
+    const nextCount = row.used_count + 1;
+    db.prepare("UPDATE favorites SET used_count = ?, updated_at = ? WHERE id = ?").run(nextCount, now, row.id);
+    return rowToFavorite({ ...row, used_count: nextCount, updated_at: now });
+  });
 }

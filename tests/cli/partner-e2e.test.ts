@@ -19,7 +19,7 @@ afterEach(() => {
 
 function runCli(args: string[], stdin?: string): { status: number; stdout: string; stderr: string } {
   try {
-    const stdout = execFileSync("node", [CLI, "--dir", dir, ...args], {
+    const stdout = execFileSync("bun", [CLI, "--dir", dir, ...args], {
       input: stdin,
       encoding: "utf8",
       env: { ...process.env, HEALTH_PARTNER_DIR: dir },
@@ -258,3 +258,102 @@ test("full 5-slice partner v1 lifecycle via standalone dist/cli.mjs", async () =
   expect(rev90Json.body.deltas.waistCm.delta).toBe(-1.5);
   expect(rev90Json.body.workoutCount).toBe(1);
 });
+
+test("structured fitness, Saturday target flip, trends, and read-only db query via dist/cli.mjs", () => {
+  // Profile with Mon-Fri training days (Saturday 2027-01-02 defaults to rest)
+  expect(
+    runCli([
+      "--json",
+      "profile",
+      "set",
+      "--sex",
+      "m",
+      "--age",
+      "30",
+      "--height",
+      "172",
+      "--weight",
+      "70",
+      "--goal",
+      "gain",
+      "--work",
+      "sedentary",
+      "--training-days",
+      "1,2,3,4,5",
+      "--training-time",
+      "evening",
+    ]).status,
+  ).toBe(0);
+
+  const tp = runCli([
+    "--json",
+    "body",
+    "profile",
+    "set",
+    "--equipment",
+    "commercial_gym",
+    "--session-minutes",
+    "40",
+    "--level",
+    "novice",
+    "--focus",
+    "hypertrophy",
+  ]);
+  expect(tp.status).toBe(0);
+  expect(JSON.parse(tp.stdout).sessionMinutes).toBe(40);
+
+  const exSearch = runCli(["--json", "body", "exercises", "--query", "卧推"]);
+  expect(exSearch.status).toBe(0);
+  expect(JSON.parse(exSearch.stdout).items.some((e: { id: string }) => e.id === "barbell_bench_press")).toBe(true);
+
+  const satBefore = JSON.parse(runCli(["--json", "status", "--date", "2027-01-02"]).stdout);
+  expect(satBefore.profile.isTrainingDay).toBe(false);
+  expect(satBefore.profile.trainingDaySource).toBe("schedule");
+
+  const wk = runCli(
+    ["--json", "body", "workout", "--date", "2027-01-02", "--file", "-"],
+    JSON.stringify({
+      source: "voice",
+      rpe: 8,
+      exercises: [
+        { name: "卧推", setCount: 4, reps: 8, weight: 60, unit: "kg" },
+        { name: "跑步机", durationMin: 20, speedKmh: 9 },
+      ],
+    }),
+  );
+  expect(wk.status).toBe(0);
+  const wkJson = JSON.parse(wk.stdout);
+  expect(wkJson.stats.tonnageKg).toBe(1920);
+  expect(wkJson.stats.cardioKm).toBe(3);
+
+  const satAfter = JSON.parse(runCli(["--json", "status", "--date", "2027-01-02"]).stdout);
+  expect(satAfter.profile.isTrainingDay).toBe(true);
+  expect(satAfter.profile.trainingDaySource).toBe("workout_logged");
+  expect(satAfter.targets.kind).toBe("training");
+  expect(satAfter.body.latestWorkout.tonnageKg).toBe(1920);
+
+  const tr = runCli(["--json", "body", "trends", "--group-by", "week", "--days", "30", "--date", "2027-01-02"]);
+  expect(tr.status).toBe(0);
+  expect(JSON.parse(tr.stdout).buckets.length).toBe(1);
+
+  const exTr = runCli(["--json", "body", "trends", "--exercise", "bench", "--days", "30", "--date", "2027-01-02"]);
+  expect(exTr.status).toBe(0);
+  expect(JSON.parse(exTr.stdout).points[0].maxEst1RmKg).toBe(76);
+
+  const schema = runCli(["--json", "db", "schema"]);
+  expect(schema.status).toBe(0);
+  expect(JSON.parse(schema.stdout).tables.some((t: { name: string }) => t.name === "v_daily_overview")).toBe(true);
+
+  const q = runCli([
+    "--json",
+    "db",
+    "query",
+    "SELECT date, workout_count, tonnage_kg, cardio_min FROM v_daily_overview WHERE date = '2027-01-02'",
+  ]);
+  expect(q.status).toBe(0);
+  expect(JSON.parse(q.stdout).rows[0].tonnage_kg).toBe(1920);
+
+  const badQ = runCli(["--json", "db", "query", "DROP TABLE workouts"]);
+  expect(badQ.status).not.toBe(0);
+});
+

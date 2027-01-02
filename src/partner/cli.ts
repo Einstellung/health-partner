@@ -1,5 +1,5 @@
-// Self-contained CLI router for Partner v1 thin domains:
-// status, review, intake, sleep, body, journal.
+// Self-contained CLI router for Partner thin domains:
+// status, review, intake, sleep, body, journal, db.
 // Leaves src/cooking/cli.ts completely untouched.
 
 import { readFileSync } from "node:fs";
@@ -7,7 +7,18 @@ import { addDays, localDate } from "../shared/day";
 import { failOutput, printOutput } from "../shared/format";
 import { isObject } from "../shared/json";
 import { dataDir } from "../shared/store";
-import { loadBodySummary, logCheckin, logMeasurement, logWorkout } from "./body";
+import {
+  loadBodySummary,
+  loadTrainingProfile,
+  loadTrainingTrends,
+  logCheckin,
+  logMeasurement,
+  logWorkout,
+  saveTrainingProfile,
+  type LogWorkoutInput,
+} from "./body";
+import { describePartnerSchema, runReadOnlyQuery } from "./db";
+import { searchExercises } from "./exercises";
 import {
   addFavorite,
   checkIntake,
@@ -24,21 +35,28 @@ import { getSleepSummary, ingestSleepNight, listSleepNights, type SleepNightInpu
 import { buildPartnerReview, buildPartnerStatus, formatPartnerReviewText, formatPartnerStatusText } from "./status";
 import {
   BODY_MEASURE_SOURCES,
+  EXPERIENCE_LEVELS,
   INTAKE_MODES,
   INTAKE_PRECISIONS,
   INTAKE_SLOTS,
   JOURNAL_ADHERENCES,
   JOURNAL_TRIGGERS,
+  TRAINING_FOCUSES,
+  WORKOUT_SOURCES,
   type BodyMeasureSource,
+  type ExerciseEntryInput,
+  type ExperienceLevel,
   type IntakeItemInput,
   type IntakeMode,
   type IntakePrecision,
   type IntakeSlot,
   type JournalAdherence,
   type JournalTrigger,
+  type TrainingFocus,
+  type WorkoutSource,
 } from "./types";
 
-export const PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails):
+export const PARTNER_HELP = `Partner (facts, measurement, SQLite ledger, training diagnostics & guardrails):
   status [--date YYYY-MM-DD]
   review [--days 7|90] [--date YYYY-MM-DD]
 
@@ -53,7 +71,10 @@ export const PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails
   sleep summary [--date YYYY-MM-DD]
   sleep list [--days 14] [--date YYYY-MM-DD]
 
-  body workout --summary "..." [--rpe <1-10>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body workout [--file <json|->] [--summary "..."] [--duration <min>] [--rpe <1-10>] [--source voice|apple_health|manual|other] [--external-id <id>] [--hr <bpm>] [--kcal <n>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
+  body profile [show | set [--equipment a,b] [--session-minutes <n>] [--level novice|intermediate|advanced] [--focus hypertrophy|strength|general_fitness|fat_loss_retention|endurance] [--constraints a,b] [--notes "..."]]
+  body exercises [--query <q>] [--pattern <p>] [--modality strength|cardio|mobility|sport]
+  body trends [--group-by week|month] [--days 90] [--exercise <id-or-name>] [--date YYYY-MM-DD]
   body checkin [--energy <1-5>] [--soreness <1-5>] [--mood "..."] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
   body measure --source dexa|tape|lab|scale|other [--weight <kg>] [--smm <kg>] [--bf <pct>] [--visceral <n>] [--waist <cm>] [--shoulder <cm>] [--chest <cm>] [--arm <cm>] [--rhr <bpm>] [--labs '{"ldl":95}'] [--note "..."] [--date YYYY-MM-DD]
   body summary [--days 90] [--date YYYY-MM-DD]
@@ -61,9 +82,12 @@ export const PARTNER_HELP = `Partner v1 (facts, measurement, ledger & guardrails
   journal record --trigger morning_brief|lunch_nudge|dinner_nudge|bedtime_nudge|anomaly_ask|reactive|review --action "..." [--proactive|--no-proactive] [--state-json '{}'] [--state-file <path>] [--tags a,b] [--note "..."] [--date YYYY-MM-DD]
   journal outcome <refId> --adherence followed|adapted|skipped|ignored [--note "..."] [--metrics '{}'] [--date YYYY-MM-DD]
   journal list [--days 7] [--date YYYY-MM-DD]
-  journal guardrails [--date YYYY-MM-DD]`;
+  journal guardrails [--date YYYY-MM-DD]
 
-export const PARTNER_AREAS = new Set(["status", "review", "intake", "sleep", "body", "journal"]);
+  db schema
+  db query [<sql>] [--file <sql|->] [--limit <n>]`;
+
+export const PARTNER_AREAS = new Set(["status", "review", "intake", "sleep", "body", "journal", "db"]);
 
 interface ParsedPartnerArgs {
   positional: string[];
@@ -170,9 +194,12 @@ function listFlag(flags: Record<string, string | boolean>, ...names: string[]): 
     .filter(Boolean);
 }
 
+function readTextPayload(fileArg: string): string {
+  return fileArg === "-" ? readFileSync(0, "utf8") : readFileSync(fileArg, "utf8");
+}
+
 function readJsonPayload(fileArg: string): unknown {
-  const raw = fileArg === "-" ? readFileSync(0, "utf8") : readFileSync(fileArg, "utf8");
-  return JSON.parse(raw) as unknown;
+  return JSON.parse(readTextPayload(fileArg)) as unknown;
 }
 
 function readItemsFromFlags(flags: Record<string, string | boolean>): IntakeItemInput[] {
@@ -256,7 +283,7 @@ export async function runPartnerCommand(argv: readonly string[]): Promise<void> 
         }
         const res = await checkIntake({ date, items, precision }, dir);
         const textLines = [
-          `Check ${res.date}: candidate ${res.candidateTotals.kcal} kcal / ${res.candidateTotals.protein}g P / ${res.candidateTotals.fat}g F / ${res.candidateTotals.carbs}g C / ${res.candidateTotals.sodium}mg Na`,
+          `Check ${res.date} (${res.todayTargets ? `${res.todayTargets.kind}[${res.todayTargets.trainingDaySource ?? "schedule"}]` : "no targets"}): candidate ${res.candidateTotals.kcal} kcal / ${res.candidateTotals.protein}g P / ${res.candidateTotals.fat}g F / ${res.candidateTotals.carbs}g C / ${res.candidateTotals.sodium}mg Na`,
           `Projected today: ${res.projectedToday.kcal} kcal / ${res.projectedToday.protein}g P / ${res.projectedToday.sodium}mg Na` +
             (res.todayTargets
               ? ` | left: ${res.remainingAfter.kcal} kcal, ${res.remainingAfter.protein}g P, ${res.remainingAfter.sodiumRemaining}mg Na`
@@ -451,23 +478,160 @@ export async function runPartnerCommand(argv: readonly string[]): Promise<void> 
 
     case "body": {
       if (sub === "workout") {
-        const summary = strFlag(flags, "summary");
-        if (!summary) failOutput(json, "Missing --summary for body workout.");
-        const event = await logWorkout(
-          {
+        let payload: LogWorkoutInput;
+        const fileArg = strFlag(flags, "file");
+        const flagSourceRaw = strFlag(flags, "source");
+        const flagSource = flagSourceRaw
+          ? assertEnum<WorkoutSource>(flagSourceRaw, WORKOUT_SOURCES) ?? undefined
+          : undefined;
+        if (flagSourceRaw && !flagSource) {
+          failOutput(json, `Invalid --source "${flagSourceRaw}". Allowed: ${WORKOUT_SOURCES.join(", ")}.`);
+        }
+
+        if (fileArg) {
+          const raw = readJsonPayload(fileArg);
+          if (!isObject(raw)) failOutput(json, "body workout --file must contain a JSON object.");
+          const rawSource = typeof raw.source === "string" ? raw.source : undefined;
+          const resolvedSource = rawSource
+            ? assertEnum<WorkoutSource>(rawSource, WORKOUT_SOURCES) ?? undefined
+            : flagSource;
+          if (rawSource && !resolvedSource) {
+            failOutput(json, `Invalid source "${rawSource}". Allowed: ${WORKOUT_SOURCES.join(", ")}.`);
+          }
+          payload = {
+            date: strFlag(flags, "date") ?? (typeof raw.date === "string" ? raw.date : date),
+            summary: strFlag(flags, "summary") ?? (typeof raw.summary === "string" ? raw.summary : undefined),
+            durationMin: numFlag(flags, "duration", "durationMin") ?? (typeof raw.durationMin === "number" ? raw.durationMin : undefined),
+            rpe: numFlag(flags, "rpe") ?? (typeof raw.rpe === "number" ? raw.rpe : undefined),
+            source: resolvedSource,
+            externalId: strFlag(flags, "external-id", "externalId") ?? (typeof raw.externalId === "string" ? raw.externalId : undefined),
+            avgHrBpm: numFlag(flags, "hr", "avgHrBpm") ?? (typeof raw.avgHrBpm === "number" ? raw.avgHrBpm : undefined),
+            reportedKcal: numFlag(flags, "kcal", "reportedKcal") ?? (typeof raw.reportedKcal === "number" ? raw.reportedKcal : undefined),
+            tags:
+              listFlag(flags, "tags") ??
+              (Array.isArray(raw.tags) ? raw.tags.filter((x): x is string => typeof x === "string") : undefined),
+            note: strFlag(flags, "note") ?? (typeof raw.note === "string" ? raw.note : undefined),
+            exercises: Array.isArray(raw.exercises) ? (raw.exercises as ExerciseEntryInput[]) : undefined,
+          };
+        } else {
+          const summary = strFlag(flags, "summary");
+          if (!summary) failOutput(json, "Missing --summary (or --file <json|->) for body workout.");
+          payload = {
             date,
             summary,
+            durationMin: numFlag(flags, "duration", "durationMin"),
             rpe: numFlag(flags, "rpe"),
+            source: flagSource,
+            externalId: strFlag(flags, "external-id", "externalId"),
+            avgHrBpm: numFlag(flags, "hr", "avgHrBpm"),
+            reportedKcal: numFlag(flags, "kcal", "reportedKcal"),
             tags: listFlag(flags, "tags"),
             note: strFlag(flags, "note"),
-          },
-          dir,
-        );
+          };
+        }
+
+        const event = await logWorkout(payload, dir);
+        const bits: string[] = [];
+        if (event.stats && event.stats.workingSets > 0) bits.push(`${event.stats.workingSets} sets`);
+        if (event.stats && event.stats.tonnageKg > 0) bits.push(`${event.stats.tonnageKg}kg`);
+        if (event.stats && event.stats.cardioMin > 0) bits.push(`${event.stats.cardioMin}m/${event.stats.cardioKm}km`);
+        if (event.rpe !== undefined) bits.push(`RPE ${event.rpe}`);
+        const prs = (event.progression ?? []).flatMap((p) => p.prs.map((flag) => `${p.name}:${flag}`));
+        if (prs.length > 0) bits.push(`PRs: ${prs.join(", ")}`);
         return printOutput(
           json,
           event,
-          `Logged workout ${event.date}: ${event.summary}${event.rpe !== undefined ? ` (RPE ${event.rpe})` : ""}`,
+          `Logged workout ${event.date}: ${event.summary}${bits.length ? ` (${bits.join(" | ")})` : ""}`,
         );
+      }
+
+      if (sub === "profile") {
+        if (!sub2 || sub2 === "show") {
+          const tp = await loadTrainingProfile(dir);
+          const text = `Training profile: level=${tp.experienceLevel ?? "-"}, focus=${tp.focus ?? "-"}, session=${tp.sessionMinutes ?? "-"}m, equipment=${tp.equipment.join(",") || "-"}, constraints=${tp.constraints.join(",") || "-"}`;
+          return printOutput(json, tp, text);
+        }
+        if (sub2 === "set") {
+          const levelRaw = strFlag(flags, "level", "experience-level", "experienceLevel");
+          const level = levelRaw
+            ? assertEnum<ExperienceLevel>(levelRaw, EXPERIENCE_LEVELS) ?? undefined
+            : undefined;
+          if (levelRaw && !level) {
+            failOutput(json, `Invalid --level "${levelRaw}". Allowed: ${EXPERIENCE_LEVELS.join(", ")}.`);
+          }
+          const focusRaw = strFlag(flags, "focus");
+          const focus = focusRaw
+            ? assertEnum<TrainingFocus>(focusRaw, TRAINING_FOCUSES) ?? undefined
+            : undefined;
+          if (focusRaw && !focus) {
+            failOutput(json, `Invalid --focus "${focusRaw}". Allowed: ${TRAINING_FOCUSES.join(", ")}.`);
+          }
+          const tp = await saveTrainingProfile(
+            {
+              equipment: listFlag(flags, "equipment"),
+              sessionMinutes: numFlag(flags, "session-minutes", "sessionMinutes"),
+              experienceLevel: level,
+              focus,
+              constraints: listFlag(flags, "constraints"),
+              notes: strFlag(flags, "notes"),
+            },
+            dir,
+          );
+          return printOutput(
+            json,
+            tp,
+            `Updated training profile: level=${tp.experienceLevel ?? "-"}, focus=${tp.focus ?? "-"}, session=${tp.sessionMinutes ?? "-"}m, equipment=${tp.equipment.join(",") || "-"}`,
+          );
+        }
+        return failOutput(json, `Unknown body profile subcommand "${sub2}". Use: show, set.`);
+      }
+
+      if (sub === "exercises") {
+        const items = searchExercises({
+          query: strFlag(flags, "query", "q") ?? (sub2 && !sub2.startsWith("-") ? sub2 : undefined),
+          pattern: strFlag(flags, "pattern"),
+          modality: strFlag(flags, "modality"),
+        });
+        const text =
+          items.length === 0
+            ? "No matching exercises in catalog."
+            : items
+                .map(
+                  (e) =>
+                    `${e.id} | ${e.zh} (${e.en}) [${e.modality}/${e.pattern}] muscles=${e.muscleGroups.join(",") || "-"}`,
+                )
+                .join("\n");
+        return printOutput(json, { count: items.length, items }, text);
+      }
+
+      if (sub === "trends") {
+        const groupByRaw = strFlag(flags, "group-by", "groupBy");
+        const groupBy: "week" | "month" = groupByRaw === "month" ? "month" : "week";
+        const days = numFlag(flags, "days") ?? 90;
+        const exercise = strFlag(flags, "exercise");
+        const res = await loadTrainingTrends({ groupBy, days, refDate: date, exercise }, dir);
+        if (res.mode === "exercise") {
+          const text =
+            res.points.length === 0
+              ? `No exercise history found for "${res.exerciseQuery}".`
+              : res.points
+                  .map(
+                    (p) =>
+                      `${p.date}: ${p.name} ${p.modality === "cardio" ? `${p.cardioMin}m/${p.cardioKm}km` : `top ${p.topWeightKg ?? "-"}kg, e1RM ${p.maxEst1RmKg ?? "-"}kg, ${p.workingSets} sets, ${p.tonnageKg}kg`}`,
+                  )
+                  .join("\n");
+          return printOutput(json, res, text);
+        }
+        const text =
+          res.buckets.length === 0
+            ? `No workouts in range (${res.startDate} .. ${res.endDate}).`
+            : res.buckets
+                .map(
+                  (b) =>
+                    `${b.bucket}: ${b.workoutCount}w, ${b.workingSets} sets, ${b.tonnageKg}kg${b.cardioMin > 0 ? `, ${b.cardioMin}m cardio` : ""}`,
+                )
+                .join("\n");
+        return printOutput(json, res, text);
       }
 
       if (sub === "checkin") {
@@ -526,14 +690,20 @@ export async function runPartnerCommand(argv: readonly string[]): Promise<void> 
       if (sub === "summary" || !sub) {
         const days = numFlag(flags, "days") ?? 90;
         const s = await loadBodySummary(date, days, dir);
-        const parts: string[] = [`Body (${days}d): ${s.workoutCount} workouts`];
+        const parts: string[] = [
+          `Body (${days}d): ${s.workoutCount} workouts, ${s.training.workingSets} sets, ${s.training.tonnageKg}kg`,
+        ];
+        if (s.training.cardioMin > 0) parts.push(`${s.training.cardioMin}m cardio`);
         if (s.deltas.weightKg) parts.push(`weight ${s.deltas.weightKg.latestValue}kg (${s.deltas.weightKg.delta >= 0 ? "+" : ""}${s.deltas.weightKg.delta})`);
         if (s.deltas.smmKg) parts.push(`SMM ${s.deltas.smmKg.latestValue}kg (${s.deltas.smmKg.delta >= 0 ? "+" : ""}${s.deltas.smmKg.delta})`);
         if (s.deltas.waistCm) parts.push(`waist ${s.deltas.waistCm.latestValue}cm (${s.deltas.waistCm.delta >= 0 ? "+" : ""}${s.deltas.waistCm.delta})`);
         return printOutput(json, s, parts.join(" | "));
       }
 
-      return failOutput(json, `Unknown body subcommand "${sub}". Use: workout, checkin, measure, summary.`);
+      return failOutput(
+        json,
+        `Unknown body subcommand "${sub}". Use: workout, profile, exercises, trends, checkin, measure, summary.`,
+      );
     }
 
     case "journal": {
@@ -593,7 +763,7 @@ export async function runPartnerCommand(argv: readonly string[]): Promise<void> 
         return printOutput(
           json,
           res,
-          `Recorded outcome for ${refId}: ${adherence}${res.found ? "" : " (warning: refId not found in last 180d)"}`,
+          `Recorded outcome for ${refId}: ${adherence}${res.found ? "" : " (warning: refId not found)"}`,
         );
       }
 
@@ -624,6 +794,35 @@ export async function runPartnerCommand(argv: readonly string[]): Promise<void> 
       }
 
       return failOutput(json, `Unknown journal subcommand "${sub}". Use: record, outcome, list, guardrails.`);
+    }
+
+    case "db": {
+      if (sub === "schema" || !sub) {
+        const schema = describePartnerSchema(dir);
+        const text = schema.tables
+          .map((t) => `[${t.type}] ${t.name}: ${t.columns.map((c) => `${c.name}(${c.type})`).join(", ")}`)
+          .join("\n");
+        return printOutput(json, schema, text);
+      }
+
+      if (sub === "query") {
+        const fileArg = strFlag(flags, "file");
+        const sql = fileArg
+          ? readTextPayload(fileArg)
+          : [sub2, ...rest].filter((x): x is string => Boolean(x)).join(" ").trim();
+        if (!sql) failOutput(json, "Usage: health-partner db query \"SELECT ...\" [--file <path|->] [--limit <n>]");
+        const limit = numFlag(flags, "limit") ?? 200;
+        const res = runReadOnlyQuery(sql, dir, limit);
+        const text =
+          res.rowCount === 0
+            ? "(0 rows)"
+            : `${res.columns.join("\t")}\n` +
+              res.rows.map((r) => res.columns.map((c) => String(r[c] ?? "")).join("\t")).join("\n") +
+              (res.truncated ? `\n... (truncated at ${limit} rows)` : "");
+        return printOutput(json, res, text);
+      }
+
+      return failOutput(json, `Unknown db subcommand "${sub}". Use: schema, query.`);
     }
 
     default:

@@ -1,16 +1,14 @@
 // Append-only decision/intervention -> adherence -> outcome trajectory ledger
 // plus deterministic proactive slot deduplication and frequency guardrails.
 
-import { join } from "node:path";
 import { addDays, localDate } from "../shared/day";
-import { appendJsonlLine, isObject, readJsonlFile } from "../shared/json";
-import { journalDir } from "../shared/store";
-import { generateId, monthsBetween, normalizeTags, round1 } from "./math";
+import { isObject } from "../shared/json";
+import { withPartnerDb } from "./db";
+import { generateId, normalizeTags, round1 } from "./math";
 import type {
   IntakeEntry,
   JournalAdherence,
   JournalGuardrails,
-  JournalLine,
   JournalOutcomeRecord,
   JournalRecord,
   JournalTrigger,
@@ -40,30 +38,61 @@ const PROACTIVE_BY_DEFAULT: ReadonlySet<JournalTrigger> = new Set([
   "anomaly_ask",
 ]);
 
-function journalMonthPath(month: string, root?: string): string {
-  return join(journalDir(root), `${month}.jsonl`);
+interface JournalEntryRow {
+  id: string;
+  date: string;
+  timestamp: string;
+  trigger: string;
+  proactive: number;
+  action: string;
+  state_snapshot_json: string | null;
+  tags_json: string;
+  note: string | null;
 }
 
-function parseJournalLine(raw: unknown): JournalLine | null {
-  if (!isObject(raw)) return null;
-  if (raw.kind === "entry") {
-    if (
-      typeof raw.id !== "string" ||
-      typeof raw.date !== "string" ||
-      typeof raw.trigger !== "string" ||
-      typeof raw.action !== "string"
-    ) {
-      return null;
-    }
-    return raw as unknown as JournalRecord;
+interface JournalOutcomeRow {
+  ref_id: string;
+  date: string;
+  timestamp: string;
+  adherence: string;
+  note: string | null;
+  metrics_json: string | null;
+}
+
+function parseJsonObject<T>(raw: string | null): T | undefined {
+  if (!raw) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return isObject(parsed) ? (parsed as T) : undefined;
+  } catch {
+    return undefined;
   }
-  if (raw.kind === "outcome") {
-    if (typeof raw.refId !== "string" || typeof raw.date !== "string" || typeof raw.adherence !== "string") {
-      return null;
-    }
-    return raw as unknown as JournalOutcomeRecord;
+}
+
+function parseJsonTags(raw: string): string[] {
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) return parsed.filter((x): x is string => typeof x === "string");
+  } catch {
+    // ignore
   }
-  return null;
+  return [];
+}
+
+function rowToJournalRecord(r: JournalEntryRow): JournalRecord {
+  const snapshot = parseJsonObject<Record<string, unknown>>(r.state_snapshot_json);
+  return {
+    kind: "entry",
+    id: r.id,
+    date: r.date,
+    timestamp: r.timestamp,
+    trigger: r.trigger as JournalTrigger,
+    proactive: r.proactive === 1,
+    action: r.action,
+    ...(snapshot ? { stateSnapshot: snapshot } : {}),
+    tags: parseJsonTags(r.tags_json),
+    ...(r.note ? { note: r.note } : {}),
+  };
 }
 
 export async function recordJournal(
@@ -95,7 +124,23 @@ export async function recordJournal(
     tags: normalizeTags(input.tags),
     ...(input.note?.trim() ? { note: input.note.trim() } : {}),
   };
-  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+  withPartnerDb(root, (db) => {
+    db.prepare(`
+      INSERT INTO journal_entries (
+        id, date, timestamp, trigger, proactive, action, state_snapshot_json, tags_json, note
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      record.id,
+      record.date,
+      record.timestamp,
+      record.trigger,
+      record.proactive ? 1 : 0,
+      record.action,
+      record.stateSnapshot ? JSON.stringify(record.stateSnapshot) : null,
+      JSON.stringify(record.tags),
+      record.note ?? null,
+    );
+  });
   return record;
 }
 
@@ -115,17 +160,6 @@ export async function recordJournalOutcome(
   const date = input.date ?? localDate();
   const timestamp = input.timestamp ?? new Date().toISOString();
 
-  // Check existence over the past 6 months
-  const months = monthsBetween(addDays(date, -180), date);
-  let found = false;
-  for (const m of months) {
-    const lines = await readJsonlFile(journalMonthPath(m, root));
-    if (lines.some((l) => isObject(l) && l.kind === "entry" && l.id === refId)) {
-      found = true;
-      break;
-    }
-  }
-
   const record: JournalOutcomeRecord = {
     kind: "outcome",
     refId,
@@ -135,7 +169,23 @@ export async function recordJournalOutcome(
     ...(input.note?.trim() ? { note: input.note.trim() } : {}),
     ...(input.metrics && Object.keys(input.metrics).length > 0 ? { metrics: input.metrics } : {}),
   };
-  await appendJsonlLine(journalMonthPath(date.slice(0, 7), root), record);
+
+  const found = withPartnerDb(root, (db) => {
+    const existing = db.query("SELECT 1 FROM journal_entries WHERE id = ? LIMIT 1").get(refId);
+    db.prepare(`
+      INSERT INTO journal_outcomes (ref_id, date, timestamp, adherence, note, metrics_json)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(
+      record.refId,
+      record.date,
+      record.timestamp,
+      record.adherence,
+      record.note ?? null,
+      record.metrics ? JSON.stringify(record.metrics) : null,
+    );
+    return existing !== null;
+  });
+
   return { found, record };
 }
 
@@ -144,42 +194,47 @@ export async function loadResolvedJournal(
   endDate: string,
   root?: string,
 ): Promise<ResolvedJournalEntry[]> {
-  // Scan slightly beyond endDate so outcomes logged after midnight or next month still attach.
-  const scanEnd = addDays(endDate, 31);
-  const months = monthsBetween(startDate, scanEnd);
-  const entries: JournalRecord[] = [];
-  const outcomesByRef = new Map<string, JournalOutcomeRecord>();
+  return withPartnerDb(root, (db) => {
+    const entryRows = db
+      .query(
+        "SELECT * FROM journal_entries WHERE date >= ? AND date <= ? ORDER BY date, timestamp",
+      )
+      .all(startDate, endDate) as JournalEntryRow[];
+    if (entryRows.length === 0) return [];
 
-  for (const m of months) {
-    const rawLines = await readJsonlFile(journalMonthPath(m, root));
-    for (const raw of rawLines) {
-      const line = parseJournalLine(raw);
-      if (!line) continue;
-      if (line.kind === "entry") {
-        if (line.date >= startDate && line.date <= endDate) entries.push(line);
-      } else {
-        const prev = outcomesByRef.get(line.refId);
-        if (!prev || line.timestamp >= prev.timestamp) {
-          outcomesByRef.set(line.refId, line);
-        }
+    const outcomeRows = db
+      .query(
+        `SELECT ref_id, date, timestamp, adherence, note, metrics_json
+         FROM journal_outcomes
+         WHERE ref_id IN (SELECT id FROM journal_entries WHERE date >= ? AND date <= ?)
+         ORDER BY timestamp`,
+      )
+      .all(startDate, endDate) as JournalOutcomeRow[];
+
+    const latestByRef = new Map<string, JournalOutcomeRow>();
+    for (const o of outcomeRows) {
+      const prev = latestByRef.get(o.ref_id);
+      if (!prev || o.timestamp >= prev.timestamp) {
+        latestByRef.set(o.ref_id, o);
       }
     }
-  }
 
-  entries.sort((a, b) => a.date.localeCompare(b.date) || a.timestamp.localeCompare(b.timestamp));
-  return entries.map((e) => {
-    const out = outcomesByRef.get(e.id);
-    if (!out) return e;
-    return {
-      ...e,
-      outcome: {
-        date: out.date,
-        timestamp: out.timestamp,
-        adherence: out.adherence,
-        ...(out.note ? { note: out.note } : {}),
-        ...(out.metrics ? { metrics: out.metrics } : {}),
-      },
-    };
+    return entryRows.map((row) => {
+      const entry = rowToJournalRecord(row);
+      const out = latestByRef.get(entry.id);
+      if (!out) return entry;
+      const metrics = parseJsonObject<Record<string, number | string>>(out.metrics_json);
+      return {
+        ...entry,
+        outcome: {
+          date: out.date,
+          timestamp: out.timestamp,
+          adherence: out.adherence as JournalAdherence,
+          ...(out.note ? { note: out.note } : {}),
+          ...(metrics ? { metrics } : {}),
+        },
+      };
+    });
   });
 }
 

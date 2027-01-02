@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 import { failOutput, printOutput } from "./shared/format";
 import { COOKING_HELP, parseCliArgs, runCookingCommand, runProfileCommand } from "./cooking/cli";
 import { PARTNER_AREAS, PARTNER_HELP, runPartnerCommand } from "./partner/cli";

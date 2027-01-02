@@ -33,6 +33,10 @@ export function journalDir(root = dataDir()): string {
   return join(root, "journal");
 }
 
+export function dbPath(root = dataDir()): string {
+  return join(root, "health.db");
+}
+
 /** Save a JSON snapshot before mutating state so `undo` can restore it exactly. */
 export async function saveSnapshot(tag: string, payload: unknown, root = dataDir()): Promise<string> {
   const dir = versionsDir(root);
