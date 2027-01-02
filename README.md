@@ -1,17 +1,26 @@
 # Health Partner
 
-Deterministic personal health and cooking harness for AI agents (CLI + Agent Skills).
+Deterministic personal health **facts, measurement, ledgers, and guardrails** harness for AI agents (CLI + Agent Skills).
 
-Health Partner separates **judgment and voice** (handled by your AI assistant such as Muse, Claude Code, or Codex) from **arithmetic, constraints, and persistent state** (handled deterministically on local disk by the CLI).
+Following the Bitter Lesson, **Partner v1** keeps deterministic code thin and factual while letting the outer AI agent (e.g. Muse, Codex, Claude Code) handle judgment, food/delivery choices, and low-friction coaching:
 
-## Modules
+- `health-partner` CLI owns **truth**: exact food/nutrition verification, eating-mode-agnostic intake logs, wake-date-keyed sleep facts & robust 28-day baselines, body/DEXA hard judges, append-only decision-adherence-outcome trajectories, and proactive deduplication/cooldown guardrails.
+- The outer agent reads `health-partner status --json`, verifies meal proposals with `intake check --json`, logs real behavior, and speaks concise human conclusions instead of number dumps.
 
+## Modules (Partner v1)
+
+- `status` — One-call factual snapshot for agents (targets, sleep deltas vs 28d baseline, today/7d intake balance, perishability-ranked inventory, last 48h context tags, favorites, guardrails).
+- `review` — Objective multi-day / quarterly review aggregator (`--days 7|90`) covering sleep/RHR/HRV shifts, intake precision/mode mix, DEXA/waist/weight progress, and adherence rates.
+- `intake` — Eating-mode-agnostic verifier & ledger (`assembly` / `onepot` / `cook` / `delivery` / `out` / `skip`) reusing the built-in food table & label overrides, plus personal favorites pool (`~/.health-partner/intake/`).
+- `sleep` — Wake-date-indexed sleep facts & robust median/MAD 28-day baseline math (`~/.health-partner/sleep/nights.json`).
+- `body` — Append-only workouts, subjective check-ins, and slow hard judges like DEXA SMM/body-fat, tape, labs, and scale (`~/.health-partner/body/events.jsonl`; weight syncs with `profile.json`).
+- `journal` — Append-only decision/intervention → adherence → outcome trajectory ledger plus deterministic slot dedup, daily proactive cap (`<= 3`), and anomaly-ask cooldown (`<= 2/wk`, `>= 48h`) (`~/.health-partner/journal/`).
 - `profile` — Shared biometrics, training schedule, goals, BMR/TDEE targets, and weight trend log (`~/.health-partner/profile.json`).
-- `cooking` — Flexible 1–7 day macro- and pack-aligned batch meal planning with 1–2 prep sessions (twice-a-week recommended default; 1–3 day single-session cycles fully supported), 120+ multi-cuisine seed dishes, US/CN ingredient swap groups, conversational grocery lists, hands-free voice batch-prep scheduler, and an offline USDA FoodData Central nutrition & retention engine (`skills/cooking/`).
+- `cooking` — **Frozen legacy module** (tagged `legacy-cooking-solver-20270101`), preserved for backward compatibility and offline USDA queries (`cooking usda ...`).
 
 ## Installation (Linux / macOS / Cloud VM)
 
-Requires **Node.js 20+** (or **Bun**) and **Python 3.8+** (standard library only, for `cooking usda` commands). Zero external npm or pip runtime dependencies.
+Requires **Node.js 20+** (or **Bun**). Zero external npm runtime dependencies. (Legacy `cooking usda` commands additionally use Python 3.8+ stdlib only.)
 
 ```bash
 git clone <repo-url> health-partner
@@ -27,63 +36,50 @@ Set `HEALTH_PARTNER_DIR` to customize where state files are stored (defaults to 
 export HEALTH_PARTNER_DIR="$HOME/.health-partner"
 ```
 
-## Quick Start
+## Quick Start (Partner v1)
 
 ```bash
-# 1. Set your profile and targets
-health-partner profile set --sex m --age 30 --height 178 --weight 75 --goal cut --work sedentary --training-days 1,3,5 --training-time evening --people 1 --boxes true --burners 2
+# 1. Profile
+health-partner profile set --sex m --age 30 --height 172 --weight 65 --goal gain --work sedentary --training-days 1,2,3,4,5 --training-time morning
 
-# 2. Browse kitchen-compatible dishes
-health-partner cooking dishes list --role main
+# 2. Ingest sleep night (keyed by WAKE date YYYY-MM-DD)
+health-partner sleep ingest --date 2027-01-01 --duration 336 --bedtime 01:30 --waketime 07:06 --hr 55 --hrv 55.7 --debt 72 --tags late_night,alcohol
 
-# 3. Propose and apply a 1–7 day plan with 1–2 prep sessions (MAX_PLAN_DAYS=7, MAX_PREP_SESSIONS=2)
-# Recommended default: twice a week (7 days, 2 prep sessions, e.g. Sunday evening + Wednesday/Thursday)
-health-partner cooking draft propose --file draft.json   # sessions: [{ id: "s1", ... }, { id: "s2", ... }]
-health-partner cooking draft apply
-# Or Component Cooking Mode (成分做饭法; --days defaults to 7, accepts 1..7):
-# Inventory-first: `component auto` uses home inventory unless `--no-inventory` is passed.
-health-partner cooking inventory set 大米 2000
-health-partner cooking inventory set 鸡胸肉 500
-health-partner cooking inventory show
-health-partner cooking component auto --days 7 --sessions 2 --prep-day 0 --prep-part evening --prep-day-2 4 --prep-part-2 morning --top 3 --dry-run --prefer-proteins chicken_thigh,frozen_shrimp
-# Shorter 1–3 day single-session cycles remain fully supported:
-health-partner cooking component auto --days 3 --only-proteins chicken_thigh,beef_shank_raw,frozen_shrimp --apply
-health-partner cooking component propose --file component-draft.json && health-partner cooking component apply
+# 3. Verify a meal or delivery option before recommending
+health-partner intake check --items "chicken_breast:250,rice_cooked:250,frozen_broccoli:150" --json
 
-# 4. Conversational shopping, on-hand deductions, carryover & thaw reminders
-health-partner cooking shopping show        # single weekly trip; Session 2 meats flagged freeze-on-arrival
-health-partner cooking shopping done        # carries freezer leftovers & new pantry items into inventory
-health-partner cooking plan set-raw p1 600 --have
-health-partner cooking plan tonight         # evening-before thaw reminders for Session 2
+# 4. Log real intake (eating-mode agnostic)
+health-partner intake log --slot lunch --mode delivery --precision estimated --name "grilled fish + rice" --kcal 980 --protein 48 --fat 32 --carbs 110 --sodium 1550 --tags out,alcohol
+health-partner intake log --slot dinner --mode onepot --precision measured --items "chicken_breast:250,rice_cooked:250,frozen_broccoli:150" --deduct-inventory
 
-# 5. Hands-free voice cooking scheduler
-# show|set-steps|start|event|status|done accept [--session <id>] (e.g. s1, s2);
-# omit --session to auto-select the next pending session.
-health-partner cooking prep show
-health-partner cooking prep show --session s2
-health-partner cooking prep set-steps --file steps.json --session s1
-health-partner cooking prep start
-health-partner cooking prep event 1 done
-health-partner cooking prep status
-health-partner cooking prep done
+# 5. Log workout / check-in / DEXA or tape measurements
+health-partner body workout --summary "upper body bench 70kg" --rpe 8 --tags heavy
+health-partner body measure --source dexa --smm 31.2 --bf 14.5 --waist 77
 
-# 6. Offline USDA nutrition & cooking-yield analysis
-health-partner cooking usda search "chicken thigh"
-health-partner cooking usda analyze --file recipe.txt
+# 6. Read unified status snapshot & guardrails before coaching
+health-partner status --json
+
+# 7. Record decision trajectory & outcome
+health-partner journal record --trigger morning_brief --action "Lighter session today, keep protein full"
+health-partner journal outcome <refId> --adherence followed
+
+# 8. Weekly or 90-day objective review
+health-partner review --days 7 --json
+health-partner review --days 90 --json
 ```
 
 Pass `--json` to any command for structured JSON output.
 
 ## Agent Skill Integration
 
-Point your agent (Muse, Claude Code, Codex) to `skills/cooking/SKILL.md`. The skill uses progressive disclosure: the agent loads `SKILL.md` first and reads `skills/cooking/references/*.md` only for the active task (flavor design, kitchen science, mid-cook rescue, fridge improvisation, baking, or meal planning).
+Point your agent (Muse, Codex, Claude Code) to [`skills/partner/SKILL.md`](./skills/partner/SKILL.md) for the Partner v1 operating contract. The legacy cooking skill remains at [`skills/cooking/SKILL.md`](./skills/cooking/SKILL.md).
 
 ## Development
 
 ```bash
 bun run typecheck
-bun test
 bun run build
+bun test
 ```
 
 ## License
